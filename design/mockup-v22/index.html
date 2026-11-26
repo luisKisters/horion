@@ -178,27 +178,26 @@ svg { display: block; flex: none; }
 <div id="root"><div id="stage"><div class="desk" id="desk"></div></div><aside id="picker"></aside></div>
 <script>
 // ================= edit for each round =================
-const PRODUCT = 'Horion', VERSION = 'v22', ROUND = 1;
+const PRODUCT = 'Horion', VERSION = 'v22', ROUND = 2;
 const DESK = { w: 1280, h: 420 };            // the top of a 1280 pt wide screen: menu bar, another app, the alert top right
 const SCENES = [['early', '30 min reminder'], ['soon', 'Join, in 1 min'], ['late', 'Started 4 min ago'], ['two', 'Two calls at 14:00'],
-  ['menu', 'The Join menu'], ['teams', 'Not answered yet'], ['paper-early', 'Reminder, Paper'], ['paper-soon', 'Join, Paper'], ['settings', 'Settings']];
-const HOWTO = ['Everything is clickable: Join, the chevron menu, ✕, and a click on a reminder (opens the event). ⌘⇧J joins the top call.', 'The clock at the bottom left moves time. From "30 min reminder", press +10 min a few times: the reminder turns into the Join card at 5 min before.', 'Keys: G alignment guides. "Reset demo data" brings closed alerts back.', 'Notes on one element: turn on Agentation below, click the element, write. "Copy my picks" takes the notes.'];
+  ['teams', 'Not answered yet'], ['paper-early', 'Reminder, Paper'], ['paper-soon', 'Join, Paper'], ['settings', 'Settings']];
+const HOWTO = ['Everything is clickable: Join, ✕, and a click on a reminder (opens the event). ⌃⌘J joins the top call.', 'The clock at the bottom left moves time. From "30 min reminder", press +10 min a few times: the reminder turns into the Join card at 5 min before.', 'Keys: G alignment guides. "Reset demo data" brings closed alerts back.', 'Notes on one element: turn on Agentation below, click the element, write. "Copy my picks" takes the notes.'];
 const READ = 'Reading this as: a floating Window surface like Horion\'s menus, with the right column\'s lead card inside it (bar, 12 / 600 title, 11 meta) and one Primary Join. The countdown is the only red. tasteskill is not installed, so the dials are mine. Dials: variance 2, motion 3, density 4.';
-const LOCKED = { which: 'reminders', joinwin: '5', where: 'topright' };
+const LOCKED = { which: 'reminders', joinwin: '5', where: 'topright', early: 'card', more: 'none', lead: '1', key: 'ctrlcmdj' };
 const BEFORE = {};
 const DECISIONS = [
-  { g: 'Round 1', id: 'early', name: 'A reminder more than 5 min before', fb: 'for notifcations that are earlier than 5min before meeting srart having the join gmeet btn doesnt make sense really',
-    note: 'Look at "30 min reminder".', scene: 'early', hl: '.al, .nb', opts: [
+  { id: 'early', lock: true, g: 'Round 1', name: 'A reminder more than 5 min before', opts: [
     ['card', 'The same card, without Join', 'Same place, surface and text as the Join card, with only ✕. A click on it opens the event in Horion. If it is still there at 5 min before, it becomes the Join card.'],
-    ['native', 'A macOS notification', 'A normal Notification Center banner from Horion. It follows Focus modes and stays in Notification Center. Only the Join card is drawn by Horion.'],
   ] },
-  { id: 'more', name: 'Next to Join', fb: 'top right like with notion caleandr', note: 'Look at the Join card, then open the chevron.', scene: 'menu', hl: '.split, .al .ib', opts: [
-    ['chev', 'A split Join with a menu', 'Join is a split Primary button (components.md). The chevron holds Remind me at the start (or in 2 min), Copy link and Open in Horion, plus the other call when two start together.'],
-    ['none', 'Only Join and ✕', 'The calmest card. Copy link and snooze are left to the event in Horion.'],
+  { id: 'more', lock: true, name: 'Next to Join', opts: [
+    ['none', 'Only Join and ✕', 'Picked over the split Join menu. Copy link and snooze are left to the event in Horion.'],
   ] },
-  { id: 'lead', name: 'A Join card when no reminder is that close', fb: 'for each reminder that is set on a meeting an notification should pop up', note: '"Weekly product sync" only has a 30 min reminder. Look at "Join, in 1 min".', scene: 'soon', hl: '.al', opts: [
+  { id: 'lead', lock: true, name: 'A Join card when no reminder is that close', opts: [
     ['1', 'Yes, 1 min before', 'Every call gets a Join card 1 min before, even when all its reminders are earlier or it has none. A reminder of 5 min or less brings it earlier.'],
-    ['0', 'No, only the reminders', 'A call with only a 30 min reminder gets that reminder and no Join card. A call with no reminder never alerts.'],
+  ] },
+  { id: 'key', lock: true, name: 'The Join shortcut', opts: [
+    ['ctrlcmdj', '⌃⌘J, system-wide', '"this would need to be a global shortcut then". A Carbon hot key like ⌥⌘C / ⌥⌘H, on only while a Join card is on screen, so other apps keep ⌃⌘J the rest of the time. Changeable or off in Settings → Shortcuts.'],
   ] },
   { id: 'which', lock: true, g: 'v20', name: 'Which events alert', opts: [
     ['reminders', 'Each reminder on a call', '"for each reminder that is set on a meeting an notification should pop up" and "having reminders for each event would be stupid". Every reminder of an event with a call link fires. Events without a call stay quiet. Declined calls never alert.'],
@@ -273,7 +272,7 @@ function countdown(e) {
 const meta = (e, calm, extra = '') => `<span class="cd ${calm ? 'calm' : ''}">${countdown(e)}</span> · ${hm(e.start)}–${hm(e.end)}${extra}${e.st === 'needs' ? ' · not answered' : ''}`;
 const isNew = k => { const n = !SEEN.has(k) && !shot; SEEN.add(k); return n ? 'new' : ''; };
 function joinBtn(e, top) {
-  const b = `<button class="btn primary" data-join="${e.id}">${LOGO[e.tool] ?? I.video}Join ${esc(TOOL[e.tool] ?? 'call')}${top ? cap('⌘⇧J') : ''}</button>`;
+  const b = `<button class="btn primary" data-join="${e.id}">${LOGO[e.tool] ?? I.video}Join ${esc(TOOL[e.tool] ?? 'call')}${top ? cap('⌃⌘J') : ''}</button>`;
   return C('more') === 'chev' ? `<span class="split">${b}<button class="chev" data-menu="${e.id}" aria-label="More">${I.chev}</button></span>` : b;
 }
 function menu(e, others) {
@@ -312,7 +311,7 @@ function settings() {
   return `<div class="set" data-area="settings"><h3>Meeting alerts</h3><div class="grp">
     <div class="r"><span class="l">Alert me for calls<span class="s">Each reminder of an event with a Meet, Zoom, Teams or other call link</span></span><span class="sw"></span></div>
     <div class="r"><span class="l">Join card<span class="s">When no reminder is 5 min or closer to the start</span></span><span class="seg">${[['1', '1 min before'], ['0', 'Off']].map(([v, l]) => `<b class="${C('lead') === v ? 'on' : ''}">${l}</b>`).join('')}</span></div>
-    <div class="r"><span class="l">Join the top call<span class="s">Works in every app while a Join card is shown</span></span>${cap('⌘⇧J')}</div></div></div>`;
+    <div class="r"><span class="l">Join the top call<span class="s">Works in every app while a Join card is shown</span></span>${cap('⌃⌘J')}</div></div></div>`;
 }
 let TT = null;
 function toast(t) { A.toast = t; clearTimeout(TT); TT = setTimeout(() => { A.toast = null; render(); }, 1600); }
@@ -331,7 +330,7 @@ function appClick(t) {
 }
 const _preset0 = id => { A = fresh(); if (id === 'menu') A.menu = 'a'; };
 document.addEventListener('keydown', ev => {
-  if (ev.metaKey && ev.shiftKey && (ev.key === 'j' || ev.key === 'J')) { const l = alerts().filter(e => e.join); if (l[0]) { ev.preventDefault(); join(l[0].id); render(); } }
+  if (ev.metaKey && ev.ctrlKey && (ev.key === 'j' || ev.key === 'J' || ev.code === 'KeyJ')) { const l = alerts().filter(e => e.join); if (l[0]) { ev.preventDefault(); join(l[0].id); render(); } }
   else if (ev.key === 'Escape') { if (A.menu) A.menu = null; else { const l = alerts(); if (l[0]) A.gone[l[0].id] = now(); } render(); }
 });
 
@@ -340,7 +339,8 @@ const KEY = `designr-${PRODUCT}-${VERSION}`;
 let S = null;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
 S = S || { c: {}, scene: SCENES[0][0], hover: true };
-DECISIONS.forEach(d => { if (!(d.id in S.c)) S.c[d.id] = d.lock ? LOCKED[d.id] : d.opts[0][0]; });
+DECISIONS.forEach(d => { if (d.lock) S.c[d.id] = LOCKED[d.id]; else if (!d.opts.some(o => o[0] === S.c[d.id])) S.c[d.id] = d.opts[0][0]; });
+if (!SCENES.some(x => x[0] === S.scene)) S.scene = SCENES[0][0];
 let A = fresh(), PV = null;
 const C = id => (S.before && id in BEFORE ? BEFORE[id] : S.c[id]);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(PV ? { ...S, c: { ...S.c, [PV.id]: PV.orig } } : S)); } catch (e) {} };
