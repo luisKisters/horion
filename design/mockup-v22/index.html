@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horion v22 meeting alerts</title>
+<!-- designr round mockup: Horion's meeting alerts (top right, each reminder on a call, Join from 5 min before), in the design system. -->
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #08080a; color: #d8d8dc; font: 13px/1.4 -apple-system, system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; padding: 0; }
+input { font: inherit; color: inherit; background: none; border: 0; outline: 0; }
+#root { display: flex; height: 100%; }
+#stage { flex: 1; position: relative; overflow: hidden; }
+.shot #picker { display: none; }
+
+/* ---------- picker (outside the app) ---------- */
+#picker { width: 380px; flex: none; border-left: 1px solid #222; background: #111113; overflow-y: auto; padding: 18px 18px 84px; }
+#picker h1 { font-size: 15px; font-weight: 650; color: #f2f2f4; margin: 0; }
+#picker h2 { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: #6c6c74; font-weight: 600; margin: 22px 0 8px; }
+#picker .lede { color: #8a8a92; font-size: 12px; margin: 4px 0 14px; }
+.pk-btn { padding: 5px 9px; border-radius: 7px; background: #1b1b1f; color: #b4b4bb; font-size: 12px; border: 1px solid #26262b; }
+.pk-btn:hover { background: #222227; color: #eee; }
+.pk-btn.on { background: #ececf0; color: #111; border-color: #ececf0; }
+.pk-scenes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pk-notes { padding: 10px 12px; border-radius: 9px; background: #17171a; border: 1px solid #222226; color: #a6a6ae; font-size: 12px; }
+.pk-notes ul { margin: 0; padding-left: 15px; }
+.pk-ba { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; }
+.pk-ba span { color: #6c6c74; font-size: 11px; margin-left: 4px; }
+.pk-tog { display: flex; gap: 8px; align-items: center; color: #a6a6ae; font-size: 12px; margin-top: 6px; }
+.pk-tog i { width: 24px; height: 14px; border-radius: 7px; background: #2a2a30; position: relative; flex: none; }
+.pk-tog i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #8a8a92; transition: transform .15s; }
+.pk-tog.on i { background: #ececf0; } .pk-tog.on i::after { transform: translateX(10px); background: #111; }
+.pk-audit { margin-top: 8px; color: #8a8a92; font-size: 11.5px; }
+.pk-audit b { color: #eee; }
+.pk-dec { margin-bottom: 14px; }
+.pk-dec > b { color: #f2f2f4; font-size: 12.5px; }
+.pk-dec p { color: #8a8a92; font-size: 12px; margin: 3px 0 6px; }
+.pk-new { color: #a6a6ae; font-size: 12px; margin: 3px 0 6px; }
+.pk-new q { color: #e6e6ea; }
+.pk-opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 7px; color: #b4b4bb; font-size: 12px; }
+.pk-opt:hover { background: #1b1b1f; color: #eee; }
+.pk-opt.on { color: #f4f4f6; background: #1d1d22; }
+.pk-opt .r { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #4a4a52; flex: none; }
+.pk-opt.on .r { border-color: #f4f4f6; background: radial-gradient(#f4f4f6 0 2.5px, transparent 3px); }
+.pk-opt .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.pk-opt .rec, .pk-opt .lk { font-size: 10.5px; color: #6c6c74; }
+.pk-opt .hq { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #3a3a42; color: #8a8a92; font-size: 10px; display: inline-grid; place-items: center; position: relative; }
+.pk-opt .hq:hover::after { content: attr(data-help); position: absolute; right: -4px; top: 22px; width: 270px; padding: 8px 10px; border-radius: 8px; background: #26262c; border: 1px solid #3a3a42; color: #e6e6ea; font-size: 11.5px; line-height: 1.45; white-space: normal; z-index: 10; }
+.pk-lock { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; color: #8a8a92; }
+.pk-lock b { font-weight: 500; color: #c4c4cb; }
+.pk-foot { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 22px; }
+/* Agentation toolbar: bottom right of the app, not over the picker. */
+.agt-host { right: 396px !important; bottom: 16px !important; }
+#picker .read { color: #a6a6ae; font-size: 12px; margin: -6px 0 14px; padding-left: 10px; border-left: 2px solid #2a2a30; }
+#picks { margin-top: 10px; width: 100%; height: 150px; background: #141417; color: #bdbdc4; border: 1px solid #25252a; border-radius: 8px; padding: 8px; font: 11px/1.45 ui-monospace, Menlo, monospace; resize: vertical; }
+
+/* ---------- preview: crossfade, short glow, alignment guides ---------- */
+.ghost { pointer-events: none; z-index: 140; transition: opacity 140ms ease; }
+.pvhl { animation: pvpulse 900ms ease-out forwards; }
+@keyframes pvpulse { 0% { box-shadow: 0 0 0 0 rgba(90,160,255,.9), 0 0 0 1.5px rgba(90,160,255,.9); } 60% { box-shadow: 0 0 0 8px rgba(90,160,255,0), 0 0 0 1.5px rgba(90,160,255,.9); } 100% { box-shadow: 0 0 0 8px rgba(90,160,255,0), 0 0 0 1.5px transparent; } }
+#guides { position: absolute; inset: 0; pointer-events: none; z-index: 150; }
+#guides .gv { position: absolute; width: 0; border-left: 1px solid rgba(64, 214, 120, .55); }
+#guides .gv.r { border-left-color: rgba(90, 160, 255, .55); }
+#guides .gv span { position: absolute; top: 2px; left: 2px; font: 9px ui-monospace, Menlo, monospace; color: rgba(64, 214, 120, .95); background: rgba(0,0,0,.6); padding: 0 2px; }
+#guides .bx { position: absolute; outline: 1px solid rgba(255, 70, 90, .95); background: rgba(255, 70, 90, .12); }
+#guides .bx span { position: absolute; top: -12px; left: 0; font: 9px ui-monospace, Menlo, monospace; color: #fff; background: rgba(220, 40, 60, .9); padding: 0 3px; white-space: nowrap; }
+#guides .ol { position: absolute; outline: 1px dashed rgba(255, 255, 255, .14); }
+#guides .legend { position: absolute; left: 12px; bottom: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(10,10,12,.88); border: 1px solid rgba(255,255,255,.12); font: 11px/1.5 -apple-system, system-ui; color: #ddd; }
+
+/* ================= the app: Horion's meeting alert, in the design system (foundations.md, components.md, mockup-v21) ================= */
+/* The top 420 pt of a 1280 pt wide screen: the macOS menu bar, another app, and the alert top right. */
+@font-face { font-family: "Geist"; src: url(../call-link/fonts/geist-latin.woff2) format("woff2"); font-weight: 100 900; font-display: block; }
+#stage { background: #050507; }
+/* Tokens. Radii 4 · 7 · 9 · 13, spacing 4 · 8 · 12 · 16, sizes 12 / 11, weights 400 · 500 · 600. */
+.desk { --sans: "Geist", system-ui, sans-serif; --r-mark: 4px; --r-inner: 7px; --r-ctl: 9px; --r-srf: 13px; --h-btn: 26px; --ease: cubic-bezier(.22, .61, .36, 1); }
+/* Dark. The alert is a floating surface, so it paints the Window shade (pop = bg); its states are Window's. */
+.desk.theme-ink { color-scheme: dark;
+  --window: #0B0B0C; --inset: #151516; --raised: #1D1D1E; --fg1: #EBEBED; --fg2: #CCCCCE; --fg3: #A8A8AA; --fg4: #4E4E50;
+  --hairStrong: #2A2A2C; --hair: #1C1C1D; --hover: #1C1C1C; --selected: #2A2A2A; --segRing: #636363; --capEdge: #3A3A3C;
+  --accent: #EBEBED; --accentHover: #DDDDDD; --onAccent: #0B0B0C; --live: #FF6B5F; --focus: #6E9BF5;
+  --mark-blue: oklch(.70 .14 262); --mark-green: oklch(.70 .14 150); --mark-grape: oklch(.70 .14 305);
+  --popShadow: 0 12px 24px rgba(0,0,0,.55);
+  --wall: radial-gradient(120% 140% at 80% -10%, #3a3f55 0%, #1d2030 45%, #0e0f16 100%); --win: #1b1b1d; --winbar: #232325; --winline: #2c2c2f; --mb: rgba(20,20,24,.55); --mbfg: #f2f2f4; }
+/* Paper */
+.desk.theme-paper { color-scheme: light;
+  --window: #FBFBFB; --inset: #F1F1F2; --raised: #FFFFFF; --fg1: #1D1D20; --fg2: #4A4A50; --fg3: #606067; --fg4: #B8B8B9;
+  --hairStrong: #DCDCDC; --hair: #E8E8E8; --hover: #EEEEEE; --selected: #E3E3E3; --segRing: #8B8B8B; --capEdge: #D2D2D4;
+  --accent: #1D1D20; --accentHover: #272727; --onAccent: #FBFBFB; --live: #C9372C; --focus: #2F6BDC;
+  --mark-blue: oklch(.60 .14 262); --mark-green: oklch(.60 .14 150); --mark-grape: oklch(.60 .14 305);
+  --popShadow: 0 12px 24px rgba(20,20,30,.10);
+  --wall: radial-gradient(120% 140% at 80% -10%, #dfe6f3 0%, #c7cfdf 50%, #aeb6c8 100%); --win: #f6f6f7; --winbar: #ececee; --winline: #e2e2e5; --mb: rgba(255,255,255,.55); --mbfg: #1d1d20; }
+.desk { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: var(--wall); color: var(--fg1);
+  font: 400 12px/18px var(--sans); -webkit-font-smoothing: antialiased; }
+svg { display: block; flex: none; }
+
+/* OS chrome (data-os): menu bar, another app's window, the demo clock, the toast */
+.mbar { position: absolute; left: 0; right: 0; top: 0; height: 24px; background: var(--mb); backdrop-filter: blur(20px); display: flex; align-items: center; gap: 18px; padding: 0 14px;
+  font: 500 13px/24px -apple-system, system-ui; color: var(--mbfg); }
+.mbar .sp { flex: 1; } .mbar b { font-weight: 700; } .mbar .si { display: flex; align-items: center; gap: 6px; }
+.win { position: absolute; left: 60px; top: 56px; width: 860px; height: 420px; border-radius: 12px; background: var(--win); box-shadow: 0 0 0 1px var(--winline), 0 20px 60px rgba(0,0,0,.35); overflow: hidden; }
+.win .tb { height: 38px; background: var(--winbar); display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid var(--winline); }
+.win .tb i { width: 12px; height: 12px; border-radius: 50%; background: var(--winline); }
+.win .ln { height: 10px; border-radius: 5px; background: var(--winline); margin: 18px 28px 0; }
+.clock { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,.6); color: #ddd;
+  font: 500 11px/1 -apple-system, system-ui; z-index: 30; }
+.clock button { padding: 5px 8px; border-radius: 7px; background: rgba(255,255,255,.08); } .clock button:hover { background: rgba(255,255,255,.16); }
+.clock span { padding: 0 6px; font-variant-numeric: tabular-nums; }
+/* toast: a floating surface (Window), as in the app */
+.toast { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); height: 32px; padding: 0 12px; border-radius: var(--r-srf); display: flex; align-items: center; gap: 8px;
+  font: 400 12px/18px var(--sans); white-space: nowrap; background: var(--window); color: var(--fg1); box-shadow: 0 0 0 1px var(--hairStrong), var(--popShadow); z-index: 30; }
+
+/* ---------- the alert ---------- */
+/* Top right: 8 under the menu bar, 12 from the screen edge. Cards stack 8 apart, the soonest on top. */
+.stack { position: absolute; top: 32px; right: 12px; width: 440px; display: flex; flex-direction: column; gap: 8px; z-index: 20; }
+/* Floating surface: Window, radius 13, a 1 px hairStrong edge, the pop shadow. Padding 12. */
+.al { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: var(--r-srf); background: var(--window);
+  box-shadow: 0 0 0 1px var(--hairStrong), var(--popShadow); }
+.al.new { animation: alin 200ms var(--ease); }
+@keyframes alin { from { opacity: 0; transform: translateY(-6px); } }
+/* The calendar colour once: the 3 pt bar of the right column's lead card. */
+.al__bar { width: 3px; align-self: stretch; border-radius: 2px; background: var(--c); margin: 2px 4px 2px 0; flex: none; }
+.al__tx { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.al__t { font: 600 12px/18px var(--sans); color: var(--fg1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al__m { font: 400 11px/14px var(--sans); color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.al__m .cd { color: var(--live); font-weight: 500; }
+.al__m .cd.calm { color: var(--fg2); font-weight: 400; }
+.al.early .al__tx { cursor: pointer; }
+
+/* Buttons (components.md, mockup-v21): one height, 26. Join is Primary. */
+.btn { height: var(--h-btn); border-radius: var(--r-ctl); display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font: 500 12px/1 var(--sans); white-space: nowrap; flex: none; }
+.btn.primary { background: var(--accent); color: var(--onAccent); font-weight: 600; } .btn.primary:hover { background: var(--accentHover); }
+.lg { width: 14px; height: auto; }
+/* Split button: action and a 28 pt chevron, a 25 % label-colour line between; each part takes the hover fill. */
+.split { display: inline-flex; flex: none; border-radius: var(--r-ctl); }
+.split .btn { border-radius: var(--r-ctl) 0 0 var(--r-ctl); }
+.split .chev { width: 28px; height: var(--h-btn); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; display: grid; place-items: center; background: var(--accent); color: var(--onAccent);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--onAccent) 25%, transparent); }
+.split .chev:hover { background: var(--accentHover); }
+/* Keycap. On a filled button: no fill, edge onAccent 30 %, key onAccent 62 %. One cap per shortcut. */
+.cap { height: 16px; min-width: 16px; padding: 0 4px; border-radius: var(--r-mark); display: inline-grid; place-items: center; font: 400 11px/1 var(--sans); font-variant-numeric: tabular-nums;
+  background: var(--raised); color: var(--fg3); box-shadow: inset 0 0 0 1px var(--capEdge); }
+.btn.primary .cap { background: none; color: color-mix(in srgb, var(--onAccent) 62%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--onAccent) 30%, transparent); }
+/* Ghost icon button: 26, radius 7, fg3 glyph; hover = Window's hover fill and fg1. */
+.ib { width: 26px; height: 26px; border-radius: var(--r-inner); display: grid; place-items: center; color: var(--fg3); flex: none; }
+.ib:hover { background: var(--hover); color: var(--fg1); }
+
+/* Menu: a floating surface (Window). Rows 26, radius 7, padding 4. */
+.menu { position: absolute; z-index: 40; right: 0; top: calc(100% + 4px); width: 232px; padding: 4px; border-radius: var(--r-srf); background: var(--window); box-shadow: 0 0 0 1px var(--hairStrong), var(--popShadow); }
+.mi { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 8px; border-radius: var(--r-inner); color: var(--fg1); text-align: left; }
+.mi:hover { background: var(--hover); } .mi svg { color: var(--fg3); } .mi .cap { margin-left: auto; }
+.sep { height: 1px; background: var(--hair); margin: 4px 8px; }
+.mh { padding: 4px 8px 2px; color: var(--fg3); font: 500 11px/14px var(--sans); }
+
+/* The macOS notification banner (option): system look, not Horion's */
+.nb { position: relative; display: flex; gap: 10px; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--window) 78%, transparent); backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow: 0 0 0 .5px var(--hairStrong), 0 8px 30px rgba(0,0,0,.35); font: 13px/17px -apple-system, system-ui; color: var(--fg1); }
+.nb.new { animation: alin 200ms var(--ease); }
+.nb__ic { width: 32px; height: 32px; border-radius: 8px; background: var(--fg1); color: var(--window); display: grid; place-items: center; flex: none; }
+.nb__tx { display: flex; flex-direction: column; min-width: 0; flex: 1; } .nb__tx > span { color: var(--fg2); }
+.nb__h { display: flex; justify-content: space-between; font-size: 11px; color: var(--fg3) !important; text-transform: uppercase; letter-spacing: .02em; }
+
+/* Settings → Meeting alerts: a Window pane with an Inset group, as in the app's settings */
+.set { position: absolute; left: 60px; top: 56px; width: 520px; border-radius: var(--r-srf); background: var(--window); box-shadow: 0 0 0 1px var(--hairStrong), var(--popShadow); padding: 16px; z-index: 10; }
+.set h3 { margin: 0 0 8px; font: 500 12px/18px var(--sans); color: var(--fg3); }
+.grp { background: var(--inset); border-radius: var(--r-ctl); padding: 0 12px; }
+.grp .r { display: flex; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--hair); }
+.grp .r:first-child { border-top: 0; }
+.grp .l { flex: 1; } .grp .s { display: block; color: var(--fg3); font-size: 11px; line-height: 14px; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--window); }
+.seg b { font-weight: 400; padding: 0 10px; height: 22px; line-height: 22px; border-radius: 6px; color: var(--fg2); }
+.seg b.on { background: var(--raised); color: var(--fg1); font-weight: 500; box-shadow: inset 0 0 0 1px var(--segRing); }
+.sw { width: 30px; height: 18px; border-radius: 9px; background: var(--accent); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--onAccent); }
+</style>
+</head>
+<body>
+<div id="root"><div id="stage"><div class="desk" id="desk"></div></div><aside id="picker"></aside></div>
+<script>
+// ================= edit for each round =================
+const PRODUCT = 'Horion', VERSION = 'v22', ROUND = 1;
+const DESK = { w: 1280, h: 420 };            // the top of a 1280 pt wide screen: menu bar, another app, the alert top right
+const SCENES = [['early', '30 min reminder'], ['soon', 'Join, in 1 min'], ['late', 'Started 4 min ago'], ['two', 'Two calls at 14:00'],
+  ['menu', 'The Join menu'], ['teams', 'Not answered yet'], ['paper-early', 'Reminder, Paper'], ['paper-soon', 'Join, Paper'], ['settings', 'Settings']];
+const HOWTO = ['Everything is clickable: Join, the chevron menu, ✕, and a click on a reminder (opens the event). ⌘⇧J joins the top call.', 'The clock at the bottom left moves time. From "30 min reminder", press +10 min a few times: the reminder turns into the Join card at 5 min before.', 'Keys: G alignment guides. "Reset demo data" brings closed alerts back.', 'Notes on one element: turn on Agentation below, click the element, write. "Copy my picks" takes the notes.'];
+const READ = 'Reading this as: a floating Window surface like Horion\'s menus, with the right column\'s lead card inside it (bar, 12 / 600 title, 11 meta) and one Primary Join. The countdown is the only red. tasteskill is not installed, so the dials are mine. Dials: variance 2, motion 3, density 4.';
+const LOCKED = { which: 'reminders', joinwin: '5', where: 'topright' };
+const BEFORE = {};
+const DECISIONS = [
+  { g: 'Round 1', id: 'early', name: 'A reminder more than 5 min before', fb: 'for notifcations that are earlier than 5min before meeting srart having the join gmeet btn doesnt make sense really',
+    note: 'Look at "30 min reminder".', scene: 'early', hl: '.al, .nb', opts: [
+    ['card', 'The same card, without Join', 'Same place, surface and text as the Join card, with only ✕. A click on it opens the event in Horion. If it is still there at 5 min before, it becomes the Join card.'],
+    ['native', 'A macOS notification', 'A normal Notification Center banner from Horion. It follows Focus modes and stays in Notification Center. Only the Join card is drawn by Horion.'],
+  ] },
+  { id: 'more', name: 'Next to Join', fb: 'top right like with notion caleandr', note: 'Look at the Join card, then open the chevron.', scene: 'menu', hl: '.split, .al .ib', opts: [
+    ['chev', 'A split Join with a menu', 'Join is a split Primary button (components.md). The chevron holds Remind me at the start (or in 2 min), Copy link and Open in Horion, plus the other call when two start together.'],
+    ['none', 'Only Join and ✕', 'The calmest card. Copy link and snooze are left to the event in Horion.'],
+  ] },
+  { id: 'lead', name: 'A Join card when no reminder is that close', fb: 'for each reminder that is set on a meeting an notification should pop up', note: '"Weekly product sync" only has a 30 min reminder. Look at "Join, in 1 min".', scene: 'soon', hl: '.al', opts: [
+    ['1', 'Yes, 1 min before', 'Every call gets a Join card 1 min before, even when all its reminders are earlier or it has none. A reminder of 5 min or less brings it earlier.'],
+    ['0', 'No, only the reminders', 'A call with only a 30 min reminder gets that reminder and no Join card. A call with no reminder never alerts.'],
+  ] },
+  { id: 'which', lock: true, g: 'v20', name: 'Which events alert', opts: [
+    ['reminders', 'Each reminder on a call', '"for each reminder that is set on a meeting an notification should pop up" and "having reminders for each event would be stupid". Every reminder of an event with a call link fires. Events without a call stay quiet. Declined calls never alert.'],
+  ] },
+  { id: 'joinwin', lock: true, name: 'When the card has Join', opts: [
+    ['5', 'From 5 min before the start', '"earlier than 5min before meeting srart having the join gmeet btn doesnt make sense". From 5 min before until 10 min after the start.'],
+  ] },
+  { id: 'where', lock: true, name: 'Where the alert sits', opts: [
+    ['topright', 'Top right, under the menu bar', '"top right like with notion caleandr". Over every app, in full screen too.'],
+  ] },
+];
+
+// ================= demo data (invented) =================
+const T = (h, m) => h * 60 + m;
+const EV = {
+  a: { title: 'Weekly product sync', start: T(11, 26), end: T(11, 41), tool: 'meet', st: 'accepted', rem: [30], c: 'blue' },
+  b: { title: 'Budget review', start: T(14, 0), end: T(14, 30), tool: 'zoom', st: 'accepted', rem: [10], c: 'green' },
+  c: { title: 'Hiring panel: frontend', start: T(14, 0), end: T(15, 0), tool: 'meet', st: 'maybe', rem: [1], c: 'grape' },
+  e: { title: 'Vendor onboarding call', start: T(10, 0), end: T(10, 30), tool: 'teams', st: 'needs', rem: [5], c: 'blue' },
+  f: { title: 'Focus time', start: T(11, 30), end: T(12, 30), tool: null, st: 'accepted', rem: [10], c: 'grape' },   // no call: never alerts
+};
+const NOW = { early: T(10, 56), soon: T(11, 25), late: T(11, 30), two: T(13, 59), menu: T(11, 25), teams: T(9, 59), 'paper-early': T(10, 56), 'paper-soon': T(11, 25), settings: T(11, 25) };
+const SEEN = new Set();
+function fresh() { SEEN.clear(); return { now: null, nowScene: null, gone: {}, joined: {}, snooze: {}, menu: null, toast: null }; }
+
+// ================= the app =================
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const svg = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  clock: svg('<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.4"/>', 14),
+  copy: svg('<rect x="5" y="5" width="8.5" height="8.5" rx="1.8"/><path d="M11 5V3.8A1.3 1.3 0 0 0 9.7 2.5H3.8a1.3 1.3 0 0 0-1.3 1.3v5.9A1.3 1.3 0 0 0 3.8 11H5"/>', 14),
+  x: svg('<path d="m4.4 4.4 7.2 7.2M11.6 4.4l-7.2 7.2"/>', 14), chev: svg('<path d="m4.5 6.5 3.5 3.5 3.5-3.5"/>', 14),
+  cal: svg('<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.2 1.8v2.4M10.8 1.8v2.4"/>', 14),
+  video: svg('<rect x="1.6" y="4" width="9" height="8" rx="1.8"/><path d="m10.6 7 3.8-2v6l-3.8-2"/>', 14),
+};
+const LOGO = {
+  meet: `<svg class="lg" width="14" height="12" viewBox="0 0 22 18"><path fill="#00832d" d="M12.4 9 14.5 11.4 17.4 13.2 17.9 9 17.4 4.9 14.6 6.5z"/><path fill="#0066da" d="M0 12.8v3.6C0 17.3.7 18 1.6 18h3.6l.7-2.6-.7-2.6-2.5-.7z"/><path fill="#e94235" d="M5.2 0 0 5.2l2.6.7 2.6-.7.8-2.4z"/><path fill="#2684fc" d="M5.2 5.2H0v7.6h5.2z"/><path fill="#00ac47" d="M20.9 2.2 17.4 4.9v8.3l3.5 2.7c.5.4 1.3 0 1.3-.7V2.9c0-.7-.8-1.1-1.3-.7zM12.4 9v3.8H5.2V18h10.6c.9 0 1.6-.7 1.6-1.6v-3.2z"/><path fill="#ffba00" d="M15.8 0H5.2v5.2h7.2V9l5-4.1V1.6C17.4.7 16.7 0 15.8 0z"/></svg>`,
+  zoom: `<svg class="lg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#2D8CFF"/><path d="M3.5 5.5h5.2c.7 0 1.3.6 1.3 1.3v3.7H4.8c-.7 0-1.3-.6-1.3-1.3zM10.5 7.2l2-1.5v4.6l-2-1.5z" fill="#fff"/></svg>`,
+  teams: `<svg class="lg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#5B5FC7"/><path d="M4 4.6h8v1.8H8.9V12H7.1V6.4H4z" fill="#fff"/></svg>`,
+};
+const TOOL = { meet: 'Google Meet', zoom: 'Zoom', teams: 'Teams' };
+const theme = () => S.scene.startsWith('paper') ? 'paper' : 'ink';
+function deskClass() { return `theme-${theme()}`; }
+const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const now = () => (A.now != null && A.nowScene === S.scene) ? A.now : (NOW[S.scene] ?? NOW.soon);
+const cap = k => `<span class="cap">${k}</span>`;
+
+// Fire times of a call: each reminder, plus the Join card time when no reminder is at 5 min or closer.
+function fires(e) {
+  const lead = +C('lead'), r = [...e.rem];
+  if (lead && !r.some(m => m <= 5)) r.push(lead);
+  return r.map(m => e.start - m);
+}
+// A card shows from the last fire that has passed until you close it (it comes back at the next fire), join, or 10 min after the start.
+function alerts() {
+  const n = now();
+  return Object.entries(EV).filter(([id, e]) => e.tool && e.st !== 'declined' && !A.joined[id] && n < Math.min(e.end, e.start + 10))
+    .map(([id, e]) => {
+      const past = fires(e).concat(A.snooze[id] != null ? [A.snooze[id]] : []).filter(f => f <= n);
+      if (!past.length) return null;
+      const at = Math.max(...past);
+      if ((A.gone[id] ?? -1e9) >= at) return null;
+      return { id, ...e, at, join: e.start - n <= 5 };
+    }).filter(Boolean).sort((x, y) => x.start - y.start);
+}
+function countdown(e) {
+  const d = e.start - now();
+  if (d > 0) return `in ${Math.ceil(d)} min`;
+  if (d > -1) return 'now';
+  return `started ${Math.floor(-d)} min ago`;
+}
+const meta = (e, calm, extra = '') => `<span class="cd ${calm ? 'calm' : ''}">${countdown(e)}</span> · ${hm(e.start)}–${hm(e.end)}${extra}${e.st === 'needs' ? ' · not answered' : ''}`;
+const isNew = k => { const n = !SEEN.has(k) && !shot; SEEN.add(k); return n ? 'new' : ''; };
+function joinBtn(e, top) {
+  const b = `<button class="btn primary" data-join="${e.id}">${LOGO[e.tool] ?? I.video}Join ${esc(TOOL[e.tool] ?? 'call')}${top ? cap('⌘⇧J') : ''}</button>`;
+  return C('more') === 'chev' ? `<span class="split">${b}<button class="chev" data-menu="${e.id}" aria-label="More">${I.chev}</button></span>` : b;
+}
+function menu(e, others) {
+  const before = now() < e.start;
+  return `<div class="menu">
+    <button class="mi" data-snooze="${e.id}">${I.clock}${before ? 'Remind me at the start' : 'Remind me in 2 min'}</button>
+    <button class="mi" data-copy="${e.id}">${I.copy}Copy link</button>
+    <button class="mi" data-open="${e.id}">${I.cal}Open in Horion</button>
+    ${others.length ? `<div class="sep"></div><div class="mh">Also at ${hm(others[0].start)}</div>${others.map(o => `<button class="mi" data-join="${o.id}">${LOGO[o.tool] ?? I.video}Join ${esc(o.title)}</button>`).join('')}` : ''}</div>`;
+}
+function joinCard(e, top, others) {
+  return `<div class="al ${isNew('j' + e.id)}" data-area="alert" style="--c:var(--mark-${e.c})"><i class="al__bar"></i>
+    <div class="al__tx"><div class="al__t" title="${esc(e.title)}">${esc(e.title)}</div><div class="al__m">${meta(e, false)}</div></div>
+    ${joinBtn(e, top)}<button class="ib" data-dismiss="${e.id}" aria-label="Close" title="Close  esc">${I.x}</button>${A.menu === e.id ? menu(e, others) : ''}</div>`;
+}
+function early(e) {
+  const nw = isNew('r' + e.id + e.at);
+  if (C('early') === 'native') return `<div class="nb ${nw}" data-os><span class="nb__ic">${I.cal}</span><span class="nb__tx"><span class="nb__h"><b>Horion</b><span>now</span></span><b>${esc(e.title)}</b><span>${countdown(e)} · ${hm(e.start)}–${hm(e.end)}</span></span></div>`;
+  return `<div class="al early ${nw}" data-area="alert" style="--c:var(--mark-${e.c})"><i class="al__bar"></i>
+    <button class="al__tx" data-open="${e.id}"><span class="al__t">${esc(e.title)}</span><span class="al__m">${meta(e, true, ` · ${TOOL[e.tool]}`)}</span></button>
+    <button class="ib" data-dismiss="${e.id}" aria-label="Close" title="Close  esc">${I.x}</button></div>`;
+}
+function app() {
+  const n = now(), list = alerts(), jl = list.filter(e => e.join), el = list.filter(e => !e.join);
+  // Two calls at once: one card each, the soonest on top. With the menu, the other call is also in the top card's menu.
+  const cards = jl.map((e, i) => joinCard(e, i === 0, i === 0 ? jl.slice(1).filter(o => o.start === e.start) : [])).join('') + el.map(early).join('');
+  const head = Object.values(EV).filter(e => e.tool && e.end > n).sort((x, y) => x.start - y.start)[0];
+  const sb = head ? `${esc(head.title)} · ${head.start > n ? 'in ' + Math.ceil(head.start - n) + 'm' : 'now'}` : '';
+  const win = S.scene === 'settings' ? settings() : `<div class="win" data-os><div class="tb"><i></i><i></i><i></i></div>${[70, 55, 82, 40, 64, 76, 30].map(w => `<div class="ln" style="width:${w}%"></div>`).join('')}</div>`;
+  return `<div class="mbar" data-os><b></b><b>Notes</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span class="sp"></span><span class="si">${I.cal}${sb}</span><span>Thu 26 Nov</span><span>${hm(n)}</span></div>
+    ${win}<div class="stack">${cards}</div>
+    ${A.toast ? `<div class="toast" data-os>${A.toast}</div>` : ''}
+    <div class="clock" data-os><button data-clk="-1">−1 min</button><span>${hm(n)}</span><button data-clk="1">+1 min</button><button data-clk="5">+5 min</button><button data-clk="10">+10 min</button></div>`;
+}
+function settings() {
+  return `<div class="set" data-area="settings"><h3>Meeting alerts</h3><div class="grp">
+    <div class="r"><span class="l">Alert me for calls<span class="s">Each reminder of an event with a Meet, Zoom, Teams or other call link</span></span><span class="sw"></span></div>
+    <div class="r"><span class="l">Join card<span class="s">When no reminder is 5 min or closer to the start</span></span><span class="seg">${[['1', '1 min before'], ['0', 'Off']].map(([v, l]) => `<b class="${C('lead') === v ? 'on' : ''}">${l}</b>`).join('')}</span></div>
+    <div class="r"><span class="l">Join the top call<span class="s">Works in every app while a Join card is shown</span></span>${cap('⌘⇧J')}</div></div></div>`;
+}
+let TT = null;
+function toast(t) { A.toast = t; clearTimeout(TT); TT = setTimeout(() => { A.toast = null; render(); }, 1600); }
+function join(id) { A.joined[id] = true; A.menu = null; toast(`${LOGO[EV[id].tool] ?? ''}Opening ${esc(TOOL[EV[id].tool] ?? 'the call')}`); }
+function appClick(t) {
+  const d = t.dataset;
+  if (d.clk) { A.now = now() + +d.clk; A.nowScene = S.scene; A.menu = null; }
+  else if (d.join) join(d.join);
+  else if (d.menu) A.menu = A.menu === d.menu ? null : d.menu;
+  else if (d.dismiss) { A.gone[d.dismiss] = now(); A.menu = null; }
+  else if (d.snooze) { const e = EV[d.snooze], b = now() < e.start; A.snooze[d.snooze] = b ? e.start : now() + 2; A.gone[d.snooze] = now(); A.menu = null; toast(b ? `Reminds you at ${hm(e.start)}` : 'Reminds you in 2 min'); }
+  else if (d.copy) { A.menu = null; toast('Link copied'); }
+  else if (d.open) { A.menu = null; toast(`Horion opens “${esc(EV[d.open].title)}”`); }
+  else return false;
+  return true;
+}
+const _preset0 = id => { A = fresh(); if (id === 'menu') A.menu = 'a'; };
+document.addEventListener('keydown', ev => {
+  if (ev.metaKey && ev.shiftKey && (ev.key === 'j' || ev.key === 'J')) { const l = alerts().filter(e => e.join); if (l[0]) { ev.preventDefault(); join(l[0].id); render(); } }
+  else if (ev.key === 'Escape') { if (A.menu) A.menu = null; else { const l = alerts(); if (l[0]) A.gone[l[0].id] = now(); } render(); }
+});
+
+// ================= picker machinery: keep =================
+const KEY = `designr-${PRODUCT}-${VERSION}`;
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+S = S || { c: {}, scene: SCENES[0][0], hover: true };
+DECISIONS.forEach(d => { if (!(d.id in S.c)) S.c[d.id] = d.lock ? LOCKED[d.id] : d.opts[0][0]; });
+let A = fresh(), PV = null;
+const C = id => (S.before && id in BEFORE ? BEFORE[id] : S.c[id]);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(PV ? { ...S, c: { ...S.c, [PV.id]: PV.orig } } : S)); } catch (e) {} };
+const desk = document.getElementById('desk'), picker = document.getElementById('picker');
+const shot = location.hash.includes('&shot');
+if (shot) document.body.classList.add('shot');
+
+function fit() {
+  const st = document.getElementById('stage').getBoundingClientRect();
+  // Scale so the real window fits, then grow the app to fill the stage: no empty space.
+  // Shots (#scene&shot) keep the exact DESK size.
+  const k = shot ? 1 : Math.min(st.width / DESK.w, st.height / DESK.h, 1);
+  desk.style.width = (shot ? DESK.w : st.width / k) + 'px'; desk.style.height = (shot ? DESK.h : st.height / k) + 'px';
+  desk.style.transform = `scale(${k})`;
+}
+// fade: the old frame stays on top and fades out in 140 ms (hover previews only).
+function render(fade) {
+  if (fade && !shot) {
+    const g = desk.cloneNode(true); g.removeAttribute('id'); g.classList.add('ghost'); g.querySelector('#guides')?.remove();
+    desk.after(g); requestAnimationFrame(() => requestAnimationFrame(() => { g.style.opacity = 0; })); setTimeout(() => g.remove(), 200);
+  }
+  desk.className = 'desk ' + deskClass();
+  desk.innerHTML = app();
+  markPreview(); audit(); drawGuides();
+}
+// A pending preview cleanup would restore the old scene: cancel it and drop the preview first.
+function preset(id) { clearTimeout(PT); previewOff(true); S.scene = id; _preset0(id); save(); renderPicker(); }
+
+const optLabel = d => (d.opts.find(o => o[0] === C(d.id)) || [0, C(d.id)])[1];
+function renderPicker() {
+  const open = DECISIONS.filter(d => !d.lock), locked = DECISIONS.filter(d => d.lock);
+  const radios = d => d.opts.map(([v, l, help], i) => {
+    const tag = d.lock ? (LOCKED[d.id] === v ? '<span class="lk">locked</span>' : '') : i === 0 ? '<span class="rec">recommended</span>' : '';
+    return `<button class="pk-opt ${C(d.id) === v ? 'on' : ''}" data-d="${d.id}" data-v="${v}"><span class="r"></span>${esc(l)}<span class="end">${tag}${help ? `<span class="hq" data-help="${esc(help)}">?</span>` : ''}</span></button>`;
+  }).join('');
+  let h = `<h1>${PRODUCT} ${VERSION} · round ${ROUND}</h1><p class="lede">${open.length} open. Hover an option to see it. ? explains it.</p>${READ ? `<p class="read">${esc(READ)}</p>` : ''}`;
+  if (Object.keys(BEFORE).length) h += `<div class="pk-ba"><button class="pk-btn ${S.before ? 'on' : ''}" data-a="before">Before</button><button class="pk-btn ${S.before ? '' : 'on'}" data-a="after">After</button><span>B</span></div>`;
+  h += `<div class="pk-notes"><ul>${HOWTO.map(n => `<li>${n}</li>`).join('')}</ul></div>`;
+  h += `<h2>Jump to</h2><div class="pk-scenes">${SCENES.map(([id, n]) => `<button class="pk-btn ${S.scene === id ? 'on' : ''}" data-scene="${id}">${n}</button>`).join('')}</div>`;
+  h += `<button class="pk-tog ${S.hover !== false ? 'on' : ''}" data-a="hover"><i></i>Preview on hover</button><button class="pk-tog ${S.guides ? 'on' : ''}" data-a="guides"><i></i>Alignment guides (G)</button><button class="pk-tog ${S.agt !== false ? 'on' : ''}" data-a="agt"><i></i>Notes on elements (Agentation)</button><div class="pk-audit" id="agt-state">${esc(AGT_MSG)}</div><div class="pk-audit" id="audit"></div>`;
+  h += `<h2>Open</h2>${open.length ? '' : '<p class="lede">Nothing open.</p>'}`;
+  open.forEach(d => { h += `<div class="pk-dec"><b>${esc(d.name)}</b>${d.fb ? `<div class="pk-new">You said: <q>${esc(d.fb)}</q></div>` : ''}${d.note ? `<p>${esc(d.note)}</p>` : ''}${radios(d)}</div>`; });
+  h += `<h2>Locked (${locked.length})</h2>`;
+  if (!S.unlock) {
+    h += locked.map(d => `<div class="pk-lock"><b>${esc(d.name)}</b><span>${esc(optLabel(d))}${C(d.id) !== LOCKED[d.id] ? ' · changed' : ''}</span></div>`).join('');
+    if (locked.length) h += `<button class="pk-btn" style="margin-top:8px" data-a="unlock">Unlock to compare</button>`;
+  } else {
+    h += `<button class="pk-btn" data-a="unlock">Hide the locked options</button>`;
+    locked.forEach(d => { h += `${d.g ? `<h2>${esc(d.g)}</h2>` : ''}<div class="pk-dec"><b>${esc(d.name)}</b>${radios(d)}</div>`; });
+  }
+  h += `<div class="pk-foot"><button class="pk-btn" data-a="copy">Copy my picks</button><button class="pk-btn" data-a="reset">Back to locked picks</button><button class="pk-btn" data-a="demo">Reset demo data</button></div><textarea id="picks" readonly></textarea>`;
+  const top = picker.scrollTop; picker.innerHTML = h; picker.scrollTop = top;
+  document.getElementById('picks').value = picksText();
+  render();
+}
+function picksText() {
+  const line = d => `- ${d.name}: ${optLabel(d)}${d.lock ? (C(d.id) !== LOCKED[d.id] ? ' (changed from the locked pick)' : '') : C(d.id) === d.opts[0][0] ? '' : ' (not the recommendation)'}`;
+  const scene = id => (SCENES.find(x => x[0] === id) || [0, id])[1];
+  const notes = (S.notes || []).map(n => `- ${scene(n.scene)} · \`${n.path}\`${n.text ? ` ("${n.text}")` : ''}: ${n.comment}`).join('\n');
+  return `# ${PRODUCT} ${VERSION} round ${ROUND} picks\n## Open\n${DECISIONS.filter(d => !d.lock).map(line).join('\n') || '- Nothing open'}\n## Locked\n${DECISIONS.filter(d => d.lock).map(line).join('\n')}${notes ? `\n## Notes on elements\n${notes}` : ''}\n## Notes\n- `;
+}
+// Agentation state line in the picker. The module script at the end sets it.
+let AGT_MSG = '';
+function agtMsg(m) { AGT_MSG = m; const el = document.getElementById('agt-state'); if (el) el.textContent = m; }
+// Notes from Agentation (the module script at the end). They go into the picks text.
+const NOTES = {
+  set(a) { const old = (S.notes || []).find(n => n.id === a.id); S.notes = (S.notes || []).filter(n => n.id !== a.id).concat({ id: a.id, scene: old ? old.scene : S.scene, path: a.elementPath, text: NOTES.text(a), comment: a.comment }); NOTES.done(); },
+  text(a) { let el = null; try { el = document.querySelector(a.elementPath); } catch (e) {} while (el && el !== desk && !el.innerText.trim()) el = el.parentElement; return (a.selectedText || el?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60); },
+  del(a) { S.notes = (S.notes || []).filter(n => n.id !== a.id); NOTES.done(); },
+  clear() { S.notes = []; NOTES.done(); },
+  done() { save(); const p = document.getElementById('picks'); if (p) p.value = picksText(); },
+};
+// Hover preview: the option applies while hovered, its scene opens, and the hl elements glow once.
+// Leaving goes back to the pick and to the scene you were on. A click keeps the option and the scene.
+// Only the app renders again, never the picker, so the picker does not move.
+function previewOn(id, v) {
+  if (S.hover === false) return;
+  const d = DECISIONS.find(x => x.id === id); if (!d) return;
+  if (PV && PV.id !== id) previewOff(true);
+  if (!PV) PV = { id, orig: S.c[id], scene: S.scene };
+  if (PV.v === v) return;
+  PV.v = v; S.c[id] = v;
+  if (d.scene && S.scene !== d.scene) S.scene = d.scene;
+  render(true);
+}
+function previewOff(silent) { if (!PV) return; S.c[PV.id] = PV.orig; S.scene = PV.scene; PV = null; save(); if (!silent) render(true); }
+function markPreview() {
+  const d = PV && DECISIONS.find(x => x.id === PV.id);
+  if (d && d.hl) desk.querySelectorAll(d.hl).forEach(el => el.classList.add('pvhl'));
+}
+// Counter: text sizes, colours and weights in view.
+function audit() {
+  const box = document.getElementById('audit'); if (!box) return;
+  const sz = new Set(), co = new Set(), wt = new Set(), n = {};
+  for (const el of desk.querySelectorAll('*')) {
+    if (el.closest('#guides, [data-os]')) continue;
+    const own = [...el.childNodes].some(x => x.nodeType === 3 && x.textContent.trim()) || (el.matches('input, textarea') && el.value);
+    if (!own) continue;
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    const f = parseFloat(cs.fontSize); sz.add(f); n[f] = (n[f] || 0) + 1; co.add(cs.color); wt.add(cs.fontWeight);
+  }
+  box.innerHTML = `In view: <b>${sz.size}</b> sizes · <b>${co.size}</b> text colours · <b>${wt.size}</b> weights<br>${[...sz].sort((a, b) => b - a).map(f => `${f} px ×${n[f]}`).join(' · ')}`;
+}
+// Alignment guides (G). Areas: [data-area]. Centred items: [data-centred] or .btn.
+// Green: a left edge that 3 or more items share. Blue: a shared right edge. Red: 1 to 5 px off a line.
+const CENTRED = '[data-centred], .btn';
+function drawGuides() {
+  desk.querySelector('#guides')?.remove(); window.__guides = null;
+  if (!S.guides) return;
+  const k = desk.getBoundingClientRect().width / desk.offsetWidth, dr = desk.getBoundingClientRect();
+  const X = x => (x - dr.left) / k, Y = y => (y - dr.top) / k;
+  let out = '', misses = [], cols = 0;
+  desk.querySelectorAll('[data-area]').forEach(area => {
+    const ar = area.getBoundingClientRect(), L = [], R = [];
+    const vis = r => r.width > 0 && r.height > 0 && r.bottom > ar.top && r.top < ar.bottom;
+    const push = (arr, x, r, what) => arr.push({ x: Math.round(X(x) * 2) / 2, t: Y(r.top), b: Y(r.bottom), l: X(r.left), w: r.width / k, what });
+    const tw = document.createTreeWalker(area, NodeFilter.SHOW_TEXT, { acceptNode: x => x.textContent.trim() ? 1 : 2 });
+    for (let t; (t = tw.nextNode());) {
+      const el = t.parentElement; if (!el || el.closest(CENTRED)) continue;
+      const cs = getComputedStyle(el); if (cs.textAlign === 'center' || cs.textAlign === 'right' || cs.marginLeft === 'auto') continue;
+      const rg = document.createRange(); rg.selectNodeContents(t); const r = rg.getClientRects()[0];
+      if (r && vis(r)) push(L, r.left, r, t.textContent.trim().slice(0, 24));
+    }
+    area.querySelectorAll('input, textarea').forEach(el => {
+      const r = el.getBoundingClientRect(); if (!vis(r) || el.closest(CENTRED)) return;
+      const cs = getComputedStyle(el); push(L, r.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), r, (el.value || el.placeholder || '').slice(0, 24));
+    });
+    area.querySelectorAll('.ic, svg').forEach(el => {
+      const r = el.getBoundingClientRect(); if (!vis(r) || el.closest(CENTRED)) return;
+      if (!el.previousElementSibling) push(L, r.left, r, 'icon');
+      if (!el.nextElementSibling && !el.nextSibling?.textContent?.trim()) push(R, r.right, r, 'icon');
+    });
+    const group = arr => { const g = []; arr.sort((a, b) => a.x - b.x).forEach(e => { const last = g[g.length - 1]; if (last && e.x - last.x0 <= .75) last.items.push(e); else g.push({ x0: e.x, items: [e] }); }); g.forEach(c => { c.x = c.items.reduce((a, b) => a + b.x, 0) / c.items.length; }); return g; };
+    const lines = (arr, cls) => {
+      const g = group(arr), strong = g.filter(c => c.items.length >= 3);
+      strong.forEach(c => { cols++; out += `<div class="gv ${cls}" style="left:${c.x}px;top:${Y(ar.top)}px;height:${ar.height / k}px"><span>${Math.round(c.x - X(ar.left))}</span></div>`; });
+      g.filter(c => c.items.length < 3).forEach(c => {
+        const near = strong.find(s2 => Math.abs(s2.x - c.x) >= 1 && Math.abs(s2.x - c.x) <= 5); if (!near) return;
+        c.items.forEach(it => { const d = (it.x - near.x).toFixed(1); misses.push({ area: area.dataset.area, what: it.what, x: it.x, off: +d }); out += `<div class="bx" style="left:${it.l}px;top:${it.t}px;width:${Math.max(it.w, 2)}px;height:${it.b - it.t}px"><span>${d > 0 ? '+' : ''}${d}</span></div>`; });
+      });
+    };
+    lines(L, ''); lines(R, 'r');
+    out += `<div class="ol" style="left:${X(ar.left)}px;top:${Y(ar.top)}px;width:${ar.width / k}px;height:${ar.height / k}px"></div>`;
+  });
+  window.__guides = misses;
+  desk.insertAdjacentHTML('beforeend', `<div id="guides">${out}<div class="legend"><b>Alignment guides</b> · G to hide<br>green: shared left edge (3+) · blue: shared right edge<br>red: ${misses.length} item${misses.length === 1 ? '' : 's'} 1 to 5 px off a line · ${cols} lines</div></div>`);
+}
+
+picker.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return;
+  const a = t.dataset.a;
+  if (t.dataset.scene) return preset(t.dataset.scene);
+  if (t.dataset.d) { clearTimeout(PT); PV = null; S.c[t.dataset.d] = t.dataset.v; S.before = false; }
+  else if (a === 'before' || a === 'after') S.before = a === 'before';
+  else if (a === 'hover') S.hover = S.hover === false;
+  else if (a === 'guides') S.guides = !S.guides;
+  else if (a === 'agt') { S.agt = S.agt === false; save(); window.AGT?.set(S.agt, true); }
+  else if (a === 'unlock') S.unlock = !S.unlock;
+  else if (a === 'copy') { navigator.clipboard?.writeText(picksText()); t.textContent = 'Copied'; return; }
+  else if (a === 'reset') { DECISIONS.forEach(d => { S.c[d.id] = d.lock ? LOCKED[d.id] : d.opts[0][0]; }); S.before = false; }
+  else if (a === 'demo') A = fresh();
+  else return;
+  save(); renderPicker();
+});
+// Hover intent: show an option after 90 ms. The gaps inside one decision keep the preview, so nothing flickers.
+let PT = null;
+picker.addEventListener('mouseover', ev => {
+  const o = ev.target.closest('.pk-opt[data-d]'), blk = ev.target.closest('.pk-dec');
+  clearTimeout(PT);
+  if (o) PT = setTimeout(() => previewOn(o.dataset.d, o.dataset.v), 90);
+  else if (PV && blk && blk.querySelector(`[data-d="${PV.id}"]`)) return;
+  else if (PV) PT = setTimeout(() => previewOff(), 140);
+});
+picker.addEventListener('mouseleave', () => { clearTimeout(PT); previewOff(); });
+desk.addEventListener('click', ev => { const t = ev.target.closest('button'); if (t && appClick(t)) { save(); renderPicker(); } });
+document.addEventListener('keydown', ev => {
+  if (ev.target.closest?.('input, textarea') || ev.metaKey || ev.ctrlKey) return;
+  if (ev.key === 'g' || ev.key === 'G') { S.guides = !S.guides; save(); renderPicker(); }
+  else if ((ev.key === 'b' || ev.key === 'B') && Object.keys(BEFORE).length) { S.before = !S.before; save(); renderPicker(); }
+});
+window.addEventListener('resize', () => { fit(); drawGuides(); });
+window.addEventListener('hashchange', () => { const id = location.hash.slice(1).split('&')[0]; if (id) preset(id); });
+fit();
+const scene0 = location.hash.slice(1).split('&')[0];
+if (scene0 && SCENES.some(s => s[0] === scene0)) preset(scene0); else renderPicker();
+document.fonts?.ready.then(() => { fit(); drawGuides(); });
+</script>
+<div id="agentation"></div>
+<script type="module">
+// Agentation (agentation.com): click any element, write a note. The picker toggle turns it on and off.
+// It loads from esm.sh, so it needs the network. The mockup works without it. Its notes go into "Copy my picks".
+const deps = '?deps=react@18.3.1,react-dom@18.3.1';
+let lib = null, root = null, req = 0;
+async function set(on, open) {
+  const me = ++req;  // turning it off (or on again) while the imports load makes this call stale
+  if (!on) { root?.unmount(); root = null; agtMsg('Off.'); return; }
+  if (root) return;
+  agtMsg('Loading from esm.sh …');
+  try {
+    lib = lib || await Promise.all([import('https://esm.sh/react@18.3.1'), import('https://esm.sh/react-dom@18.3.1/client' + deps), import('https://esm.sh/agentation@3.1.2' + deps)]);
+    if (me !== req) return;
+    const [React, { createRoot }, { Agentation }] = lib;
+    root = createRoot(document.getElementById('agentation'));
+    root.render(React.createElement(Agentation, {
+      appName: `${PRODUCT} ${VERSION} round ${ROUND}`, className: 'agt-host',
+      identifyingAttributes: ['data-area', 'data-k', 'data-d', 'data-v', 'data-go', 'data-open'],
+      onAnnotationAdd: NOTES.set, onAnnotationUpdate: NOTES.set, onAnnotationDelete: NOTES.del, onAnnotationsClear: NOTES.clear,
+    }));
+    agtMsg('On. ⌘⇧F or the button at the bottom right of the app opens it. Then click an element and write.');
+    // After a click on the toggle, open the toolbar at once.
+    if (open) setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', code: 'KeyF', metaKey: true, shiftKey: true, bubbles: true })), 250);
+  } catch (e) { if (me !== req) return; root = null; agtMsg('Did not load (no network?). The mockup works without it.'); console.info('Agentation did not load.', e); }
+}
+window.AGT = { set };
+if (!shot) set(S.agt !== false); else agtMsg('');
+</script>
+</body>
+</html>

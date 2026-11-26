@@ -1,0 +1,43 @@
+# Horion v22: meeting alerts
+
+The user said: "i just noticed that i think we dont have reminders, epecially not with a proper join button", "just meeting reminders having reminders for each event would be stupid … top right like with notion caleandr", "for each reminder that is set on a meeting an notification should pop up but for notifcations that are earlier than 5min before meeting srart having the join gmeet btn doesnt make sense really", then "make sure all this matches the design system … dont make too many options".
+
+What the app does now: an event's reminders are read and written (EventKit alarms, the reminders row in `PanelDetailView.swift`), but nothing ever fires them. Join exists only in the right column's Up next (⌘J) and in the menu bar's Join rows.
+
+This replaces the two earlier rounds, which were kept on the branch `backup/meeting-alerts-v20-rounds` (main already had its own `mockup-v20` and `v21`). Open with `open design/mockup-v22/index.html`. The clock at the bottom left moves time.
+
+Shots (recommended picks): `shots/early.png`, `soon.png`, `late.png`, `two.png`, `menu.png`, `teams.png`, `paper-early.png`, `paper-soon.png`, `settings.png`.
+
+## Locked from the user's words
+- Which events alert: each reminder of an event with a call link (Meet, Zoom, Teams or another known host, from `CallLink`). Events without a call stay quiet. Declined calls never alert.
+- When the card has Join: from 5 min before the start until 10 min after it. An earlier reminder has no Join. A reminder still on screen at 5 min before becomes the Join card.
+- Where: top right, 8 under the menu bar and 12 from the screen edge, over every app and in full screen.
+
+## In the design system (design-system/*.md, mockup-v21)
+| Part | Spec |
+|---|---|
+| Surface | A floating surface, so the **Window** shade (`pop` = `bg`, Dark `#0B0B0C`, Paper `#FBFBFB`), radius 13, a 1 px `hairStrong` edge, `popShadow` (as menus, dialogs, toasts). Width 440, padding 12, cards 8 apart. |
+| Colour | The calendar colour once: the 3 pt bar of the right column's lead card, in the calendar mark. |
+| Title | `heading` 12 / 600 `fg1` (as the lead card's title), one line, cut with … |
+| Meta | `small` 11 `fg2`, tabular: countdown · start–end (· tool on a reminder, · not answered). The countdown is `live` 500 on the Join card ("in 1 min", "now", "started 4 min ago"), `fg2` on an earlier reminder. `live` is the token for countdowns. |
+| Join | **Primary** button, 26 high, radius 9, 12 / 600 `onAccent`, the tool's logo, "Join Google Meet". Keycap ⌘⇧J on the top card only, in the on-filled style (no fill, edge `onAccent` 30 %, key 62 %), one cap for the shortcut. |
+| Split | Option "A split Join with a menu": a 28 pt chevron part with a 25 % label-colour line. |
+| Close | Ghost icon button 26, radius 7, `fg3` → Window hover (`#1C1C1C` / `#EEEEEE`) + `fg1`. Esc closes the top card. |
+| Menu | Window surface, rows 26, radius 7, Window hover. |
+| Two calls | One card each, the soonest on top; ⌘⇧J joins the top one. With the menu, the top card's menu also lists the other call. |
+| Settings | A Window pane with an Inset group; the segmented control per components.md (selected `raised`, `fg1` 500, 1 px `segRing`). |
+
+Sizes in view: 12 and 11. Weights 400, 500, 600. No colour other than the calendar bar, `live` and the call logos.
+
+Chosen without a decision (say if you want options): the card layout (title left, Join right, like Notion), one card per call when two start together, invitations not answered also alert ("not answered" in the meta).
+
+## Round 1 (open)
+Three decisions, two options each.
+
+| Decision | Feedback | Options (first is recommended) |
+|---|---|---|
+| A reminder more than 5 min before | "for notifcations that are earlier than 5min before meeting srart having the join gmeet btn doesnt make sense really" | The same card, without Join (a click opens the event) · A macOS notification |
+| Next to Join | "top right like with notion caleandr" | A split Join with a menu (Remind me at the start / in 2 min, Copy link, Open in Horion) · Only Join and ✕ |
+| A Join card when no reminder is that close | "for each reminder that is set on a meeting an notification should pop up" | Yes, 1 min before · No, only the reminders |
+
+The tasteskill design read was not available (not installed); the read and dials in the mockup are mine.
