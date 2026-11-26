@@ -309,9 +309,9 @@ function app() {
 }
 function settings() {
   return `<div class="set" data-area="settings"><h3>Meeting alerts</h3><div class="grp">
-    <div class="r"><span class="l">Meeting reminders<span class="s">Shows a card at the top right for each reminder on an event with a call link</span></span><span class="sw"></span></div>
-    <div class="r"><span class="l">Last-minute Join<span class="s">Shows a Join card 1 min before a call, even if its reminders are earlier</span></span><span class="seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<b class="${C('lead') === v ? 'on' : ''}">${l}</b>`).join('')}</span></div>
-    <div class="r"><span class="l">Join shortcut<span class="s">Joins the call from any app while its Join card is on screen</span></span>${cap('⌃⌘J')}</div></div></div>`;
+    <div class="r"><span class="l">Meeting notifications<span class="s">For each reminder on a call</span></span><span class="sw"></span></div>
+    <div class="r"><span class="l">Notify 1 min before<span class="s">With a Join button</span></span><span class="seg">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<b class="${C('lead') === v ? 'on' : ''}">${l}</b>`).join('')}</span></div>
+    <div class="r"><span class="l">Join shortcut<span class="s">Works in any app</span></span>${cap('⌃⌘J')}</div></div></div>`;
 }
 let TT = null;
 function toast(t) { A.toast = t; clearTimeout(TT); TT = setTimeout(() => { A.toast = null; render(); }, 1600); }
