@@ -161,7 +161,8 @@ click "$IX" "$IY" menubar; expect "a click on the menu bar item opens the menu" 
 click "$IX" "$IY" menubar; expect "a second click on it closes the menu" menu=0
 click "$IX" "$IY" menubar; expect "a third click opens it again" menu=1
 read -r OX OY _ <<< "$(ax_find "e['role']=='AXMenuItem' and l=='Open Horion'")"; need "the menu row Open Horion" "$OX"
-read -r WX WY _ <<< "$(ax_find "e['role']=='AXStaticText' and l and f['x']<1000 and f['y']<80")"; need "the window's title text" "$WX"
+read -r FX FY _ <<< "$("$STATE" frame "$PID")"; need "the window's frame" "$FX"   # the top strip of the window, wherever it is
+read -r WX WY _ <<< "$(ax_find "e['role']=='AXStaticText' and l and $FX<=f['x']<$FX+1000 and $FY<=f['y']<$FY+80")"; need "the window's title text" "$WX"
 click "$WX" "$WY";  expect "a click in Horion's window closes the menu" menu=0 hidden=0 window=1
 # read again just before hiding: the countdown in the item changes its width every minute
 read -r IX IY _ <<< "$(ax_find "e.get('subrole')=='AXMenuExtra'")"; need "the menu bar item" "$IX"
