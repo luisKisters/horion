@@ -1,10 +1,13 @@
 #!/bin/bash
-# Tests what the tours cannot reach, with real key presses: the two global shortcuts and the real menu bar menu.
-# It starts the built app on demo data, presses keys through cua-driver, looks at the app's windows from outside
-# the app, and quits it. Takes about a minute.
+# Tests what the tours cannot reach, with real key presses and real clicks: the two global shortcuts, the real menu
+# bar menu, and clicks on the menu bar item, a menu row and an event in the window.
+# It starts the built app on demo data, presses keys and clicks through cua-driver, looks at the app's windows from
+# outside the app, and quits it. Takes about a minute.
 #
-# The keys go to the real desktop: Horion's window and menu appear on this Mac's screen while it runs.
-# It stops at the first failed check, so that no further key reaches another app.
+# The keys and clicks go to the real desktop: Horion's window and menu appear on this Mac's screen while it runs, and
+# the mouse pointer moves (it is left on Horion's window at the end). A click is sent only to a point found in Horion's
+# own accessibility elements, and only when Horion's window or menu is the front window there.
+# It stops at the first failed check, so that no further key or click reaches another app.
 # An installed Horion (/Applications) is quit first and started again at the end, because two Horions would both
 # answer the same shortcut. Any other running Horion stops the run.
 # No screenshot is taken: a picture of the desktop shows whatever else is open.
@@ -14,7 +17,8 @@
 #       cua-check is running), 3 cua-driver is not set up on this Mac (say so in the PR).
 # Set up once per Mac: install cua-driver (https://cua.ai/docs/cua-driver/quickstart), then `cua-driver permissions grant`.
 #
-# To add a check: press keys with gkey (a system-wide shortcut) or tkey (a key for Horion only), then call expect.
+# To add a check: press keys with gkey (a system-wide shortcut) or tkey (a key for Horion only), or click a point
+# that ax_find returns, then call expect.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
@@ -91,6 +95,9 @@ expect() {
 PID=$!
 for _ in $(seq 40); do "$STATE" state "$PID" 2>/dev/null | grep -q "window=1" && break; sleep 0.5; done
 sleep 1
+# The demo app asks to come to the front, but macOS refuses that when the app in front (for example the agent's
+# terminal behind another window) does not hand over. cua makes it the front app, as a click on it would.
+"$STATE" state "$PID" | grep -q "active=1" || cua bring_to_front "{\"pid\":$PID,\"window_id\":$(window_id)}" >/dev/null; sleep 1
 
 echo "== the app key: $APP_KEY"
 expect "starts in front with one window" hidden=0 active=1 window=1 windows=1
@@ -116,5 +123,59 @@ gkey "$MENU_KEY"; expect "Horion in front: the key opens the menu" menu=1
 cua press_key '{"key":"escape","scope":"desktop"}' >/dev/null; sleep 1.5   # the menu is open (checked above), so Escape goes to it
 expect "Escape closes it" menu=0
 sleep 2;          expect "and it stays closed" menu=0
+
+echo "== the real mouse"
+# Clicks move the real pointer and go through the system like a hand on the mouse (cua's desktop click, route
+# global_input). Every point comes from Horion's own accessibility elements, read just before. Horion's window must
+# be on screen for that: hidden or minimised, its menu bar item is not in the tree.
+SCALE=$(cua get_screen_size '{}' | python3 -c "import sys,json; print(json.load(sys.stdin)['scale_factor'])")
+# ax_find '<python test on the element e, its frame f, its label l>': prints the centre of the first match in screen
+# points, then its label. Static texts are in "observations".
+ax_find() {
+  cua get_window_state "{\"pid\":$PID,\"window_id\":$(window_id),\"include_screenshot\":false,\"tree_format\":\"elements\",\"max_elements\":2000,\"timeout_ms\":3000}" \
+    | python3 -c "
+import sys,json,os,re
+d=json.load(sys.stdin)
+for e in d.get('elements',[])+d.get('observations',[]):
+  f=e.get('frame'); l=e.get('label') or ''
+  if f and f['w']>0 and f['h']>0 and ($1): print(round(f['x']+f['w']/2), round(f['y']+f['h']/2), l); break"
+}
+# click <x> <y> [menubar]: a real left click at that screen point. Without "menubar" it refuses unless the front window
+# there is Horion's (the menu bar belongs to the system, so the menu bar item is checked by its element instead).
+click() {
+  if [ "${3:-}" != menubar ]; then
+    local at; at="$("$STATE" at "$PID" "$1" "$2")"
+    [ "$at" = mine=1 ] || { echo "FAIL  ($1,$2) is not on a Horion window, not clicking ($at)"; exit 1; }
+  fi
+  cua click "{\"scope\":\"desktop\",\"x\":$(awk "BEGIN{print int($1*$SCALE)}"),\"y\":$(awk "BEGIN{print int($2*$SCALE)}")}" | grep -q '"route": *"global_input"' \
+    || { echo "FAIL  cua could not click at ($1,$2)"; exit 1; }
+  cua get_cursor_position '{}' | python3 -c "import sys,json; p=json.load(sys.stdin); sys.exit(abs(p['x']-$1)>1 or abs(p['y']-$2)>1)" \
+    || { echo "FAIL  the real pointer is not at ($1,$2) after the click"; exit 1; }
+  sleep 1.5
+}
+need() { [ -n "$2" ] || { echo "FAIL  $1 is not in Horion's accessibility tree"; exit 1; }; }
+
+expect "Horion in front, menu closed" hidden=0 window=1 menu=0
+read -r IX IY _ <<< "$(ax_find "e.get('subrole')=='AXMenuExtra'")"; need "the menu bar item" "$IX"
+click "$IX" "$IY" menubar; expect "a click on the menu bar item opens the menu" menu=1
+click "$IX" "$IY" menubar; expect "a second click on it closes the menu" menu=0
+click "$IX" "$IY" menubar; expect "a third click opens it again" menu=1
+read -r OX OY _ <<< "$(ax_find "e['role']=='AXMenuItem' and l=='Open Horion'")"; need "the menu row Open Horion" "$OX"
+read -r WX WY _ <<< "$(ax_find "e['role']=='AXStaticText' and l and f['x']<1000 and f['y']<80")"; need "the window's title text" "$WX"
+click "$WX" "$WY";  expect "a click in Horion's window closes the menu" menu=0 hidden=0 window=1
+# read again just before hiding: the countdown in the item changes its width every minute
+read -r IX IY _ <<< "$(ax_find "e.get('subrole')=='AXMenuExtra'")"; need "the menu bar item" "$IX"
+gkey "$APP_KEY";    expect "the app key hides Horion for the next check" hidden=1 window=0
+click "$IX" "$IY" menubar; expect "Horion hidden: a click on the menu bar item opens the menu" menu=1
+click "$OX" "$OY";  expect "a click on the row Open Horion shows Horion" hidden=0 window=1 windows=1 menu=0
+
+# A real click on an event in the right column opens its panel: a text field holding the event's title appears.
+read -r EX EY EL <<< "$(ax_find "e['role']=='AXButton' and re.match(r'\d\d:\d\d, ', l)")"; need "an event in the right column" "$EX"
+export EL
+title_field() { ax_find "e['role']=='AXTextField' and e.get('value') and e['value'] in os.environ['EL'].split(', ')"; }
+[ -z "$(title_field)" ] || { echo "FAIL  a panel for \"$EL\" is open before the click"; exit 1; }
+click "$EX" "$EY"
+[ -n "$(title_field)" ] && echo "ok    a click on the event \"$EL\" opens its panel" \
+  || { echo "FAIL  a click on the event \"$EL\" did not open its panel"; exit 1; }
 
 echo "cua-check: all checks passed"
