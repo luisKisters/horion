@@ -301,7 +301,7 @@ enum Walkthrough {
         d.say("Click the chip to remove it")
         if let r = m.panelMenus.frames["chip:mate"] {
             d.simulatedClick(at: CGPoint(x: r.midX, y: r.midY), why: "the chip ignores a real click off screen (HORION-11)") { if let t = m.shownTeammates.first { m.toggleMate(t) } }
-        }
+        } else { d.check(false, "the teammate chip is on screen") }
         d.check(m.shownTeammates.isEmpty && m.overlayLayout.timedCount == 0, "the header chip removes the overlay")
         d.hold(0.8)
 
@@ -405,7 +405,7 @@ enum Walkthrough {
         d.endCaption()
     }
 
-    /// Window points (1440 x 900) of the undo pill's Undo, the Meet with chip in the header and the Appearance segments in Settings.
+    /// Window points (1440 x 900) of the undo pill's Undo and the Appearance segments in Settings.
     static let undoPill = CGPoint(x: 730, y: 862)
     static let paper = CGPoint(x: 967, y: 328)
     static let black = CGPoint(x: 916, y: 328)

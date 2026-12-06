@@ -53,12 +53,11 @@ def probe(path):
 def chip(text, keys, H):
     """One pill: optional keycaps, then the text. Sized relative to the video height."""
     s = H / 1080
-    ft = font(round(25 * s), 500)
-    fks = [keyfont(round(20 * s), k) for k in keys]
+    ft, fk = font(round(25 * s), 500), keyfont(round(20 * s), "".join(keys))
     pad_x, pad_y, gap, kpad = round(20 * s), round(12 * s), round(10 * s), round(8 * s)
     d = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     tw = d.textlength(text, font=ft)
-    kws = [max(d.textlength(k, font=fk) + 2 * kpad, round(30 * s)) for k, fk in zip(keys, fks)]
+    kws = [max(d.textlength(k, font=fk) + 2 * kpad, round(30 * s)) for k in keys]
     kh = round(30 * s)
     th = round(25 * s * 1.25)
     w = round(pad_x * 2 + tw + (sum(kws) + gap * len(kws) + (gap if keys else 0) * 0) + (gap * (len(keys) - 1) if keys else 0) + (gap if keys else 0))
@@ -67,7 +66,7 @@ def chip(text, keys, H):
     g = ImageDraw.Draw(img)
     g.rounded_rectangle([0, 0, w - 1, h - 1], radius=h // 2, fill=(17, 17, 21, 232), outline=(255, 255, 255, 40), width=max(1, round(s)))
     x = pad_x
-    for k, kw, fk in zip(keys, kws, fks):
+    for k, kw in zip(keys, kws):
         y0 = (h - kh) // 2
         g.rounded_rectangle([x, y0, x + kw, y0 + kh], radius=round(7 * s), fill=(255, 255, 255, 30), outline=(255, 255, 255, 46), width=max(1, round(s)))
         g.text((x + kw / 2, h / 2), k, font=fk, fill=(237, 236, 241, 255), anchor="mm")

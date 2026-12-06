@@ -35,9 +35,9 @@ rm -f "$MOV" "$MOV".*.json "$RAW" "$OUT"
 
 # The tour checks the app while it records. A failed check stops here: a video of a broken tour is not evidence.
 LOG="artifacts/tmp/$TOUR.log"
-"$BIN" --walkthrough "$TOUR" --record "$MOV" --draw-cursor > "$LOG" || { grep -E "FAIL|^walkthrough" "$LOG"; exit 1; }
-grep -E "^(walkthrough|clicks)|simulated click" "$LOG"
-CLICKS="$(grep '^clicks:' "$LOG" | sed 's/^clicks: //; s/ (.*//')"
+"$BIN" --walkthrough "$TOUR" --record "$MOV" --draw-cursor > "$LOG" || { grep -E "FAIL|^walkthrough" "$LOG" || tail -5 "$LOG"; echo "the tour failed: $LOG"; exit 1; }
+grep -E "^(walkthrough|clicks)|simulated click" "$LOG" || true
+CLICKS="$(grep '^clicks:' "$LOG" | sed 's/^clicks: //; s/ (.*//' || true)"
 rm -f "$MOV".sb-*
 
 LIMIT=$((10 * 1024 * 1024))   # GitHub's size limit for a video on the free plan

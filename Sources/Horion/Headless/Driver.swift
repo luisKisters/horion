@@ -16,7 +16,7 @@ final class Driver {
     let scale: CGFloat
     var failures: [String] = []
     var checks = 0
-    /// Cursor in window points, top-left origin. It is never drawn into the frames: it goes to `<file>.cursor.json` for Glide.
+    /// Cursor in window points, top-left origin. It goes to `<file>.cursor.json` for Glide, and into the frames with `drawCursor`.
     var cursor = CGPoint(x: 1000, y: 40)
     /// Draw the pointer (and a ring on each click) into the frames, for videos that are not post-processed by Glide.
     var drawCursor = false
@@ -56,24 +56,32 @@ final class Driver {
         for i in 0..<frames {
             samples.append(Sample(t: (Double(f0 + i) / fps * 1000).rounded(), x: Double(cursor.x / size.width), y: Double(cursor.y / size.height)))
         }
-        recorder.append(img, hold: frames, overlay: drawCursor ? { self.drawPointer(in: $0, frames: frames) } : nil)
+        guard drawCursor else { return recorder.append(img, hold: frames) }
+        // While a click ring is fading, every frame is drawn on its own so the ring grows instead of standing still.
+        let ringing = clicks.last.map { videoTime - $0.t / 1000 < Self.ring } ?? false
+        for _ in 0..<(ringing ? frames : 1) {
+            recorder.append(img, hold: ringing ? 1 : frames) { self.drawPointer(in: $0) }
+        }
     }
+
+    /// How long the ring of a click shows, in seconds.
+    private static let ring = 0.35
 
     private static let arrow: (image: CGImage, size: CGSize, hot: CGPoint)? = {
         let c = NSCursor.arrow
-        var r = NSRect(origin: .zero, size: c.image.size)
+        var r = NSRect(origin: .zero, size: NSSize(width: c.image.size.width * 2, height: c.image.size.height * 2))   // the 2x bitmap
         guard let img = c.image.cgImage(forProposedRect: &r, context: nil, hints: nil) else { return nil }
         return (img, c.image.size, c.hotSpot)
     }()
 
-    /// The pointer at `cursor`, and a fading ring for a click in the last 0.35 s (held frames show the ring as it was at their start).
-    private func drawPointer(in ctx: CGContext, frames: Int) {
+    /// The pointer at `cursor`, and a fading ring for a click in the last `ring` seconds.
+    private func drawPointer(in ctx: CGContext) {
         let h = CGFloat(recorder?.height ?? 0)
         let p = CGPoint(x: cursor.x * scale, y: h - cursor.y * scale)
         if let c = clicks.last {
             let age = videoTime - c.t / 1000
-            if age >= 0 && age < 0.35 {
-                let k = CGFloat(age / 0.35), r = (10 + 14 * k) * scale
+            if age >= 0 && age < Self.ring {
+                let k = CGFloat(age / Self.ring), r = (10 + 14 * k) * scale
                 let cp = CGPoint(x: c.x * Double(size.width) * scale, y: h - c.y * Double(size.height) * scale)
                 ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.8 * (1 - k)).cgColor)
                 ctx.setLineWidth(2 * scale)
@@ -360,9 +368,9 @@ final class Driver {
 
     /// Moves to a window point and clicks it with real mouse-down / mouse-up events, then records `seconds` of what the click starts.
     func click(at p: CGPoint, double: Bool = false, seconds: Double = 0.3) {
+        guard !inScrollView(p) else { check(false, "a real click cannot reach \(p): it is inside a scroll view"); return }
         moveCursor(to: p)
         recordClick(double: double)
-        guard !inScrollView(p) else { check(false, "a real click cannot reach \(p): it is inside a scroll view"); return }
         realClicks += 1
         play(seconds) {
             for n in 1...(double ? 2 : 1) {
@@ -421,6 +429,7 @@ final class Driver {
 
     /// A real drag outside scroll views (the all-day lane, the day header): press at `a`, move to `b` over `duration` seconds, release.
     func drag(fromWindow a: CGPoint, to b: CGPoint, duration: Double = 0.9) {
+        guard !inScrollView(a) else { check(false, "a real drag cannot start at \(a): it is inside a scroll view"); return }
         moveCursor(to: a, duration: 0.5)
         recordClick()
         realClicks += 1

@@ -69,4 +69,3 @@ enum WalkthroughAllDay {
         d.endCaption()
     }
 }
-
