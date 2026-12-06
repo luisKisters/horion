@@ -48,7 +48,7 @@ Read the code before you ask. Never ask what you can look up.
     - A visual bug: no new test.
     - A feature: test its rules, not its views.
 5. If your ticket fixes a bug that an earlier check did not catch, add one line to the findings file that says why the check missed it.
-6. The tours cannot press a real global shortcut or open the real menu bar menu. If your ticket changes one of these, run `scripts/cua-check.sh` and add a check for your change. It presses real keys on this Mac's screen for about a minute. If it exits with 3, cua is not set up on this Mac: say in the PR that it was not tested with real input. The real mouse is not covered yet.
+6. The tours cannot press a real global shortcut, open the real menu bar menu or click with the real mouse. If your ticket changes one of these, run `scripts/cua-check.sh` and add a check for your change. It presses real keys and clicks on this Mac's screen for about a minute. Turn on Do Not Disturb and close Notification Center first: the script cannot see a banner, and a click could land on it. If it exits with 3, cua is not set up on this Mac: say in the PR that it was not tested with real input. The real mouse covers the menu bar item, the menu row Open Horion and a click on an event in the right column; drags in the time grid are not covered.
 7. Start builds, tests, tours and Horion itself only through the scripts. They wait in one line on this Mac (8 GB of memory), so they never run at the same time. A script that waits prints one line and is not stuck. To start the built app, for example for one tour, use `scripts/app.sh <flags>`. Never run `swift build`, `swift test` or `build/Horion.app/...` by hand: that skips the line.
 
 ## The PR

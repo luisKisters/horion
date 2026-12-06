@@ -76,6 +76,8 @@ extension WalkthroughV4 {
         pick(d, m, "menu:rem60") { m.toggleReminder(60) }
         d.check(m.selectedEvent?.reminders == [10, 60], "1 hour before is added: \(m.selectedEvent?.reminders ?? [])")
         d.hold(0.6)
+        d.play(0.3) { d.special("esc") }      // the menu stays open for more picks: a click outside would only close it
+        d.check(m.panelMenus.open == nil, "Esc closes the reminders menu")
         d.say("Remove one: the x on hover")
         if let r = m.panelMenus.frames["rem:10"] {
             probe(d, "rem:10", at: CGPoint(x: r.minX + 60, y: r.midY), hold: 0.4)
