@@ -10,7 +10,6 @@
 #   --no-post     make the video, do not post it
 # Output: artifacts/tmp/<tour>.mp4 (1080p, 30 fps, with the tour's captions, under 10 MB so GitHub accepts it).
 set -euo pipefail
-. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 
 TOUR=""; PR=""; BUILD=1; POST=1
@@ -24,6 +23,7 @@ for arg in "$@"; do
 done
 [ -n "$TOUR" ] || { sed -n '2,11p' "$0"; exit 2; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg not found (brew install ffmpeg)"; exit 1; }
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 
 BIN=build/Horion.app/Contents/MacOS/Horion
 [ $BUILD -eq 0 ] || scripts/build-app.sh 2>&1 | tail -2

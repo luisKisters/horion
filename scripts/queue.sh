@@ -6,6 +6,7 @@
 # How: /usr/bin/lockf runs the script again while it holds one lock file that all worktrees share (in the main
 # checkout's .git). The lock is freed when the script ends, also when it crashes or is killed.
 # A script that already holds the lock (HORION_QUEUE_HELD is set) and calls another one does not wait for itself.
+# A script that holds the lock and exits with 75 gives its turn back: it starts again from the top, at the end of the line.
 queue_wait() {
   [ -n "${HORION_QUEUE_HELD:-}" ] && return 0
   [ -x /usr/bin/lockf ] || return 0   # no lockf (not macOS): no line
@@ -14,9 +15,14 @@ queue_wait() {
   self="$dir/$(basename "$0")"
   lock="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo /tmp)/horion-queue.lock"
   /usr/bin/lockf -k -s -t 0 "$lock" true || rc=$?
-  if [ $rc -eq 75 ]; then   # EX_TEMPFAIL: someone else holds it
+  if [ $rc -eq 75 ]; then   # EX_TEMPFAIL: another job holds it
     echo "waiting in the line: another build, test run or tour runs on this Mac. $(basename "$0") starts when it ends." >&2
+  elif [ $rc -ne 0 ]; then  # for example a sandbox that may not create the lock file
+    echo "warning: cannot open $lock, $(basename "$0") runs without waiting in the line" >&2
+    return 0
   fi
-  export HORION_QUEUE_HELD=1
-  exec /usr/bin/lockf -k "$lock" /bin/bash "$self" "$@"
+  rc=0
+  HORION_QUEUE_HELD=1 /usr/bin/lockf -k "$lock" /bin/bash "$self" "$@" || rc=$?
+  [ $rc -eq 75 ] && exec /bin/bash "$self" "$@"
+  exit $rc
 }

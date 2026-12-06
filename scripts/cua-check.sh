@@ -6,9 +6,10 @@
 # The keys go to the real desktop: Horion's window and menu appear on this Mac's screen while it runs.
 # It stops at the first failed check, so that no further key reaches another app.
 # An installed Horion (/Applications) is quit first and started again at the end, because two Horions would both
-# answer the same shortcut. Another running Horion (started by hand, outside the line) is waited for up to 10 minutes.
-# It waits in the line of scripts/queue.sh, and first until the keyboard and mouse have been idle for
-# HORION_CUA_IDLE_MIN minutes (default 3), because it moves the real cursor.
+# answer the same shortcut.
+# Before it starts it waits: until the keyboard and mouse have been idle for HORION_CUA_IDLE_MIN minutes (default 3),
+# because it moves the real cursor; up to 10 minutes for a Horion started by hand to quit; then in the line of
+# scripts/queue.sh. If the keyboard was used or a Horion started while it waited in the line, it goes back to the end.
 # No screenshot is taken: a picture of the desktop shows whatever else is open.
 #
 # Usage: scripts/cua-check.sh [--skip-build]
@@ -30,15 +31,26 @@ if ! cua-driver status >/dev/null 2>&1; then
   cua-driver status >/dev/null 2>&1 || { echo "the cua-driver daemon does not start"; exit 3; }
 fi
 
-# Wait until nobody has touched the keyboard or mouse for a while: the run moves the real cursor.
-# This runs before the line and again once the line is free (queue_wait starts the script again).
 IDLE=$(( ${HORION_CUA_IDLE_MIN:-3} * 60 ))
-idle() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ { printf "%d", $NF / 1000000000; exit }'; }
-while [ "$(idle)" -lt $IDLE ]; do
-  [ -n "${said_idle:-}" ] || { echo "waiting until the keyboard and mouse have been idle for $((IDLE / 60)) minutes: cua-check moves the real cursor"; said_idle=1; }
-  sleep $(( IDLE - $(idle) + 1 ))
-done
+# Seconds since the last key press or mouse move. No reading counts as idle, so the wait cannot hang.
+idle() { ioreg -c IOHIDSystem | awk -v d=999999 '/HIDIdleTime/ { d = int($NF / 1000000000); exit } END { print d }'; }
+# Horions other than the installed one (that one is quit below and started again at the end).
+others() { pgrep -fl 'Horion.app/Contents/MacOS/Horion' | grep -v ' /Applications/Horion.app/'; }
+if [ -z "${HORION_QUEUE_HELD:-}" ]; then
+  until [ "$(idle)" -ge $IDLE ]; do
+    [ -n "${said:-}" ] || { echo "waiting until the keyboard and mouse have been idle for $((IDLE / 60)) minutes: cua-check moves the real cursor"; said=1; }
+    sleep 15
+  done
+  for waited in $(seq 0 5 600); do   # a Horion started by hand skipped the line, and it would answer the same shortcuts
+    others >/dev/null || break
+    [ "$waited" -eq 0 ] && { others; echo "another Horion runs (above), started outside the line: waiting up to 10 minutes for it to quit"; }
+    [ "$waited" -eq 600 ] && { echo "it still runs: quit it, or run this later"; exit 2; }
+    sleep 5
+  done
+fi
 . scripts/queue.sh; queue_wait "$@"   # one job at a time on this Mac
+# Our turn. If someone used the Mac or started a Horion while we waited in the line, give the turn back (75).
+if [ "$(idle)" -lt $IDLE ] || others >/dev/null; then echo "the Mac was used while cua-check waited in the line: back to the end of the line"; exit 75; fi
 
 STATE=artifacts/tmp/app-state
 PID=""; REOPEN=0
@@ -67,13 +79,10 @@ for other in $(pgrep -f 'Horion.app/Contents/MacOS/Horion'); do
     for _ in $(seq 20); do kill -0 "$other" 2>/dev/null || break; sleep 0.25; done
   fi
 done
-# A Horion started by hand skipped the line. It would answer the same shortcuts: wait for it to quit.
-for waited in $(seq 0 5 600); do
-  pgrep -f 'Horion.app/Contents/MacOS/Horion' >/dev/null || break
-  [ "$waited" -eq 0 ] && { pgrep -fl 'Horion.app/Contents/MacOS/Horion'; echo "another Horion runs (above), started outside the line: waiting up to 10 minutes for it to quit"; }
-  [ "$waited" -eq 600 ] && { echo "it still runs: quit it, or run this later"; exit 2; }
-  sleep 5
-done
+if pgrep -fl 'Horion.app/Contents/MacOS/Horion'; then
+  echo "another Horion is still running (above). It would answer the same shortcuts: quit it, or run this later."
+  exit 2
+fi
 
 cua() { perl -e 'alarm shift; exec @ARGV' 40 cua-driver call "$@"; }
 # A recording cua-driver would save pictures of the desktop with every key press.

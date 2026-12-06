@@ -1,0 +1,12 @@
+- 2026-12-06 | review | high | scripts | cua-check waited for an idle keyboard while it held the line, so every build waited while Luis used the Mac | fixed: yes, it waits for idle before the line; if the Mac was used meanwhile it gives its turn back and queues again
+- 2026-12-06 | review | high | scripts | A sandboxed agent that cannot create the lock file in the main .git made every heavy script fail | fixed: yes, it warns and runs without the line (the lock file exists now and is kept, so this is rare)
+- 2026-12-06 | review | high | scripts | Killing only the lockf process frees the line while the script keeps running | fixed: no, a normal stop kills the whole job; the waiting shell now stays alive, so killing it does not free the line
+- 2026-12-06 | review | medium | scripts | cua-check held the line for up to 10 minutes while it waited for a Horion started by hand | fixed: yes, it waits before the line, and gives its turn back if one starts meanwhile
+- 2026-12-06 | review | medium | scripts | A forgotten scripts/app.sh --demo blocked the line forever | fixed: yes, app.sh stops the app after 15 minutes
+- 2026-12-06 | review | medium | scripts | A job the script starts in the background and does not wait for runs outside the line | fixed: no, no script does this today
+- 2026-12-06 | review | medium | docs | README still said to run swift test by hand | fixed: yes
+- 2026-12-06 | review | low | scripts | The idle wait could sleep a negative time and skipped itself without a word when ioreg gave nothing | fixed: yes, it polls every 15 s and treats no reading as idle
+- 2026-12-06 | review | low | scripts | Wrong arguments to designr-screenshots.sh and pr-video.sh waited in the line before the usage error | fixed: yes, they check arguments first
+- 2026-12-06 | review | low | scripts | The "waiting in the line" message can be wrong for a moment, because the check and the wait are two steps | fixed: no, only the message is affected
+- 2026-12-06 | review | low | scripts | A script that waits runs the version on disk when its turn comes, so a branch switch while waiting runs the new version | fixed: no, rare and harmless
+- 2026-12-06 | missed by check | medium | scripts | cua-check could not start for an hour on 2026-12-05 | why missed: only cua-check had a lock, and nothing checked that other agents ran builds and tours through a shared line
