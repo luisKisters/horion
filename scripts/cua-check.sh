@@ -10,9 +10,11 @@
 # It stops at the first failed check, so that no further key or click reaches another app.
 # An installed Horion (/Applications) is quit first and started again at the end, because two Horions would both
 # answer the same shortcut.
-# Before it starts it waits: until the keyboard and mouse have been idle for HORION_CUA_IDLE_MIN minutes (default 3),
-# because it moves the real cursor; up to 10 minutes for a Horion started by hand to quit; then in the line of
-# scripts/queue.sh. If the keyboard was used or a Horion started while it waited in the line, it goes back to the end.
+# Before it starts it waits: up to 10 minutes for a Horion started outside the line to quit; then in the line of
+# scripts/queue.sh. If a Horion started while it waited in the line, it goes back to the end.
+# Only agents use this Mac, so it does not wait for an idle keyboard. On a Mac that a person uses, set
+# HORION_CUA_IDLE_MIN (for example 3): it then also waits until the keyboard and mouse have been idle that many
+# minutes, because it moves the real cursor, and goes back to the end of the line if they were used while it waited.
 # No screenshot is taken: a picture of the desktop shows whatever else is open.
 #
 # Usage: scripts/cua-check.sh [--skip-build]
@@ -35,17 +37,17 @@ if ! cua-driver status >/dev/null 2>&1; then
   cua-driver status >/dev/null 2>&1 || { echo "the cua-driver daemon does not start"; exit 3; }
 fi
 
-IDLE=$(( ${HORION_CUA_IDLE_MIN:-3} * 60 ))
+IDLE=$(( ${HORION_CUA_IDLE_MIN:-0} * 60 ))   # 0: no idle wait (only agents use this Mac)
 # Seconds since the last key press or mouse move. No reading counts as idle, so the wait cannot hang.
 idle() { ioreg -c IOHIDSystem | awk -v d=999999 '/HIDIdleTime/ { d = int($NF / 1000000000); exit } END { print d }'; }
 # Horions other than the installed one (that one is quit below and started again at the end).
 others() { pgrep -fl 'Horion.app/Contents/MacOS/Horion' | grep -v ' /Applications/Horion.app/'; }
 if [ -z "${HORION_QUEUE_HELD:-}" ]; then
-  until [ "$(idle)" -ge $IDLE ]; do
+  until [ "$(idle)" -ge $IDLE ]; do   # with 0 this is true at once
     [ -n "${said:-}" ] || { echo "waiting until the keyboard and mouse have been idle for $((IDLE / 60)) minutes: cua-check moves the real cursor"; said=1; }
     sleep 15
   done
-  for waited in $(seq 0 5 600); do   # a Horion started by hand skipped the line, and it would answer the same shortcuts
+  for waited in $(seq 0 5 600); do   # a Horion started outside the line would answer the same shortcuts
     others >/dev/null || break
     [ "$waited" -eq 0 ] && { others; echo "another Horion runs (above), started outside the line: waiting up to 10 minutes for it to quit"; }
     [ "$waited" -eq 600 ] && { echo "it still runs: quit it, or run this later"; exit 2; }
@@ -53,8 +55,10 @@ if [ -z "${HORION_QUEUE_HELD:-}" ]; then
   done
 fi
 . scripts/queue.sh; queue_wait "$@"   # one job at a time on this Mac
-# Our turn. If someone used the Mac or started a Horion while we waited in the line, give the turn back (75).
-if [ "$(idle)" -lt $IDLE ] || others >/dev/null; then echo "the Mac was used while cua-check waited in the line: back to the end of the line"; exit 75; fi
+# Our turn. If a Horion started (or, with HORION_CUA_IDLE_MIN, someone used the Mac) while we waited in the line,
+# give the turn back (75).
+if others >/dev/null; then echo "a Horion started outside the line while cua-check waited: back to the end of the line"; exit 75; fi
+if [ "$(idle)" -lt $IDLE ]; then echo "the Mac was used while cua-check waited in the line: back to the end of the line"; exit 75; fi
 
 STATE=artifacts/tmp/app-state
 PID=""; REOPEN=0
