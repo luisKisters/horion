@@ -300,7 +300,7 @@ enum Walkthrough {
         d.hold(1.6)
         d.say("Click the chip to remove it")
         if let r = m.panelMenus.frames["chip:mate"] {
-            d.simulatedClick(at: CGPoint(x: r.midX, y: r.midY), why: "the chip ignores a real click off screen (HORION-11)") { if let t = m.shownTeammates.first { m.toggleMate(t) } }
+            d.click(at: CGPoint(x: r.midX, y: r.midY)) { if let t = m.shownTeammates.first { m.toggleMate(t) } }
         } else { d.check(false, "the teammate chip is on screen") }
         d.check(m.shownTeammates.isEmpty && m.overlayLayout.timedCount == 0, "the header chip removes the overlay")
         d.hold(0.8)
