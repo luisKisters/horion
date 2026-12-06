@@ -16,9 +16,11 @@ guard args.count >= 3, let pid = pid_t(args[2]), let app = NSRunningApplication(
 switch args[1] {
 case "at":
     guard args.count == 5, let x = Double(args[3]), let y = Double(args[4]) else { exit(2) }
-    // Front to back. Clicks go through overlays: windows above the menus, and the display-sized layers of the Dock
-    // and of cua-driver (its cursor). A display-sized window of any other app counts, so it blocks the click.
-    let overlays = ["Dock", "cua-driver"]
+    // Front to back. Clicks go through overlays: windows above the menus, and the display-sized layers of the Dock,
+    // of Notification Center (always there, invisible) and of cua-driver (its cursor). A display-sized window of
+    // any other app counts, so it blocks the click. Not detected: a banner or the open panel drawn inside
+    // Notification Center's layer.
+    let overlays = ["Dock", "Notification Center", "cua-driver"]
     let screens = NSScreen.screens.map { $0.frame.size }
     let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
     let front = onScreen.first { w in
