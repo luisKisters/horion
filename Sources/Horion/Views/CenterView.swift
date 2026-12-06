@@ -122,6 +122,7 @@ struct MateChip: View {
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .help("Hide \(mate.name)\u{2019}s calendar")
+        .tourAnchor("chip:mate")
     }
 }
 
