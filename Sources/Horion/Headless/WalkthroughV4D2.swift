@@ -79,7 +79,7 @@ extension WalkthroughV4 {
         d.say("Remove one: the x on hover")
         if let r = m.panelMenus.frames["rem:10"] {
             probe(d, "rem:10", at: CGPoint(x: r.minX + 60, y: r.midY), hold: 0.4)
-            d.click(at: CGPoint(x: r.maxX - 14, y: r.midY)) { m.removeReminder(10) }
+            d.simulatedClick(at: CGPoint(x: r.maxX - 14, y: r.midY), why: "the open menu takes the click, Esc can't close it (HORION-11)") { m.closePanelMenu(); m.removeReminder(10) }
         }
         HoverProbe.shared.target = nil
         d.check(m.selectedEvent?.reminders == [60], "10 min before is removed")
@@ -207,7 +207,7 @@ extension WalkthroughV4 {
         d.say("Send update", keys: ["\u{2318}", "\u{21A9}"])
         if let p = menuSpot(m, .send, fx: 0.4) {
             probe(d, "split:Send update", at: p, hold: 0.3)
-            d.click(at: p) { HoverProbe.shared.target = nil; m.sendUnsent(notify: true) }
+            d.simulatedClick(at: p, why: "Esc left the Send menu open, so it takes the click (HORION-11)") { m.sendUnsent(notify: true) }
         }
         d.check(m.selectedUnsent == nil && stored()?.title == "Flat dinner and games" && (m.store as? DemoStore)?.notices.last?.notify == true,
                 "Send update writes it and tells the guests")

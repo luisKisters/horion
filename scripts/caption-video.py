@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Burns small caption chips into a rendered video (ffmpeg here has no drawtext, so chips are PNGs overlaid in time).
 
-  scripts/caption-video.py <in.mp4> <captions.json> <out.mp4> [--speed 1] [--offset 0]
+  scripts/caption-video.py <in.mp4> <captions.json> <out.mp4> [--speed 1] [--offset 0] [--pad]
 
 captions.json: [{"start": s, "end": s, "text": "Drag to create", "keys": ["⌘", "K"]}, ...] in source seconds.
 --speed divides the times (match `glide render --speed`), --offset shifts them (match `--start`).
-Chips sit bottom-centre in the padding under the window, so Glide's zoom never crops them.
+Chips sit bottom-centre in the padding under the window, so Glide's zoom never crops them. A video without that padding (the PR
+videos) gets --pad: a dark band is added under the picture and the chips go there, so they never cover the app.
 """
 import json, os, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
@@ -14,16 +15,27 @@ FONT = os.path.join(os.path.dirname(__file__), "..", "Sources", "Horion", "Resou
 
 
 SYMBOLS = "/System/Library/Fonts/SFNS.ttf"   # keycaps: Geist has no ⌘ ⌥ ⇧ ↩ glyphs
+SYMBOLS_MORE = "/System/Library/Fonts/LucidaGrande.ttc"   # SF has no ↩ ⇥ ⇤ (they render as a box): this one has them all
 
 
-def keyfont(size):
-    try:
-        f = ImageFont.truetype(SYMBOLS, size)
-        try: f.set_variation_by_name("Semibold")
-        except Exception: pass
-        return f
-    except OSError:
-        return font(size, 600)
+def has_glyphs(f, text):
+    """False when a character renders as the font's missing-glyph box."""
+    box = f.getmask("\uFFFF").getbbox()
+    return all(f.getmask(c).getbbox() not in (None, box) for c in text if not c.isspace())
+
+
+def keyfont(size, text=""):
+    for path in (SYMBOLS, SYMBOLS_MORE):
+        try:
+            f = ImageFont.truetype(path, size)
+        except OSError:
+            continue
+        if path == SYMBOLS:
+            try: f.set_variation_by_name("Semibold")
+            except Exception: pass
+        if has_glyphs(f, text):
+            return f
+    return font(size, 600)
 
 
 def font(size, weight):
@@ -41,11 +53,12 @@ def probe(path):
 def chip(text, keys, H):
     """One pill: optional keycaps, then the text. Sized relative to the video height."""
     s = H / 1080
-    ft, fk = font(round(25 * s), 500), keyfont(round(20 * s))
+    ft = font(round(25 * s), 500)
+    fks = [keyfont(round(20 * s), k) for k in keys]
     pad_x, pad_y, gap, kpad = round(20 * s), round(12 * s), round(10 * s), round(8 * s)
     d = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     tw = d.textlength(text, font=ft)
-    kws = [max(d.textlength(k, font=fk) + 2 * kpad, round(30 * s)) for k in keys]
+    kws = [max(d.textlength(k, font=fk) + 2 * kpad, round(30 * s)) for k, fk in zip(keys, fks)]
     kh = round(30 * s)
     th = round(25 * s * 1.25)
     w = round(pad_x * 2 + tw + (sum(kws) + gap * len(kws) + (gap if keys else 0) * 0) + (gap * (len(keys) - 1) if keys else 0) + (gap if keys else 0))
@@ -54,7 +67,7 @@ def chip(text, keys, H):
     g = ImageDraw.Draw(img)
     g.rounded_rectangle([0, 0, w - 1, h - 1], radius=h // 2, fill=(17, 17, 21, 232), outline=(255, 255, 255, 40), width=max(1, round(s)))
     x = pad_x
-    for k, kw in zip(keys, kws):
+    for k, kw, fk in zip(keys, kws, fks):
         y0 = (h - kh) // 2
         g.rounded_rectangle([x, y0, x + kw, y0 + kh], radius=round(7 * s), fill=(255, 255, 255, 30), outline=(255, 255, 255, 46), width=max(1, round(s)))
         g.text((x + kw / 2, h / 2), k, font=fk, fill=(237, 236, 241, 255), anchor="mm")
@@ -73,8 +86,15 @@ def main():
     tmp = tempfile.mkdtemp(prefix="captions-")
     inputs, filters, last = [], [], "0:v"
     margin = round(H * 0.032)
+    size = H                                               # chips are sized by the picture, not the band
+    if "--pad" in a:
+        band = chip("Ag", [], size).height + 2 * margin
+        band += band % 2                                   # H.264 needs an even height
+        filters.append(f"[0:v]pad=iw:ih+{band}:0:0:color=0x0B0B0C[padded]")
+        last = "padded"
+        H += band
     for i, c in enumerate(caps):
-        img = chip(c["text"], c.get("keys", []), H)
+        img = chip(c["text"], c.get("keys", []), size)
         p = os.path.join(tmp, f"c{i}.png"); img.save(p)
         inputs += ["-i", p]
         t0 = max(0.0, (c["start"] - offset) / speed); t1 = (c["end"] - offset) / speed

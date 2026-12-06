@@ -2,33 +2,10 @@ import AppKit
 import SwiftUI
 import HorionKit
 
-/// `--walkthrough all-day-drag`: making multi-day all-day events by dragging in the week. Unlike the other tours, the pointer here is
-/// real mouse-down / dragged / up NSEvents sent to the window, so SwiftUI's own gestures (drag before tap) in `AllDayView` and
-/// `DayHeaderView` are what create the events.
+/// `--walkthrough all-day-drag`: making multi-day all-day events by dragging in the week. The drags are real mouse events (the lane is
+/// outside the grid's scroll view), so SwiftUI's own gestures (drag before tap) in `AllDayView` and `DayHeaderView` create the events.
 @MainActor
 enum WalkthroughAllDay {
-    /// Presses at `a`, drags to `b` over `duration` seconds and releases, with real events (window points, top-left origin).
-    static func mouseDrag(_ d: Driver, from a: CGPoint, to b: CGPoint, duration: Double = 0.9) {
-        d.moveCursor(to: a, duration: 0.5)
-        d.recordClick()
-        let h = d.size.height, win = d.win.window
-        func send(_ type: NSEvent.EventType, _ p: CGPoint) {
-            if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: p.x, y: h - p.y), modifierFlags: [],
-                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
-                                          context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
-                win.sendEvent(e)
-            }
-        }
-        send(.leftMouseDown, a)
-        d.settle(2)
-        d.gesture(duration) { e in
-            let p = CGPoint(x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e)
-            d.cursor = p
-            send(.leftMouseDragged, p)
-        }
-        d.play(0.4) { send(.leftMouseUp, b) }
-    }
-
     static func run(_ d: Driver, _ m: AppModel) {
         let f = { m.gridState.allDayFrame }
         let n = m.visibleDays.count
@@ -49,7 +26,7 @@ enum WalkthroughAllDay {
         d.moveCursor(to: CGPoint(x: f().midX, y: f().minY - 60), duration: 0.4)
         d.frame(hold: 1.2)
         d.say("Drag from Tuesday's free edge to Friday")
-        mouseDrag(d, from: strip(1), to: strip(4))
+        d.drag(fromWindow: strip(1), to: strip(4))
         d.check(m.isDraftOpen && m.draft?.isAllDay == true, "the drag opens a new all-day event")
         d.check(span(m.draft).map { $0 == (1, 4) } == true, "it runs Tuesday to Friday, 4 days (\(String(describing: span(m.draft))))")
         d.hold(0.8)
@@ -71,14 +48,13 @@ enum WalkthroughAllDay {
 
         d.section("Drag backwards across the dates")
         d.say("Or drag across the dates, right to left too")
-        mouseDrag(d, from: date(5), to: date(2))
+        d.drag(fromWindow: date(5), to: date(2))
         d.check(m.isDraftOpen && m.draft?.isAllDay == true, "dragging over the dates opens a new all-day event")
         d.check(span(m.draft).map { $0 == (2, 4) } == true, "dragged right to left, Saturday back to Wednesday (\(String(describing: span(m.draft))))")
         d.hold(1.0)
         d.say("Esc discards it", keys: ["esc"])
-        d.special("esc")
-        d.settle(6)
-        d.frame(hold: 1.0)
+        d.play(0.6) { d.special("esc") }     // records the column fading back to Today, not one frame from the middle of it
+        d.hold(0.4)
         d.check(!m.isDraftOpen, "Esc drops the draft")
 
         d.section("A click is still one day")
@@ -86,11 +62,11 @@ enum WalkthroughAllDay {
         d.clickPoint(strip(6), seconds: 0.6)
         d.check(m.isDraftOpen && span(m.draft).map { $0 == (6, 1) } == true, "a click makes a one-day all-day event (\(String(describing: span(m.draft))))")
         d.hold(1.0)
-        d.special("esc")
-        d.settle(6)
-        d.frame(hold: 0.8)
+        d.play(0.6) { d.special("esc") }
+        d.hold(0.2)
         let after = m.store.events(in: DateInterval(start: days[0], end: m.math.addDays(days[n - 1], 1))).filter(\.isAllDay).count
         d.check(after == before + 1, "only Offsite was added (\(before) -> \(after))")
         d.endCaption()
     }
 }
+

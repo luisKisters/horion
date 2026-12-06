@@ -14,6 +14,8 @@ struct LaunchOptions {
     /// `--walkthrough <tour>`: nil (or "e2e") is the end-to-end tour scripts/verify.sh runs; "v4-a" ... are the v4 feature tours.
     var tour: String?
     var record: String?
+    /// `--draw-cursor`: the recorded frames show the pointer and a ring on each click (PR videos; Glide draws its own instead).
+    var drawCursor = false
     var perf = false
     var size = CGSize(width: 1440, height: 900)
     var freezeClock = false
@@ -42,6 +44,7 @@ struct LaunchOptions {
                 if i + 1 < args.count, !args[i + 1].hasPrefix("-") { o.tour = value() }
             case "--fixture": o.demo = true; if let f = value().flatMap(Fixture.init) { o.fixture = f }       // `--fixture v4` / `v11`
             case "--record": o.record = value()
+            case "--draw-cursor": o.drawCursor = true
             case "--perf": o.perf = true; o.demo = true; o.freezeClock = true
             case "--freeze-clock": o.freezeClock = true
             case "--print-launch": o.printLaunch = true

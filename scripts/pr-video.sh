@@ -8,7 +8,8 @@
 #   <pr number>   default: the pull request of the current branch
 #   --skip-build  use the app that is already in build/
 #   --no-post     make the video, do not post it
-# Output: artifacts/tmp/<tour>.mp4 (1080p, 30 fps, with the tour's captions, under 10 MB so GitHub accepts it).
+# Output: artifacts/tmp/<tour>.mp4 (1080p, 30 fps, with the pointer and the tour's captions under the picture, under 10 MB so GitHub
+# accepts it). The output also says how many clicks were real and how many called the app code (inside scroll views).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -33,7 +34,10 @@ MOV="artifacts/tmp/$TOUR.mov"; RAW="artifacts/tmp/$TOUR.raw.mp4"; OUT="artifacts
 rm -f "$MOV" "$MOV".*.json "$RAW" "$OUT"
 
 # The tour checks the app while it records. A failed check stops here: a video of a broken tour is not evidence.
-"$BIN" --walkthrough "$TOUR" --record "$MOV" | tail -4
+LOG="artifacts/tmp/$TOUR.log"
+"$BIN" --walkthrough "$TOUR" --record "$MOV" --draw-cursor > "$LOG" || { grep -E "FAIL|^walkthrough" "$LOG"; exit 1; }
+grep -E "^(walkthrough|clicks)|simulated click" "$LOG"
+CLICKS="$(grep '^clicks:' "$LOG" | sed 's/^clicks: //; s/ (.*//')"
 rm -f "$MOV".sb-*
 
 LIMIT=$((10 * 1024 * 1024))   # GitHub's size limit for a video on the free plan
@@ -46,7 +50,7 @@ done
 
 # Captions say what each step does. They need Pillow; without it the video is posted without captions.
 if [ -s "$MOV.captions.json" ] && python3 -c "import PIL" 2>/dev/null; then
-  python3 scripts/caption-video.py "$RAW" "$MOV.captions.json" "$OUT" >/dev/null
+  python3 scripts/caption-video.py "$RAW" "$MOV.captions.json" "$OUT" --pad >/dev/null
   [ "$(stat -f %z "$OUT")" -le $LIMIT ] || cp "$RAW" "$OUT"
 else
   cp "$RAW" "$OUT"
@@ -55,6 +59,6 @@ ls -lh "$OUT" | awk '{print $NF ": " $5}'
 
 [ $POST -eq 1 ] || exit 0
 [ -n "$PR" ] || PR="$(gh pr view --json number --jq .number)"
-gh pr comment "$PR" --body "Video of the \`$TOUR\` tour, recorded by the app on demo data." --attach "$OUT" >/dev/null
+gh pr comment "$PR" --body "Video of the \`$TOUR\` tour, recorded by the app on demo data. Clicks: $CLICKS (a simulated click calls the app code instead)." --attach "$OUT" >/dev/null
 # GitHub plays this link as a video when it stands on a line of its own. Put it into the PR text: Luis reads only that.
 gh pr view "$PR" --json comments --jq '.comments[].body' | grep -o 'https://github.com/user-attachments/assets/[A-Za-z0-9-]*' | tail -1 || true
