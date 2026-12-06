@@ -116,7 +116,7 @@ struct MateChip: View {
             .padding(.leading, 8).padding(.trailing, 6).frame(height: 24)
             .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover ? Theme.hover : .clear))
             .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.hair2, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .onHover { hover = $0 }

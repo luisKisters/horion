@@ -114,6 +114,11 @@ final class KeyRouter {
             if action != .escape { return true }
         case nil: break
         }
+        // Esc in a field with a right-column menu open (reminders, Send update) closes the menu first; the field keeps the keyboard.
+        // Guests and places are the field's own suggestions: Esc leaves the field as before.
+        if action == .escape, typing, model.overlay == nil, let open = model.panelMenus.open, open != .guests, open != .places {
+            model.closePanelMenu(); return true
+        }
         if action == .escape, typing, model.overlay == nil, let w = window {
             // Esc in a field of the event being created discards it at once; anywhere else the first Esc only leaves
             // the field and the next one peels the layer.

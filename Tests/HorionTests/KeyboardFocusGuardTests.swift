@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CoreGraphics
+import AppKit
 import HorionKit
 @testable import Horion
 
@@ -65,6 +66,27 @@ struct KeyboardFocusGuardTests {
         for x in stride(from: g.dayWidth + 0.5, to: columnRight, by: 1) {
             guard case .empty(1, _)? = m.hitTest(CGPoint(x: x, y: empty)) else { Issue.record("x \(x) of an empty slot is not empty grid"); return }
         }
+    }
+
+    // MARK: Esc with a menu open
+
+    /// With the event title focused and a right-column menu open (opened by a click), the first Esc closes the menu. It used to
+    /// only leave the field, so the menu needed a second Esc (HORION-11).
+    @Test func escInAFieldClosesAnOpenPanelMenuFirst() {
+        let m = makeModelV4()
+        m.select(eventID: m.layout.timed[0].first!.event.id)
+        let esc = KeyInput(characters: "\u{1B}", keyCode: ShortcutResolver.keyEscape)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        for menu in [PanelMenu.reminders, .send] {
+            m.openPanelMenu(menu)
+            #expect(KeyRouter().handle(esc, typing: true, window: window, model: m))
+            #expect(m.panelMenus.open == nil, "the first Esc must close the \(menu) menu")
+            #expect(m.selectedEventID != nil, "that Esc closes only the menu")
+        }
+        // The guest field's suggestions are open while it has focus: there Esc still leaves the field (the menu closes after).
+        m.openPanelMenu(.guests)
+        #expect(KeyRouter().handle(esc, typing: true, window: window, model: m))
+        #expect(m.panelMenus.open == .guests)
     }
 
     // MARK: Recurring delete default

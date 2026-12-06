@@ -297,7 +297,7 @@ enum Walkthrough {
         d.check(m.shownTeammates.count == 1 && m.overlayLayout.timedCount == 7, "Ines's busy time is overlaid (\(m.overlayLayout.timedCount) blocks)")
         d.hold(1.6)
         d.say("Click the chip to remove it")
-        d.click(at: Self.mateChip) { if let t = m.shownTeammates.first { m.toggleMate(t) } }
+        d.clickPoint(Self.mateChip)       // a real click on the chip's centre
         d.check(m.shownTeammates.isEmpty && m.overlayLayout.timedCount == 0, "the header chip removes the overlay")
         d.hold(0.8)
 
@@ -407,9 +407,10 @@ enum Walkthrough {
         d.endCaption()
     }
 
-    /// Window points (1440 x 900) of the undo pill's Undo, the Meet with chip in the header and the Appearance segments in Settings.
+    /// Window points (1440 x 900) of the undo pill's Undo, the “with <teammate>” chip in the header and the Appearance segments in Settings.
     static let undoPill = CGPoint(x: 730, y: 862)
-    static let mateChip = CGPoint(x: 568, y: 30)
+    /// The centre of "with Ines Duarte" (363 to 499 by 12 to 36 in the 1440 pt window).
+    static let mateChip = CGPoint(x: 431, y: 24)
     static let paper = CGPoint(x: 967, y: 328)
     static let black = CGPoint(x: 916, y: 328)
 }
