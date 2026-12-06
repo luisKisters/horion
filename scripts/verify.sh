@@ -4,6 +4,7 @@
 #   --fast: grep gates, build and tests only (what CI runs on every pull request).
 # Design screenshots are not part of verification: scripts/designr-screenshots.sh is for the designr skill only.
 set -euo pipefail
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 FAST=0; [ "${1:-}" = "--fast" ] && FAST=1

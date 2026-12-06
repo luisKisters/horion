@@ -23,6 +23,7 @@ for arg in "$@"; do
 done
 [ -n "$TOUR" ] || { sed -n '2,11p' "$0"; exit 2; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg not found (brew install ffmpeg)"; exit 1; }
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 
 BIN=build/Horion.app/Contents/MacOS/Horion
 [ $BUILD -eq 0 ] || scripts/build-app.sh 2>&1 | tail -2
