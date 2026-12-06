@@ -119,13 +119,13 @@ final class KeyRouter {
         if action == .escape, typing, model.overlay == nil, let open = model.panelMenus.open, open != .guests, open != .places {
             model.closePanelMenu(); return true
         }
-        if action == .escape, typing, model.overlay == nil, let w = window {
+        if action == .escape, typing, model.overlay == nil {
             // Esc in a field of the event being created discards it at once; anywhere else the first Esc only leaves
             // the field and the next one peels the layer.
             // Esc in the right column's search field only leaves the field (and clears it next): the draft stays.
-            guard model.draftEventID != nil && !model.chromeState.searchFocused else { w.makeFirstResponder(nil); return true }
+            guard model.draftEventID != nil && !model.chromeState.searchFocused else { window?.makeFirstResponder(nil); return true }
             model.blurTick += 1
-            w.makeFirstResponder(nil)
+            window?.makeFirstResponder(nil)
         }
         return model.handle(action)
     }
