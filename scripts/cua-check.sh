@@ -6,12 +6,14 @@
 # The keys go to the real desktop: Horion's window and menu appear on this Mac's screen while it runs.
 # It stops at the first failed check, so that no further key reaches another app.
 # An installed Horion (/Applications) is quit first and started again at the end, because two Horions would both
-# answer the same shortcut. Any other running Horion stops the run.
+# answer the same shortcut. Another running Horion (started by hand, outside the line) is waited for up to 10 minutes.
+# It waits in the line of scripts/queue.sh, and first until the keyboard and mouse have been idle for
+# HORION_CUA_IDLE_MIN minutes (default 3), because it moves the real cursor.
 # No screenshot is taken: a picture of the desktop shows whatever else is open.
 #
 # Usage: scripts/cua-check.sh [--skip-build]
-# Exit: 0 all checks passed, 1 a check failed, 2 it could not run (build failed, another Horion or another
-#       cua-check is running), 3 cua-driver is not set up on this Mac (say so in the PR).
+# Exit: 0 all checks passed, 1 a check failed, 2 it could not run (build failed, another Horion did not quit),
+#       3 cua-driver is not set up on this Mac (say so in the PR).
 # Set up once per Mac: install cua-driver (https://cua.ai/docs/cua-driver/quickstart), then `cua-driver permissions grant`.
 #
 # To add a check: press keys with gkey (a system-wide shortcut) or tkey (a key for Horion only), then call expect.
@@ -28,10 +30,15 @@ if ! cua-driver status >/dev/null 2>&1; then
   cua-driver status >/dev/null 2>&1 || { echo "the cua-driver daemon does not start"; exit 3; }
 fi
 
-# One run at a time on this Mac, across all worktrees. shlock takes the lock in one step and takes over
-# the lock of a run that is dead. The lock is in this user's own temp folder.
-LOCK="${TMPDIR:-/tmp}/horion-cua-check.lock"
-shlock -f "$LOCK" -p $$ || { echo "another cua-check is running"; exit 2; }
+# Wait until nobody has touched the keyboard or mouse for a while: the run moves the real cursor.
+# This runs before the line and again once the line is free (queue_wait starts the script again).
+IDLE=$(( ${HORION_CUA_IDLE_MIN:-3} * 60 ))
+idle() { ioreg -c IOHIDSystem | awk '/HIDIdleTime/ { printf "%d", $NF / 1000000000; exit }'; }
+while [ "$(idle)" -lt $IDLE ]; do
+  [ -n "${said_idle:-}" ] || { echo "waiting until the keyboard and mouse have been idle for $((IDLE / 60)) minutes: cua-check moves the real cursor"; said_idle=1; }
+  sleep $(( IDLE - $(idle) + 1 ))
+done
+. scripts/queue.sh; queue_wait "$@"   # one job at a time on this Mac
 
 STATE=artifacts/tmp/app-state
 PID=""; REOPEN=0
@@ -41,7 +48,6 @@ cleanup() {
     for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.25; done   # gone before the installed one takes the keys
   fi
   [ $REOPEN -eq 1 ] && open -g /Applications/Horion.app
-  rm -f "$LOCK"
 }
 trap cleanup EXIT
 trap 'exit 2' INT TERM
@@ -61,10 +67,13 @@ for other in $(pgrep -f 'Horion.app/Contents/MacOS/Horion'); do
     for _ in $(seq 20); do kill -0 "$other" 2>/dev/null || break; sleep 0.25; done
   fi
 done
-if pgrep -fl 'Horion.app/Contents/MacOS/Horion'; then
-  echo "another Horion is still running (above). It would answer the same shortcuts: quit it, or run this later."
-  exit 2
-fi
+# A Horion started by hand skipped the line. It would answer the same shortcuts: wait for it to quit.
+for waited in $(seq 0 5 600); do
+  pgrep -f 'Horion.app/Contents/MacOS/Horion' >/dev/null || break
+  [ "$waited" -eq 0 ] && { pgrep -fl 'Horion.app/Contents/MacOS/Horion'; echo "another Horion runs (above), started outside the line: waiting up to 10 minutes for it to quit"; }
+  [ "$waited" -eq 600 ] && { echo "it still runs: quit it, or run this later"; exit 2; }
+  sleep 5
+done
 
 cua() { perl -e 'alarm shift; exec @ARGV' 40 cua-driver call "$@"; }
 # A recording cua-driver would save pictures of the desktop with every key press.

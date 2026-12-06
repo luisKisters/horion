@@ -3,6 +3,7 @@
 # Set SIGNING_IDENTITY and NOTARY_PROFILE for a signed, notarized release.
 # Usage: scripts/make-dmg.sh [--no-verify]
 set -euo pipefail
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 

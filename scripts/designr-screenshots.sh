@@ -6,6 +6,7 @@
 # It launches the app once per state (52 states, several minutes, heavy on the CPU), so it asks for
 # --designr to make sure it only runs on purpose.
 set -euo pipefail
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 if [ "${1:-}" != "--designr" ]; then
   echo "designr-screenshots.sh renders design screenshots for the designr skill. It is not a test." >&2

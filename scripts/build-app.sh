@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds build/Horion.app. Set SIGNING_IDENTITY for Developer ID signing.
 set -euo pipefail
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 

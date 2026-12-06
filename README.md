@@ -109,6 +109,7 @@ echo 'HORION_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com' > .env
 ```sh
 scripts/verify.sh          # gates, build, tests, app bundle, walkthrough.mov + every v4 tour, perf, launch time, DMG build + mount check
 scripts/verify.sh --fast   # gates, build and tests only (what CI runs on every pull request)
+scripts/app.sh <flags>     # the built app, e.g. --walkthrough v4-d-3 (all these scripts wait in one line: scripts/queue.sh)
 ```
 
 - **Unit tests**: `swift test` (HorionKit logic and app model).
