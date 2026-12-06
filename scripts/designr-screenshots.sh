@@ -12,6 +12,7 @@ if [ "${1:-}" != "--designr" ]; then
   echo "To verify a change, run scripts/verify.sh --fast. To render the screenshots anyway: $0 --designr" >&2
   exit 2
 fi
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 CONFIG="${CONFIG:-release}"
 swift build -c "$CONFIG" >/dev/null
