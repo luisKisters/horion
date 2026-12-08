@@ -400,7 +400,7 @@ struct EditRecurringDialog: View {
     }
 }
 
-/// The recurring dialogs' buttons. The focused one is filled and carries ↩ (arrows, A/D, Tab move it; no keycaps for those).
+/// The recurring dialogs' buttons. Arrows, A/D, Tab and the mouse move the focus, which looks like hover; Return picks it.
 private struct SpanButtons: View {
     @Environment(AppModel.self) private var model
     let eventID: String
@@ -409,11 +409,8 @@ private struct SpanButtons: View {
         HStack(spacing: 8) {
             Spacer()
             ForEach(model.spanChoices(eventID), id: \.title) { c in
-                if c == model.spanChoice {
-                    PrimaryButton(title: c.title, keys: ["↩"]) { choose(eventID, c) }
-                } else {
-                    SecondaryButton(title: c.title) { choose(eventID, c) }
-                }
+                HButton(title: c.title, focused: c == model.spanChoice) { choose(eventID, c) }
+                    .onHover { if $0 { model.spanChoice = c } }
             }
         }
     }

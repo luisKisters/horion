@@ -1,0 +1,3 @@
+- 2026-12-08 | review | medium | recurring dialogs | Mouse hover and keyboard focus could light two buttons; Return picked the keyboard one | fixed: yes, hover now moves the focus
+- 2026-12-08 | review | low | recurring dialogs | Keyboard focus is only the secondary hover fill, so it is subtle | fixed: no, Luis asked for the hover look
+- 2026-12-08 | review | low | components | Doc comment on `focused` named one caller | fixed: yes
