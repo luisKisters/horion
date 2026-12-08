@@ -50,8 +50,13 @@ final class MeetingAlertPanel {
 
     private func update() {
         let list = model.meetingAlerts
+        // The Join key is on only while a Join notification is really on screen.
+        guard !list.isEmpty, let screen = NSScreen.main ?? NSScreen.screens.first else {
+            MenuBarHotKey.setJoinShows(false)
+            panel.orderOut(nil)
+            return
+        }
         MenuBarHotKey.setJoinShows(list.contains(where: \.canJoin))
-        guard !list.isEmpty, let screen = NSScreen.main ?? NSScreen.screens.first else { panel.orderOut(nil); return }
         panel.appearance = NSAppearance(named: model.isPaper ? .aqua : .darkAqua)
         // More notifications than fit under the menu bar: the stack scrolls inside the screen's height.
         host.rootView = AnyView(MeetingAlertStack(maxHeight: screen.visibleFrame.height).environment(model))
