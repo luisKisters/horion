@@ -125,7 +125,10 @@ public enum GoogleMapping {
         set(old.title, new.title) { g.summary = new.title }
         set(old.notes, placed.notes) { g.description = placed.notes }
         set(old.location, placed.location) { g.location = placed.location }
-        if old.start != new.start || old.end != new.end || old.isAllDay != new.isAllDay { (g.start, g.end) = times(new, zone: zone); any = true }
+        // a new time zone goes with the times (`start.timeZone`, `end.timeZone`)
+        if old.start != new.start || old.end != new.end || old.isAllDay != new.isAllDay || (!new.isAllDay && old.timeZoneID != new.timeZoneID) {
+            (g.start, g.end) = times(new, zone: zone); any = true
+        }
         let guests = { (e: CalendarEvent) in e.attendees.map { [$0.email.lowercased(), $0.name ?? "", "\($0.isOptional)"] } }
         if guests(old) != guests(new) {
             // my own entry keeps my reply as it is stored: the reply goes through `rsvp`
@@ -136,6 +139,8 @@ public enum GoogleMapping {
             } + resources.filter { $0.resource == true }
             any = true
         }
+        // the rule goes to the series' main event (the store sends a rule change for the whole series); an empty list ends repeating
+        set(old.recurrence, new.recurrence) { g.recurrence = new.recurrence.map { [RRule.format($0, zone: zone)] } ?? [] }
         set(old.reminders, new.reminders) { g.reminders = GReminders(useDefault: false, overrides: new.reminders.map { GReminder(minutes: $0) }) }
         set(old.colorHex, new.colorHex) { g.colorId = new.colorHex.flatMap(GoogleColors.colorId(hex:)) ?? "" }
         set(old.availability, new.availability) { g.transparency = new.availability == .free ? "transparent" : "opaque" }
@@ -152,7 +157,7 @@ public enum GoogleMapping {
     public static func following(_ m: GEvent, change: GEvent, start: GDateTime, end: GDateTime) -> GEvent {
         var g = GEvent(summary: change.summary ?? m.summary, description: change.description ?? m.description, location: change.location ?? m.location,
                        start: start, end: end, attendees: change.attendees ?? m.attendees, reminders: change.reminders ?? m.reminders,
-                       colorId: change.colorId ?? m.colorId, recurrence: m.recurrence, transparency: change.transparency ?? m.transparency,
+                       colorId: change.colorId ?? m.colorId, recurrence: change.recurrence ?? m.recurrence, transparency: change.transparency ?? m.transparency,
                        visibility: change.visibility ?? m.visibility, guestsCanModify: m.guestsCanModify)
         g.conferenceData = change.conferenceData ?? m.conferenceData
         return g

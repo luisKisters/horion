@@ -5,7 +5,7 @@ struct PanelIcon: View {
     enum Name {
         case clock, repeats, pin, users, video, help, calendar, notes, trash, x, plus, lock, down, arrow
         // v4 editor (design/mockup-v4 `P`)
-        case bell, sparkle, reply, mail, more, copy, expand, collapse, history, check, link, contacts, q
+        case bell, reply, mail, more, copy, expand, collapse, history, check, link, contacts, q
         // v4 settings (accounts, contacts)
         case google, globe
     }
@@ -50,7 +50,6 @@ struct PanelIcon: View {
         case .down: svg(&p, "M4 6.2 8 10l4-3.8")
         case .arrow: svg(&p, "M3 8h10M9.4 4.4 13 8l-3.6 3.6")
         case .bell: svg(&p, "M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8ZM6.5 14a1.6 1.6 0 0 0 3 0")
-        case .sparkle: svg(&p, "M8 2.5 9.2 6.8 13.5 8 9.2 9.2 8 13.5 6.8 9.2 2.5 8l4.3-1.2Z")
         case .reply: circle(&p, 6.5, 5.3, 2.6); svg(&p, "M1.8 13.6c.5-2.6 2.3-4.1 4.7-4.1 1 0 1.9.2 2.7.7"); svg(&p, "M10.2 12.3l1.6 1.6 3-3.3")
         case .mail: p.addRoundedRect(in: CGRect(x: 1.8, y: 3.5, width: 12.4, height: 9), cornerSize: CGSize(width: 1.5, height: 1.5)); svg(&p, "m2.3 4.3 5.7 4.5 5.7-4.5")
         case .more: circle(&p, 3.5, 8, 0.45); circle(&p, 8, 8, 0.45); circle(&p, 12.5, 8, 0.45)

@@ -8,6 +8,8 @@ enum SnapshotPanel {
     static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-pending"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
     static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card"]
+    /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
+    static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
 
     /// Puts the model into the named state. Returns false for names this area does not define.
     static func apply(_ state: String, _ m: AppModel) -> Bool {
@@ -60,6 +62,28 @@ enum SnapshotPanel {
             m.titleFocusPending = false
             SnapshotV4.scroll(m, to: 18 * DemoDataV4.hourHeight - 160)
             return true
+        case "picker-start-time": open("wg"); m.openFieldPicker(.start)
+        case "menu-availability": open("wg"); m.openPanelMenu(.availability)
+        case "menu-visibility": open("wg"); m.openPanelMenu(.visibility)
+        case "menu-call-draft":
+            // a new event: the Meet row says the link is made on save (the longest call text)
+            let s = m.math.date(on: m.math.addDays(DemoDataV4.weekStart, 5), minutes: 18 * 60)
+            m.createEvent(start: s, end: s.addingTimeInterval(3600))
+            m.titleFocusPending = false
+            m.openPanelMenu(.call)
+            SnapshotV4.scroll(m, to: 18 * DemoDataV4.hourHeight - 160)
+            return true
+        case "picker-end-time": open("wg"); m.openFieldPicker(.end)
+        case "guests-eventkit":
+            // a macOS Calendar event: the guests are read-only and the row says why
+            (m.store as? DemoStore)?.canEditParticipants = false
+            open("c3")
+        case "picker-repeat": open("wg"); m.openRepeatMenu(byKeyboard: true); m.panelMenus.highlight = "rep:until"
+        case "picker-zone":
+            open("wg"); m.setSelectedTimeZone("America/New_York"); m.openZonePicker(byKeyboard: true); m.zoneQueryChanged("eu")
+        case "picker-date":
+            open("wg"); m.openFieldPicker(.date)
+            if let d = m.panelMenus.pickDay { m.showPickDay(m.math.addDays(d, 9)); m.panelMenus.picking = true }
         case "v4-pending":
             // Flat dinner with Sam's iCloud address and the call removed, not sent yet: the split button's menu
             open("wg")

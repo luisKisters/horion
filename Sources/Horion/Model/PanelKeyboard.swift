@@ -60,9 +60,10 @@ extension AppModel {
             : gone != nil ? .none
             : panelMenus.pastingLink ? .link
             : canEdit ? .add : .none
+        let canAddGuests = canEdit && store.canEditParticipants(calendarID: e.calendarID)
         return PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
-                                findTime: rows.contains(.findTime), going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
-                                canAddGuests: canEdit && store.canEditParticipants(calendarID: e.calendarID), call: call, reminders: e.reminders)
+                                going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
+                                canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
     }
 
     var panelStops: [PanelStop] { selectedEvent.map { PanelTabOrder.stops(panelStopContext($0)) } ?? [] }
@@ -72,7 +73,7 @@ extension AppModel {
 
     /// Moves the keyboard to a stop: a text field takes the keyboard, any other stop shows the focus ring.
     func focusPanelStop(_ s: PanelStop) {
-        if let m = panelMenus.open, Self.keyboardMenus.contains(m) { closePanelMenu() }
+        if let m = panelMenus.open, Self.keyboardMenus.contains(m) || Self.fieldPickers.contains(m) { closePanelMenu() }
         panelMenus.stop = s
         if let f = s.focus { focusEditorField(f) } else { blurTick += 1 }
     }
@@ -87,13 +88,17 @@ extension AppModel {
 
     /// The editor's text field focus changed (`PanelDetailView`).
     func panelFieldFocusChanged(_ f: PanelFocus?) {
-        if let f { panelMenus.stop = f.stop; return }
+        if let f {
+            panelMenus.stop = f.stop
+            openFieldPicker(f)
+            return
+        }
         // left the field (Esc, a click elsewhere); a move to a switch or menu has set its stop already
         if panelMenus.stop?.isText == true { panelMenus.stop = nil }
     }
 
     /// The menus the keyboard drives (the guest and place lists follow their fields' typing).
-    static let keyboardMenus: Set<PanelMenu> = [.calendar, .reminders, .call, .availability, .visibility]
+    static let keyboardMenus: Set<PanelMenu> = [.calendar, .reminders, .call, .availability, .visibility, .timeZone, .repeats]
 
     func panelMenuChoices(_ m: PanelMenu) -> [PanelMenuChoice] {
         guard selectedEvent != nil else { return [] }
@@ -113,6 +118,10 @@ extension AppModel {
             return Availability.allCases.map { a in PanelMenuChoice(key: "menu:avail:\(a.rawValue)") { [weak self] in self?.updateSelected { $0.availability = a } } }
         case .visibility:
             return EventVisibility.allCases.map { v in PanelMenuChoice(key: "menu:vis:\(v.rawValue)") { [weak self] in self?.updateSelected { $0.visibility = v } } }
+        case .repeats:
+            return repeatChoices
+        case .timeZone:
+            return zoneChoices.map { z in PanelMenuChoice(key: "tz:\(z.id)") { [weak self] in self?.setSelectedTimeZone(z.id) } }
         default:
             return []
         }
@@ -127,6 +136,8 @@ extension AppModel {
         case .availability: "menu:avail:\(e.availability.rawValue)"
         case .visibility: "menu:vis:\(e.visibility.rawValue)"
         case .reminders: e.reminders.first.map { "menu:rem\($0)" }
+        case .timeZone: "tz:\(e.timeZoneID)"
+        case .repeats: repeatKey(e)
         default: nil
         }
         return current.flatMap { keys.contains($0) ? $0 : nil } ?? keys.first
@@ -137,7 +148,9 @@ extension AppModel {
         guard let e = selectedEvent else { return }
         switch s {
         case .allDay: setSelectedAllDay(!e.isAllDay)
-        case .findTime: findNewTime()
+        case .timeZone: openZonePicker(byKeyboard: true)
+        case .repeats: openRepeatMenu(byKeyboard: true)
+        case .guestsCard: openAccountsForGuests()
         case .join: joinCall(e)
         case .addCall: openPanelMenuByKeyboard(.call)
         case .calendar: openPanelMenuByKeyboard(.calendar)
@@ -181,6 +194,16 @@ extension AppModel {
             jumpToPanelStop(s)
             return true
         }
+        // a field's picker (times, date): its field keeps the keyboard
+        if typing, let m = panelMenus.open, Self.fieldPickers.contains(m), handleFieldPickerKey(k, menu: m) { return true }
+        // the guest field: Up and Down move through the suggestions (the field keeps typing)
+        if typing, bare, k.keyCode == R.keyDown || k.keyCode == R.keyUp, panelMenus.stop == .guest,
+           moveGuestHighlight(k.keyCode == R.keyDown ? 1 : -1) { return true }
+        // Down in such a field opens its picker again (after Esc or a press elsewhere closed it)
+        if typing, bare, k.keyCode == R.keyDown, panelMenus.open == nil, let f = panelMenus.stop?.focus, fieldPicker(f) != nil {
+            openFieldPicker(f)
+            return panelMenus.open != nil
+        }
         guard let stop = panelMenus.stop else { return false }
         if typing != stop.isText {
             // the keyboard is somewhere else (a click left the stop behind)
@@ -206,7 +229,19 @@ extension AppModel {
                 return true
             case R.keyTab:
                 closePanelMenu()
+            case R.keyLeft where m == .repeats, R.keyRight where m == .repeats:
+                if let h = panelMenus.highlight { stepCustomRepeat(h, by: k.keyCode == R.keyRight ? 1 : -1) }
+                return true
+            case R.keyDelete where m == .timeZone:
+                if !panelMenus.zoneQuery.isEmpty { zoneQueryChanged(String(panelMenus.zoneQuery.dropLast())) }
+                return true
             default:
+                // the time zone list: typing searches it (Space too: "New York")
+                if m == .timeZone, !k.command && !k.control && !k.option, !k.characters.isEmpty,
+                   k.characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && $0.value < 0xF700 }) {
+                    zoneQueryChanged(panelMenus.zoneQuery + k.characters)
+                    return true
+                }
                 if bare && k.characters == " " { pickPanelMenuChoice(choices, i); return true }
                 return bare
             }

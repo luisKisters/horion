@@ -4,7 +4,7 @@ import HorionKit
 
 /// The event in the right column (design/mockup-v4 `detail()`): a 20 pt icon column (x 20 to 36) and a text column from 48, 20 pt
 /// line boxes in 32 pt rows; fields and hover boxes bleed 8 pt. Every row is always there (`EditorRows`); an empty one shows its
-/// placeholder in fg3. Order: title, when, repeat, "Find a new time", participants, Going?, call, location, notes, calendar, reminders.
+/// placeholder in fg3. Order: title, when, repeat, participants, Going?, call, location, notes, calendar, reminders.
 /// While `draftEventID` is the selected event it is the new event: title focused, the foot (`PanelFoot`) has Discard and Save.
 struct PanelDetailView: View {
     @Environment(AppModel.self) private var model
@@ -31,6 +31,10 @@ struct PanelDetailView: View {
         .onChange(of: model.panelMenus.focusTick) { _, _ in focus = model.panelMenus.focusRequest }
         .onChange(of: focus) { old, new in
             model.panelFieldFocusChanged(new)
+            // a field's picker closes with its field (later, so a click on one of its rows lands first)
+            if let old, old != new, model.fieldPicker(old) != nil {
+                after(0.15) { if focus != old { model.closeFieldPicker(old) } }
+            }
             if old == .place && new != .place, model.panelMenus.open == .places || model.panelMenus.open == .maps {
                 after(0.15) { if focus != .place && (model.panelMenus.open == .places) { model.closePanelMenu() } }
             }
@@ -78,27 +82,17 @@ struct PanelDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     when(canEdit: canEdit)
                     if canEdit {
-                        PanelSwitch(label: "All day", isOn: e.isAllDay, focused: model.panelMenus.stop == .allDay) { model.setSelectedAllDay(!e.isAllDay) }
-                            .panelStop(.allDay, drawsRing: false)
-                            .frame(height: 20).padding(.top, 6).padding(.bottom, 4)
+                        HStack(spacing: 20) {
+                            PanelSwitch(label: "All day", isOn: e.isAllDay, focused: model.panelMenus.stop == .allDay) { model.setSelectedAllDay(!e.isAllDay) }
+                                .panelStop(.allDay, drawsRing: false)
+                            if !e.isAllDay { zoneButton() }
+                        }
+                        .frame(height: 20).padding(.top, 6).padding(.bottom, 4)
                     }
                 }
             }
         case .repeats:
-            EditorRowBox(icon: .repeats) {
-                let text = PanelText.editorRepeats(e, model.fmt)
-                Text(text ?? EditorRow.repeats.placeholder!).foregroundStyle(text == nil ? Theme.fg3 : Theme.fg).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        case .findTime:
-            EditorRowBox(icon: .sparkle) {
-                Button { model.findNewTime() } label: {
-                    Text("Find a new time").foregroundStyle(Theme.fg2).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .editorField(focused: false, editable: true, key: "field:findTime")
-                .panelStop(.findTime)
-            }
+            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit) }
         case .participants:
             EditorRowBox(icon: .users) { PanelParticipants(e: e, canEdit: canEdit, focus: $focus) }
         case .going:
@@ -124,23 +118,68 @@ struct PanelDetailView: View {
         let dateText = days > 1 ? "\(PanelText.day(e.start, model.fmt)) \u{2013} \(PanelText.day(m.addDays(e.start, days - 1), model.fmt))" : PanelText.day(e.start, model.fmt)
         return HStack(spacing: 0) {
             PanelCommitField(value: dateText, minWidth: 84, editable: canEdit && days == 1, focusKey: .date, focus: $focus,
-                             commit: { model.setSelectedDay($0) }, onReturn: submit)
+                             commit: { model.setSelectedDay($0) }, onReturn: submit,
+                             onType: { model.fieldPickerTyped(.date, $0) }, resync: model.panelMenus.pickTick)
                 .panelStop(.date)
+                .panelMenuAnchor(.datePicker)
             if !e.isAllDay {
                 Color.clear.frame(width: 4, height: 1)
                 PanelCommitField(value: model.fmt.time(e.start), width: 52, centered: true, tabular: true, editable: canEdit, focusKey: .start, focus: $focus,
-                                 commit: { t in TimeParser.parse(t).map { model.setSelectedStart($0); return true } ?? false }, onReturn: submit)
+                                 commit: { t in TimeParser.parse(t).map { model.setSelectedStart($0); return true } ?? false }, onReturn: submit,
+                                 onType: { model.fieldPickerTyped(.start, $0) }, resync: model.panelMenus.pickTick)
                     .panelStop(.start)
+                    .panelMenuAnchor(.startTime)
                 PanelIcon(name: .arrow).frame(width: 16)
                 PanelCommitField(value: model.fmt.time(e.end), width: 52, centered: true, tabular: true, editable: canEdit, focusKey: .end, focus: $focus,
-                                 commit: { t in TimeParser.parse(t).map { model.setSelectedEnd($0) } ?? false }, onReturn: submit)
+                                 commit: { t in TimeParser.parse(t).map { model.setSelectedEnd($0) } ?? false }, onReturn: submit,
+                                 onType: { model.fieldPickerTyped(.end, $0) }, resync: model.panelMenus.pickTick)
                     .panelStop(.end)
+                    .panelMenuAnchor(.endTime)
             }
             Text(e.isAllDay ? (days > 1 ? "\(days) days" : "all day") : PanelText.editorDuration(e.durationMinutes))
                 .font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize().padding(.leading, 8)
         }
         .fixedSize()
         .frame(height: 26)
+    }
+
+    /// The rule ("Every week on Sun") or the placeholder; a click (or Return on its stop) opens the Repeat menu.
+    @ViewBuilder
+    private func repeats(canEdit: Bool) -> some View {
+        let text = PanelText.editorRepeats(e, model.fmt)
+        let label = Text(text ?? EditorRow.repeats.placeholder!).foregroundStyle(text == nil ? Theme.fg3 : Theme.fg).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+        if canEdit {
+            Button { model.openRepeatMenu() } label: {
+                label.contentShape(Rectangle())
+                    .editorField(focused: false, editable: true, key: "field:repeats", held: model.panelMenus.open == .repeats)
+            }
+            .buttonStyle(.plain)
+            .panelStop(.repeats)
+            .panelMenuAnchor(.repeats)
+            .task(id: e.id) { model.store.loadRecurrence(e) }
+        } else {
+            label.task(id: e.id) { model.store.loadRecurrence(e) }
+        }
+    }
+
+    /// The event's time zone, always shown (mockup-v22 `zoneLabel: always`): "GMT+2 Berlin", the offset in fg3.
+    private func zoneButton() -> some View {
+        let label = model.zoneLabel(e)
+        return Button { model.openZonePicker() } label: {
+            HStack(spacing: 6) {
+                PanelIcon(name: .globe, size: 14, color: Theme.fg2)
+                Text(label.offset).font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize()
+                Text(label.city).font(.small).foregroundStyle(Theme.fg).lineLimit(1)
+            }
+            .frame(minHeight: 20)
+            .contentShape(Rectangle())
+            .editorField(focused: false, editable: true, key: "field:zone", held: model.panelMenus.open == .timeZone)
+        }
+        .buttonStyle(.plain)
+        .help(TimeZoneList.entry(e.timeZoneID, at: e.start).map { "\($0.offset) \($0.name)" } ?? "Time zone")
+        .panelStop(.timeZone)
+        .panelMenuAnchor(.timeZone)
     }
 
     /// The notes (Return adds a line), 18.75 pt lines. A text until clicked, then a field. Google's Meet block is hidden: one line says so.

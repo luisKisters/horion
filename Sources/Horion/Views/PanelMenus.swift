@@ -19,7 +19,7 @@ struct PanelMenuLayer: View {
         GeometryReader { geo in
             if let m = menus.open, let a = frames["menu.\(m.rawValue)"] {
                 ZStack(alignment: .topLeading) {
-                    if m != .places {
+                    if m != .places && !AppModel.fieldPickers.contains(m) {
                         Color.clear.contentShape(Rectangle()).onTapGesture { model.closePanelMenu() }
                     }
                     let size = sizes[m]
@@ -28,6 +28,7 @@ struct PanelMenuLayer: View {
                         .frame(width: Self.width(m), alignment: .topLeading)
                         .surface()
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[m] = $0 }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menus.menuFrame = $0 }
                         .opacity(size == nil ? 0 : 1)
                         .offset(Self.origin(m, anchor: a, size: size ?? .zero, in: geo.size))
                         .transition(.opacity.combined(with: .offset(y: -4)))
@@ -50,45 +51,27 @@ struct PanelMenuLayer: View {
         case .guests: 400
         case .maps: 272
         case .places: 296
-        case .reminders: 230
-        case .availability: 160
-        case .visibility: 210
-        case .call: 280
+        case .reminders: 136
+        case .availability: 84
+        case .visibility: 164
+        case .call: 190
         case .send, .inviteSend: 260
         case .deleteSend: 300
+        case .startTime: 64
+        case .endTime: 136
+        case .datePicker: 236
+        case .timeZone: 296
+        case .repeats: 264
         }
     }
 
-    /// Mockup `place()`: "left" menus end 8 pt to the left of the right column, 6 above the anchor; "below" menus line their text up
-    /// with the field's text, 4 under it; "above" menus end with the anchor, 6 over it. Always 8 pt inside the window.
+    /// Every panel menu opens left of the panel, over the grid (v21 `popPlace: left`): it ends 8 pt left of the right column,
+    /// 6 above its anchor, so its first row is level with the field or button. Always 8 pt inside the window.
     static func origin(_ m: PanelMenu, anchor r: CGRect, size: CGSize, in win: CGSize) -> CGSize {
         let w = width(m), h = size.height
-        var x: CGFloat, y: CGFloat
-        switch m {
-        case .calendar, .guests:
-            x = win.width - PanelMetrics.width - w - 8
-            y = r.minY - 6
-        case .send, .inviteSend:
-            x = r.maxX - w
-            y = r.minY - h - 6
-        case .deleteSend:
-            x = r.minX - 8
-            y = r.maxY + 4
-        case .maps, .places, .reminders, .call, .availability, .visibility:
-            // `r` is the field's text frame. The menu's first row text sits 16 in (6 padding, 10 row padding), 40 after a check column,
-            // 42 after a 16 pt logo (the maps and call menus line up the item text, not the section heading).
-            let menuText: CGFloat = switch m {
-            case .reminders, .availability, .visibility: 40
-            case .places: 39
-            default: 42
-            }
-            x = r.minX - menuText
-            y = r.maxY + 4
-            if y + h > win.height - 8 { y = r.minY - h - 4 }
-        }
-        x = max(8, min(x, win.width - w - 8))
-        y = max(8, min(y, win.height - h - 8))
-        return CGSize(width: x, height: y)
+        let x = win.width - PanelMetrics.width - w - 8
+        let y = r.minY - 6
+        return CGSize(width: max(8, min(x, win.width - w - 8)), height: max(8, min(y, win.height - h - 8)))
     }
 }
 
@@ -131,8 +114,8 @@ struct PopItem<Label: View, End: View>: View {
                 if let check {
                     PanelIcon(name: .check, size: 14, color: Theme.fg).opacity(check ? 1 : 0).frame(width: 14)
                 }
-                label
-                Spacer(minLength: 0)
+                // the label takes the free width: no spacer gap after it when the row has no end
+                label.frame(maxWidth: .infinity, alignment: .leading)
                 end
             }
             .font(.text).foregroundStyle(danger ? Theme.replyNo : Theme.fg)
@@ -197,6 +180,10 @@ struct PanelMenuContent: View {
             case .places: places
             case .call: call
             case .guests: PanelGuestMenu()
+            case .startTime, .endTime: PanelTimeList(menu: menu)
+            case .datePicker: PanelDatePicker()
+            case .timeZone: PanelZoneList()
+            case .repeats: PanelRepeatMenu()
             case .send:
                 PopItem(key: "menu:discard", danger: true, action: { model.discardUnsent() }) { Text("Discard changes") }
                 PopItem(key: "menu:quiet", action: { model.sendUnsent(notify: false) }) { Text("Save without sending") } end: {
@@ -220,7 +207,7 @@ struct PanelMenuContent: View {
         let on = model.selectedEvent?.reminders ?? []
         return ForEach(Reminders.choices, id: \.self) { r in
             PopItem(check: on.contains(r), key: "menu:rem\(r)", highlighted: model.panelMenus.highlight == "menu:rem\(r)", action: { model.toggleReminder(r) }) {
-                Text(Reminders.label(r)).font(.textTab)
+                Text(Reminders.label(r)).font(.textTab).lineLimit(1).fixedSize()
             }
         }
     }
@@ -231,7 +218,7 @@ struct PanelMenuContent: View {
             let key = "menu:avail:\(a.rawValue)"
             PopItem(check: cur == a, key: key, highlighted: model.panelMenus.highlight == key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.availability = a }
-            }) { Text(PanelDetailView.availability(a)) }
+            }) { Text(PanelDetailView.availability(a)).lineLimit(1).fixedSize() }
         }
     }
 
@@ -241,7 +228,7 @@ struct PanelMenuContent: View {
             let key = "menu:vis:\(v.rawValue)"
             PopItem(check: cur == v, key: key, highlighted: model.panelMenus.highlight == key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.visibility = v }
-            }) { Text(PanelDetailView.visibility(v)) }
+            }) { Text(PanelDetailView.visibility(v)).lineLimit(1).fixedSize() }
         }
     }
 
@@ -304,7 +291,8 @@ struct PanelGuestMenu: View {
         if q.trimmingCharacters(in: .whitespaces).isEmpty { PopSection(text: "Recent") }
         else if list.isEmpty { PopSection(text: "Nobody found. Type a full address to invite it.").padding(.bottom, 4) }
         ForEach(Array(list.enumerated()), id: \.element) { i, t in
-            PopItem(key: "menu:guest:\(t.email)", highlighted: i == 0, action: { model.addGuest(t) }) {
+            let key = "menu:guest:\(t.email)"
+            PopItem(key: key, highlighted: model.panelMenus.highlight.map { $0 == key } ?? (i == 0), action: { model.addGuest(t) }) {
                 PopTwoLine(title: PanelMenuContent.highlight(t.name, q.trimmingCharacters(in: .whitespaces)), sub: t.email)
             } end: {
                 switch model.peopleSource(t) {

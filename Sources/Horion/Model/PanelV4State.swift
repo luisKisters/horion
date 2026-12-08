@@ -7,6 +7,14 @@ import HorionKit
 /// the control that opened it.
 enum PanelMenu: String, Hashable, CaseIterable {
     case calendar, reminders, maps, places, call, guests, send, inviteSend, deleteSend, availability, visibility
+    /// The lists under the start and end fields (`PanelPickers.swift`).
+    case startTime, endTime
+    /// The mini month under the date field.
+    case datePicker
+    /// The event's time zone: a list searched by typing.
+    case timeZone
+    /// The Repeat menu: the common rules, then a custom one.
+    case repeats
 }
 
 /// Edits to an event with guests that are not sent yet (v4 Phase 7b): `base` is what the store has, `edited` what the editor shows.
@@ -19,7 +27,9 @@ struct UnsentEdit: Equatable {
 /// re-render only the menu layer, not every view that reads `panelState`.
 @MainActor @Observable
 final class PanelMenuState {
-    var open: PanelMenu?
+    var open: PanelMenu? { didSet { if let o = oldValue, o != open { onClose?(o) } } }
+    /// Called with the menu that closed (the Repeat menu writes its held rule).
+    @ObservationIgnored var onClose: ((PanelMenu) -> Void)?
     /// The location field's suggestions (`places` menu).
     var places: [PlaceSuggestion] = []
     /// The text the suggestions are for.
@@ -36,6 +46,8 @@ final class PanelMenuState {
     /// Frames (window points, top-left origin) of the editor's rows and controls by name: "menu.<menu>" for the control a menu
     /// opens from, the rest for the walkthrough to point at. Written by `PanelMenuLayer` from the anchor preferences; not observed.
     @ObservationIgnored var frames: [String: CGRect] = [:]
+    /// The open menu's own frame (window points, top-left origin), for a press outside a field's picker.
+    @ObservationIgnored var menuFrame: CGRect = .zero
     /// A field the editor should focus (the walkthrough, and "Paste a link…").
     var focusRequest: PanelFocus?
     var focusTick = 0
@@ -45,6 +57,15 @@ final class PanelMenuState {
     var highlight: String?
     /// Option is held: the jump letters show.
     var jumpLetters = false
+    /// A field's picker (times, date) was moved with the arrow keys since the last typing: Return picks its row.
+    var picking = false
+    /// A picker chose a value: the field takes the model's text even while it keeps the keyboard.
+    var pickTick = 0
+    /// The date picker's day under the keyboard, and the month it shows.
+    var pickDay: Date?
+    var pickMonth: Date?
+    /// What was typed into the time zone list.
+    var zoneQuery = ""
 }
 
 /// Place search behind a protocol, so tests and snapshots never reach the network.
@@ -127,6 +148,7 @@ extension AppModel {
         panelMenus.pastingLink = false
         panelMenus.stop = nil
         panelMenus.highlight = nil
+        panelMenus.picking = false
     }
 
     /// Moves the keyboard to an editor field.
@@ -220,6 +242,7 @@ extension AppModel {
     /// An edit asks about the occurrence where it was, not where the held change put it.
     /// Asked once per dialog (`series(of:)` loads a year either side), then kept until the overlay changes.
     func spanChoices(_ id: String) -> [SpanChoice] {
+        if let r = recurringEdit, r.rule, r.edited.id == id { return [.cancel, .all, .future] }
         if let c = spanChoicesCache, c.id == id { return c.choices }
         let e = recurringEdit.flatMap { $0.base.id == id ? $0.base : nil } ?? event(id: id)
         let following = e.map(deleteOffersFollowing) ?? false
@@ -282,6 +305,7 @@ extension AppModel {
         case .future: span = .future
         case .this: span = .this
         }
+        if r.rule { saveRecurrence(r.edited, before: r.base, span: span); return }
         if let notify = r.notify {
             do { try store.update(r.edited, span: span, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); storeChanged(); return }
             panelState.unsent[id] = nil
@@ -489,12 +513,11 @@ extension AppModel {
     func addGuest(_ t: Teammate) {
         updateSelected { $0.attendees.append(Attendee(email: t.email, name: t.name)) }
         panelMenus.guestQuery = ""
+        panelMenus.highlight = nil
         closePanelMenu()
     }
 
 
-    /// "Find a new time": the guests' calendars side by side (Meet with).
-    func findNewTime() { store.canOverlayTeammates ? openPalette(.meet) : showToast(Self.meetWithUnavailable) }
 
     func copyGuestAddress(_ a: Attendee) {
         guard !a.email.isEmpty else { return }
@@ -508,6 +531,12 @@ extension PanelText {
     static func editorDuration(_ minutes: Int) -> String {
         let m = max(0, minutes)
         return m >= 60 ? "\(m / 60) h" + (m % 60 > 0 ? " \(m % 60) min" : "") : "\(m) min"
+    }
+
+    /// The end list's length (v21 `endList: len`): "15 min", "1 h", "1 h 30" (no "min" after hours: the list is 150 pt wide).
+    static func listLength(_ minutes: Int) -> String {
+        let m = max(0, minutes)
+        return m >= 60 ? "\(m / 60) h" + (m % 60 > 0 ? " \(m % 60)" : "") : "\(m) min"
     }
 
     /// The editor's repeat line: "Every week on Sun" for one weekday, else the general text.
@@ -536,6 +565,8 @@ struct RecurringEdit: Equatable {
     var old: CalendarEvent?
     /// The held change of an event with guests: Send update (true) or Save without sending (false). Nil: no guests to tell.
     var notify: Bool?
+    /// A new repeat rule (v21 `scope: ask`): the dialog offers All events and This and following only.
+    var rule = false
 }
 
 /// A button of the recurring-delete and recurring-edit dialogs.
