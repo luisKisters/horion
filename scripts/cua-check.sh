@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests what the tours cannot reach, with real key presses and real clicks: the two global shortcuts, the real menu
-# bar menu, and clicks on the menu bar item, a menu row and an event in the window.
+# Tests what the tours cannot reach, with real key presses and real clicks: the global shortcuts (the app, menu and
+# Join keys), the real menu bar menu, and clicks on the menu bar item, a menu row and an event in the window.
 # It starts the built app on demo data, presses keys and clicks through cua-driver, looks at the app's windows from
 # outside the app, and quits it. Takes about a minute.
 #
@@ -102,7 +102,7 @@ window_id() { windows_json | python3 -c "import sys,json; print(next(w['window_i
 # gkey: a system-wide key press, as from the keyboard. tkey: a key press sent to Horion only, never to another app.
 gkey() { cua hotkey "{\"keys\":[$1],\"scope\":\"desktop\"}" >/dev/null || { echo "FAIL  cua could not press $1"; exit 1; }; sleep 1.5; }
 tkey() { cua hotkey "{\"keys\":[$1],\"pid\":$PID,\"window_id\":$(window_id)}" >/dev/null || { echo "FAIL  cua could not press $1"; exit 1; }; sleep 1.5; }
-APP_KEY='"ctrl","cmd","r"'; MENU_KEY='"ctrl","cmd","e"'   # the defaults in GlobalShortcut.swift
+APP_KEY='"ctrl","cmd","r"'; MENU_KEY='"ctrl","cmd","e"'; JOIN_KEY='"ctrl","cmd","j"'   # the defaults in GlobalShortcut.swift
 # expect "<what>" "<part of the state line>"...: passes when every part is in the state line. The first failure ends the run.
 expect() {
   local what="$1" s; shift
@@ -200,5 +200,21 @@ title_field() { ax_find "e['role']=='AXTextField' and e.get('value') and e['valu
 click "$EX" "$EY"
 [ -n "$(title_field)" ] && echo "ok    a click on the event \"$EL\" opens its panel" \
   || { echo "FAIL  a click on the event \"$EL\" did not open its panel"; exit 1; }
+
+echo "== the Join key: $JOIN_KEY"
+# Again on the demo Thursday at 16:55: Office hours (17:00, Google Meet) shows its Join notification. The notification
+# panel is Horion's window above layer 0 that is 496 wide (440 and its shadow room). --no-open-links: Join shows a
+# toast instead of opening the browser.
+notes() { windows_json | python3 -c "import sys,json; print(sum(1 for w in json.load(sys.stdin)['windows'] if w['layer']>0 and w.get('is_on_screen') and int(w['bounds']['width'])==496))"; }
+expect_notes() {
+  local n; n=$(notes)
+  [ "$n" = "$1" ] && echo "ok    $2" || { echo "FAIL  $2   (wanted $1 notification panel, got $n)"; exit 1; }
+}
+kill "$PID"; for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.25; done
+"$BIN" --demo --no-open-links --now 2026-10-01T16:55 >/dev/null 2>&1 &
+PID=$!
+for _ in $(seq 40); do [ "$(notes 2>/dev/null)" = 1 ] && break; sleep 0.5; done
+expect_notes 1 "16:55, five minutes before a Meet call: the Join notification shows"
+gkey "$JOIN_KEY"; expect_notes 0 "the Join key joins the call from any app: the notification goes"
 
 echo "cua-check: all checks passed"

@@ -5,8 +5,8 @@ import SwiftUI
 /// and "Reset" brings back the default. While it listens, the global shortcuts are suspended so the keys reach it.
 struct ShortcutRecorder: View {
     let shortcut: GlobalShortcut
-    /// The other global shortcut: the same keys cannot be used twice.
-    let other: GlobalShortcut
+    /// The other global shortcuts: the same keys cannot be used twice.
+    let others: [GlobalShortcut]
     let fallback: GlobalShortcut
     let onChange: (GlobalShortcut) -> Void
 
@@ -17,7 +17,7 @@ struct ShortcutRecorder: View {
     var body: some View {
         HStack(spacing: 10) {
             if !shortcut.sameKeys(fallback) && !recording {
-                Button("Reset") { var s = fallback; s.on = true; onChange(s) }
+                Button("Reset") { onChange(GlobalShortcut.reset(to: fallback, among: others)) }
                     .buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg3)
             }
             Button { recording ? stop() : start() } label: {
@@ -32,8 +32,13 @@ struct ShortcutRecorder: View {
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
-            .help(recording ? "Press the new shortcut. Esc cancels." : "Click to change")
-            PanelSwitch(label: "", isOn: shortcut.on) { var s = shortcut; s.on.toggle(); onChange(s) }
+            .help(recording ? "Press the new shortcut. Esc cancels."
+                  : shortcut.on || shortcut.canTurnOn(among: others) ? "Click to change" : "Another shortcut uses these keys. Click to change")
+            PanelSwitch(label: "", isOn: shortcut.on) {
+                // Two shortcuts that are on never share keys: turning on a clash beeps, and a new key must be recorded first.
+                guard shortcut.on || shortcut.canTurnOn(among: others) else { NSSound.beep(); return }
+                var s = shortcut; s.on.toggle(); onChange(s)
+            }
         }
         .onDisappear { stop() }
     }
@@ -44,7 +49,7 @@ struct ShortcutRecorder: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             MainActor.assumeIsolated {
                 if e.keyCode == 53 { stop(); return }
-                guard let s = GlobalShortcut(e), !(other.on && s.sameKeys(other)) else { NSSound.beep(); return }
+                guard let s = GlobalShortcut(e), !others.contains(where: { $0.on && s.sameKeys($0) }) else { NSSound.beep(); return }
                 onChange(s)
                 stop()
             }

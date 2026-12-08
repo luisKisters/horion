@@ -41,6 +41,16 @@ final class AppModel {
     private var clockTimer: Timer?
     private var clockObservers: [NSObjectProtocol] = []
 
+    // MARK: Meeting notifications (design/mockup-v23)
+    /// On screen now, the soonest call first. Drawn by `MeetingAlertPanel` (the app only, never headless).
+    private(set) var meetingAlerts: [MeetingAlert] = []
+    /// The events with a call in the upcoming window, from `refreshUpcoming`.
+    @ObservationIgnored private var callEvents: [CalendarEvent] = []
+    /// Per `MeetingAlerts.key(of:)`: when it was closed. `.distantFuture`: joined, never again.
+    @ObservationIgnored private var closedAlerts: [String: Date] = [:]
+    /// Fires at the next reminder, the start of Join, or when a notification goes away.
+    @ObservationIgnored private var alertTimer: Timer?
+
     // MARK: Navigation
     var anchor: Date
     var viewMode: ViewMode = .week
@@ -407,11 +417,66 @@ final class AppModel {
         upcoming = Upcoming.summarize(events: evs, now: now, fmt: fmt)
         refreshPanelToday(evs)
         for e in evs { eventsByID[e.id] = eventsByID[e.id] ?? e }
+        callEvents = evs.filter { MeetingAlerts.call($0) != nil }
+        refreshMeetingAlerts()
+    }
+
+    // MARK: Meeting notifications
+
+    /// Works out which notifications show and sets the timer for the next change. The 20 s clock also calls it (via
+    /// `refreshUpcoming`), so the countdowns stay current.
+    func refreshMeetingAlerts() {
+        alertTimer?.invalidate(); alertTimer = nil
+        guard settings.meetingNotifications else { if !meetingAlerts.isEmpty { meetingAlerts = [] }; return }
+        let n = alertClock
+        let lead = settings.notifyOneMinuteBefore
+        let list = MeetingAlerts.active(events: callEvents, now: n, closed: closedAlerts, leadMinute: lead)
+        if list != meetingAlerts { meetingAlerts = list }
+        // By the meeting's time, not by the visible events: hiding a calendar must not undo a close or a Join.
+        closedAlerts = closedAlerts.filter { k, _ in !MeetingAlerts.isOver(key: k, now: n) }
+        guard !options.freezeClock && !options.isHeadless, let next = MeetingAlerts.nextChange(events: callEvents, now: n, leadMinute: lead) else { return }
+        // A delay, not a date: with `--now` the clock the alerts go by is not the wall clock.
+        let t = Timer(timeInterval: next.timeIntervalSince(n) + 0.2, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshMeetingAlerts() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        alertTimer = t
+    }
+
+    /// The time the notifications go by: the clock to the second in the app; `now` in headless runs, which set it (`setNow`).
+    private var alertClock: Date { options.freezeClock || options.isHeadless ? now : currentTime() }
+
+    /// ✕ on a notification: it comes back at the event's next reminder.
+    func closeMeetingAlert(_ a: MeetingAlert) {
+        closedAlerts[a.id] = alertClock
+        refreshMeetingAlerts()
+    }
+
+    /// Join on a notification (or the Join key): opens the call (`joinCall`, which also ends its notifications).
+    func joinMeetingAlert(_ a: MeetingAlert) { joinCall(a.event) }
+
+    /// The call of `e` was joined (from a notification, the right column or the menu bar): it does not notify again.
+    func meetingJoined(_ e: CalendarEvent) {
+        closedAlerts[MeetingAlerts.key(of: e)] = .distantFuture
+        refreshMeetingAlerts()
+    }
+
+    /// A click on an earlier notification (no Join yet): opens the event in Horion.
+    func openMeetingAlert(_ a: MeetingAlert) {
+        closedAlerts[a.id] = alertClock
+        MainWindow.show()
+        open(event: a.event)
+        refreshMeetingAlerts()
     }
 
     private func settingsChanged(old: AppSettings) {
         if old.reduceMotion != settings.reduceMotion { Motion.override = settings.reduceMotion }
-        if old.menuShortcut != settings.menuShortcut || old.appShortcut != settings.appShortcut { MenuBarHotKey.update(settings) }
+        if old.menuShortcut != settings.menuShortcut || old.appShortcut != settings.appShortcut || old.joinShortcut != settings.joinShortcut {
+            MenuBarHotKey.update(settings)
+        }
+        if old.meetingNotifications != settings.meetingNotifications || old.notifyOneMinuteBefore != settings.notifyOneMinuteBefore {
+            refreshMeetingAlerts()
+        }
         if persist { settings.save() }
         if old.showDeclined != settings.showDeclined {
             windowRange = DateInterval(start: .distantPast, end: .distantPast)

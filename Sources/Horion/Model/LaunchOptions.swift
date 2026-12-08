@@ -22,6 +22,8 @@ struct LaunchOptions {
     var scale: CGFloat = 2
     /// Real app: print process-start-to-first-window-content time and quit (used by scripts/verify.sh).
     var printLaunch = false
+    /// `--no-open-links` (scripts/cua-check.sh): Join shows the toast instead of opening the call in the browser.
+    var noOpenLinks = false
 
     var isHeadless: Bool { snapshot != nil || walkthrough || perf }
     /// The PR E tours and Google snapshots: a `CompositeStore` over the demo store, ready for the demo Google account.
@@ -48,6 +50,7 @@ struct LaunchOptions {
             case "--perf": o.perf = true; o.demo = true; o.freezeClock = true
             case "--freeze-clock": o.freezeClock = true
             case "--print-launch": o.printLaunch = true
+            case "--no-open-links": o.noOpenLinks = true
             case "--scale": o.scale = value().flatMap { Double($0) }.map { CGFloat($0) } ?? 2
             case "--size":
                 if let v = value()?.split(separator: "x").compactMap({ Double($0) }), v.count == 2 { o.size = CGSize(width: v[0], height: v[1]) }

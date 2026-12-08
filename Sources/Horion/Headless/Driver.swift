@@ -33,12 +33,13 @@ final class Driver {
     private(set) var clicks: [Click] = []
     private(set) var captions: [Caption] = []
 
-    init(model: AppModel, size: CGSize, recorder: VideoRecorder?) {
+    /// `root`: what the window shows instead of `RootView` (a tour that adds something on top of the app).
+    init(model: AppModel, size: CGSize, recorder: VideoRecorder?, root: AnyView? = nil) {
         self.model = model
         self.size = size
         self.recorder = recorder
         scale = recorder.map { CGFloat($0.width) / size.width } ?? 2
-        win = OffscreenWindow(RootView().environment(model), size: size, dark: true)
+        win = OffscreenWindow(root ?? AnyView(RootView().environment(model)), size: size, dark: true)
         source = win
         KeyRouter.shared.install(model: model)
         win.settle(8)

@@ -15,7 +15,7 @@ enum Walkthrough {
         let model = HeadlessRunner.makeModel(o)
         let rec = o.record.flatMap { VideoRecorder(url: URL(fileURLWithPath: $0), width: Int(o.size.width * 2), height: Int(o.size.height * 2), fps: 60) }
         if o.record != nil && rec == nil { print("could not open recorder"); return 2 }
-        let d = Driver(model: model, size: o.size, recorder: rec)
+        let d = Driver(model: model, size: o.size, recorder: rec, root: o.tour == "meeting-alerts" ? WalkthroughMeetingAlerts.root(model) : nil)
         d.drawCursor = o.drawCursor
         let started = Date()
         if rec != nil { Motion.timeScale = Driver.recordingTimeScale }
@@ -39,7 +39,8 @@ enum Walkthrough {
         case "v4-e-4": WalkthroughV4.e4(d, model)
         case "tab": tabTour(d, model)
         case "all-day-drag": WalkthroughAllDay.run(d, model)
-        case let t?: print("unknown tour \(t) (tours: e2e (the default), v4-a, v4-b, v4-c-1 ... v4-c-4, v4-d-1 ... v4-d-6, v4-e-1 ... v4-e-4, tab, all-day-drag)"); return 2
+        case "meeting-alerts": WalkthroughMeetingAlerts.run(d, model)
+        case let t?: print("unknown tour \(t) (tours: e2e (the default), v4-a, v4-b, v4-c-1 ... v4-c-4, v4-d-1 ... v4-d-6, v4-e-1 ... v4-e-4, tab, all-day-drag, meeting-alerts)"); return 2
         }
         rec?.finish()
         if let path = o.record { d.writeTelemetry(to: path) }

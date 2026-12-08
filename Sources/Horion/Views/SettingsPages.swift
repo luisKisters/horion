@@ -203,6 +203,17 @@ struct SettingsGeneralPage: View {
                 TextButton(title: "Fit again", small: true, disabled: s.hourHeight == nil) { model.fitHourScale() }
             }
         }
+        SettingsGroup {
+            SettingsRow(title: "Notifications", strong: true, first: true) { EmptyView() }
+            SettingsRow(title: "Meeting notifications", detail: "For each reminder on a call.") {
+                PanelSwitch(label: "", isOn: s.meetingNotifications) { model.settings.meetingNotifications.toggle() }
+            }
+            SettingsRow(title: "Notify 1 min before", detail: "With a Join button.") {
+                Segmented(options: [(true, "On"), (false, "Off")], selection: s.notifyOneMinuteBefore, enabled: s.meetingNotifications) {
+                    model.settings.notifyOneMinuteBefore = $0
+                }
+            }
+        }
     }
 }
 
@@ -381,12 +392,16 @@ struct SettingsShortcutsPage: View {
         SettingsGroup {
             SettingsRow(title: "From any app", strong: true, first: true) { EmptyView() }
             SettingsRow(title: "Open the menu bar menu", detail: "Press it again to close the menu.") {
-                ShortcutRecorder(shortcut: model.settings.menuShortcut, other: model.settings.appShortcut,
+                ShortcutRecorder(shortcut: model.settings.menuShortcut, others: [model.settings.appShortcut, model.settings.joinShortcut],
                                  fallback: .menuDefault) { model.settings.menuShortcut = $0 }
             }
             SettingsRow(title: "Show or hide Horion", detail: "Hides Horion when it is in front, else brings it forward.") {
-                ShortcutRecorder(shortcut: model.settings.appShortcut, other: model.settings.menuShortcut,
+                ShortcutRecorder(shortcut: model.settings.appShortcut, others: [model.settings.menuShortcut, model.settings.joinShortcut],
                                  fallback: .appDefault) { model.settings.appShortcut = $0 }
+            }
+            SettingsRow(title: "Join a call", detail: "Only while a Join notification shows.") {
+                ShortcutRecorder(shortcut: model.settings.joinShortcut, others: [model.settings.menuShortcut, model.settings.appShortcut],
+                                 fallback: .joinDefault) { model.settings.joinShortcut = $0 }
             }
         }
         ForEach(ShortcutsSheet.groups(meetWith: model.store.canOverlayTeammates), id: \.0) { g in

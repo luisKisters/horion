@@ -15,6 +15,8 @@ struct GlobalShortcut: Codable, Equatable {
     static let menuDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_E), modifiers: NSEvent.ModifierFlags([.control, .command]).rawValue, key: "E")
     /// ⌃⌘R shows or hides the Horion window.
     static let appDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_R), modifiers: NSEvent.ModifierFlags([.control, .command]).rawValue, key: "R")
+    /// ⌃⌘J joins the call of the top meeting notification. Registered only while a Join notification shows.
+    static let joinDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_J), modifiers: NSEvent.ModifierFlags([.control, .command]).rawValue, key: "J")
     /// Earlier defaults of each key (⌥⌘C / ⌥⌘H, then ⌃⌥E / ⌃⌥R): saved settings that still have one get the new default.
     static let oldMenuDefaults = [old(kVK_ANSI_C, [.option, .command], "C"), old(kVK_ANSI_E, [.control, .option], "E")]
     static let oldAppDefaults = [old(kVK_ANSI_H, [.option, .command], "H"), old(kVK_ANSI_R, [.control, .option], "R")]
@@ -95,6 +97,16 @@ struct GlobalShortcut: Codable, Equatable {
     func matches(_ e: NSEvent) -> Bool { on && e.keyCode == keyCode && e.modifierFlags.intersection(Self.mask) == flags }
 
     func sameKeys(_ o: GlobalShortcut) -> Bool { keyCode == o.keyCode && flags == o.flags }
+
+    /// Its switch may turn it on: no other shortcut that is on has the same keys.
+    func canTurnOn(among others: [GlobalShortcut]) -> Bool { !others.contains { $0.on && sameKeys($0) } }
+
+    /// Reset to `fallback`: on, unless another shortcut that is on has its keys (then off, like a clash at load).
+    static func reset(to fallback: GlobalShortcut, among others: [GlobalShortcut]) -> GlobalShortcut {
+        var s = fallback
+        s.on = fallback.canTurnOn(among: others)
+        return s
+    }
 
     /// The shortcut a key press records, or nil when it has no ⌃ ⌥ ⌘ (a bare key or ⇧ alone would fire while typing).
     init?(_ e: NSEvent) {

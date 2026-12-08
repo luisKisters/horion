@@ -12,3 +12,7 @@ artifacts/perf.txt
 artifacts/*.mov.*.json
 .claude/worktrees/
 .env
+
+# Local renders and mockup shots, never committed
+artifacts/v22/
+design/mockup-v23/shots/
