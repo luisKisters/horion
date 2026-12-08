@@ -83,7 +83,7 @@ public enum PanelTabOrder {
         if c.canEdit { s.append(.allDay) }
         if c.canEdit && !c.isAllDay { s.append(.timeZone) }
         if c.canEdit { s.append(.repeats) }
-        if c.canAddGuests { s.append(.guest) } else if c.canEdit && c.guestsCard { s.append(.guestsCard) }
+        if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
         if c.going { s.append(.going) }
         switch c.call {
         case .none: break

@@ -27,7 +27,9 @@ struct UnsentEdit: Equatable {
 /// re-render only the menu layer, not every view that reads `panelState`.
 @MainActor @Observable
 final class PanelMenuState {
-    var open: PanelMenu?
+    var open: PanelMenu? { didSet { if let o = oldValue, o != open { onClose?(o) } } }
+    /// Called with the menu that closed (the Repeat menu writes its held rule).
+    @ObservationIgnored var onClose: ((PanelMenu) -> Void)?
     /// The location field's suggestions (`places` menu).
     var places: [PlaceSuggestion] = []
     /// The text the suggestions are for.
@@ -303,12 +305,7 @@ extension AppModel {
         case .future: span = .future
         case .this: span = .this
         }
-        if r.rule {
-            repeatSpan = span
-            saveRecurrence(r.edited, before: r.base, span: span)
-            if let key = r.reopen { openPanelMenuByKeyboard(.repeats); panelMenus.highlight = key }
-            return
-        }
+        if r.rule { saveRecurrence(r.edited, before: r.base, span: span); return }
         if let notify = r.notify {
             do { try store.update(r.edited, span: span, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); storeChanged(); return }
             panelState.unsent[id] = nil
@@ -570,8 +567,6 @@ struct RecurringEdit: Equatable {
     var notify: Bool?
     /// A new repeat rule (v21 `scope: ask`): the dialog offers All events and This and following only.
     var rule = false
-    /// The Repeat menu's row to reopen on after the choice (a custom row steps on).
-    var reopen: String?
 }
 
 /// A button of the recurring-delete and recurring-edit dialogs.

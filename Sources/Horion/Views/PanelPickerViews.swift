@@ -165,8 +165,7 @@ struct PanelRepeatMenu: View {
             ForEach(RepeatChoice.allCases, id: \.self) { c in
                 let key = "rep:\(c.rawValue)"
                 PopItem(check: current == c, key: key, highlighted: hl == key, action: {
-                    model.closePanelMenu()
-                    model.setSelectedRecurrence(RepeatRules.rule(c, start: e.start, math: model.math, until: c == .none ? nil : e.recurrence?.until))
+                    model.pickRepeat(RepeatRules.rule(c, start: e.start, math: model.math, until: c == .none ? nil : e.recurrence?.until))
                 }) { Text(RepeatRules.label(c, start: e.start, fmt: model.fmt)) }
             }
             PopSep()

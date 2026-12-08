@@ -226,9 +226,10 @@ struct PanelPickerTests {
         #expect(key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown))
         #expect(key(m, "", ShortcutResolver.keyRight) && key(m, "", ShortcutResolver.keyRight))
         #expect(m.selectedEvent?.recurrence?.until != nil)
+        #expect(m.store.series(of: m.selectedEvent!).count > 50, "the steps are held while the menu is open")
+        #expect(key(m, "\u{1b}", ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.heldRule == nil)
         let ended = m.store.series(of: m.selectedEvent!)
         #expect((4...5).contains(ended.count), "every 2 weeks for 2 months")
-        #expect(key(m, "\u{1b}", ShortcutResolver.keyEscape) && m.panelMenus.open == nil)
 
         // and back: does not repeat
         m.openRepeatMenu()
@@ -269,7 +270,6 @@ struct PanelPickerTests {
         let series = m.store.series(of: m.selectedEvent!)
         #expect(m.overlay == nil && m.selectedEvent?.recurrence?.frequency == .daily)
         #expect(series.allSatisfy { $0.recurrence?.frequency == .daily } && series.map(\.start).min() == first, "the whole series, from its first day")
-        #expect(m.repeatSpan == .all, "later steps in the open menu do not ask again")
     }
 
     @Test func ruleDialogThisAndFollowing() throws {
@@ -286,7 +286,34 @@ struct PanelPickerTests {
         let before = old.filter { $0.start < wg.start }.compactMap { m.event(id: $0.id) }
         #expect(!before.isEmpty && before.allSatisfy { $0.recurrence?.frequency == wg.recurrence?.frequency && $0.seriesID == wg.seriesID })
         #expect(before.allSatisfy { $0.recurrence?.until == m.math.addDays(m.math.startOfDay(wg.start), -1) })
-        #expect(m.repeatSpan == .all)
+    }
+
+    @Test func customStepsOfASeriesWriteOnceWhenTheMenuCloses() throws {
+        let m = makeModelV4()
+        let wg = try openSeries(m)
+        let demo = try #require(m.store as? DemoStore)
+        let notices = demo.notices.count
+        m.openRepeatMenu(byKeyboard: true)
+        for _ in 0..<3 { m.stepCustomRepeat("rep:until", by: 1) }
+        m.stepCustomRepeat("rep:until", by: -1)
+        #expect(demo.notices.count == notices && m.overlay == nil && m.panelMenus.open == .repeats, "nothing written, nobody told")
+        let until = try #require(m.selectedEvent?.recurrence?.until)
+        m.closePanelMenu()
+        // one question for all the steps, then one write
+        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.heldRule == nil)
+        m.chooseEdit(wg.id, .all)
+        #expect(demo.notices.count == notices + 1 && m.selectedEvent?.recurrence?.until == until)
+    }
+
+    @Test func aCommonRuleReplacesTheHeldCustomSteps() throws {
+        let m = makeModelV4()
+        let wg = try openSeries(m)
+        m.openRepeatMenu(byKeyboard: true)
+        m.stepCustomRepeat("rep:every", by: 1)
+        m.pickRepeat(RepeatRules.rule(.daily, start: wg.start, math: m.math))
+        // one question, about the daily rule (the base is the stored weekly one)
+        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.edited.recurrence?.frequency == .daily)
+        #expect(m.recurringEdit?.base.recurrence == wg.recurrence && m.heldRule == nil)
     }
 
     @Test func everyPanelMenuOpensLeftOfThePanel() {

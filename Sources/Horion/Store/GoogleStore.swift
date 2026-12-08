@@ -354,7 +354,8 @@ final class GoogleStore: CalendarStore {
             return event
         }
         if old.recurrence != event.recurrence, let master = syncs[cal]?.items[ref.gid]?.recurringEventId {
-            seriesRules["\(cal)/\(master)"] = .some(event.recurrence)
+            // this and following ends the old series (its rule gains an end): read it again instead of keeping the new rule
+            seriesRules["\(cal)/\(master)"] = span == .future ? nil : .some(event.recurrence)
         }
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources) else { return event }

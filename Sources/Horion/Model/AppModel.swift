@@ -79,8 +79,8 @@ final class AppModel {
     @ObservationIgnored var spanChoicesCache: (id: String, choices: [SpanChoice])?
     /// A change to a repeating event that waits for the recurring-edit dialog: drawn on the grid until it is chosen or cancelled.
     var recurringEdit: RecurringEdit?
-    /// The answer of the rule dialog while the Repeat menu stays open (nil: ask).
-    var repeatSpan: EditSpan?
+    /// The custom repeat rows' rule while the Repeat menu is open: written once when the menu closes, so guests hear about it once.
+    var heldRule: (base: CalendarEvent, edited: CalendarEvent)?
     var overlay: Overlay? {
         didSet {
             if overlay != oldValue { spanChoicesCache = nil }
@@ -184,6 +184,7 @@ final class AppModel {
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
         store.onChange = { [weak self] in self?.storeChanged() }
+        panelMenus.onClose = { [weak self] m in if m == .repeats { self?.writeHeldRule() } }
         wireServices()
         reload()
         refreshUpcoming()
@@ -424,6 +425,7 @@ final class AppModel {
         guard let id else { return nil }
         if let d = draft, d.id == id { return d }
         if let r = recurringEdit, r.edited.id == id { return r.edited }
+        if let h = heldRule, h.edited.id == id { return h.edited }
         if let u = panelState.unsent[id] { return u.edited }
         return eventsByID[id]
     }
