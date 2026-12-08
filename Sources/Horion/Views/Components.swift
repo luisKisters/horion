@@ -191,13 +191,11 @@ struct HButton: View {
     var disabled = false
     var probe: String?
     var help = ""
-    /// Keyboard focus: looks like hover.
-    var focused = false
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
-        let hot = hover || focused || (probe != nil && HoverProbe.shared.target == probe)
+        let hot = hover || (probe != nil && HoverProbe.shared.target == probe)
         let filled = ButtonColors.filled(kind)
         Button(action: action) {
             HStack(spacing: 6) {
