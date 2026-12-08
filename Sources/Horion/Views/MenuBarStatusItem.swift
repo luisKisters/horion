@@ -307,7 +307,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func runSub(_ sender: NSMenuItem) {
         guard let a = sender.representedObject as? MenuBarAction else { return }
         switch a.item {
-        case .join(let url): if NSWorkspace.shared.open(url) { model.meetingJoined(a.event) }
+        case .join: model.joinCall(a.event)   // the same Join as everywhere (ends the notifications, `--no-open-links`)
         case .email(_, let url): NSWorkspace.shared.open(url)
         case .respond(let status, _): model.setResponse(status, for: a.event)
         case .copy:

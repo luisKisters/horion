@@ -23,6 +23,7 @@ final class MeetingAlertPanel {
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
+        panel.canHide = false   // hiding Horion (⌃⌘R, ⌘H) keeps the notifications; ✕, Join and expiry remove them
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

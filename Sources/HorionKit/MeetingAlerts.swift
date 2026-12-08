@@ -52,25 +52,25 @@ public enum MeetingAlerts {
     /// The notifications on screen at `now`, the soonest call first.
     /// `closed`: per `key(of:)`, when the notification was closed. A later reminder shows it again; `.distantFuture` never does (joined).
     public static func active(events: [CalendarEvent], now: Date, closed: [String: Date], leadMinute: Bool) -> [MeetingAlert] {
-        // Copies of one meeting (two accounts) can have different reminders: the copy whose reminder fired last shows it.
-        var best: [String: (event: CalendarEvent, call: CallLink, fired: Date)] = [:]
-        var order: [String] = []
+        meetings(events, now: now).compactMap { m in
+            guard let fired = fireTimes(m.event, leadMinute: leadMinute).last(where: { $0 <= now }),
+                  (closed[m.key].map { $0 < fired } ?? true) else { return nil }
+            return MeetingAlert(id: m.key, event: m.event, call: m.call, firedAt: fired,
+                                canJoin: m.event.start.timeIntervalSince(now) <= joinBefore)
+        }
+    }
+
+    /// The meetings that can notify at `now`, the soonest first. Copies of one meeting (two accounts, `key(of:)`) are one
+    /// meeting with the reminders of all copies, so the 1 min Join notification comes only when no copy has one that close.
+    private static func meetings(_ events: [CalendarEvent], now: Date) -> [(key: String, event: CalendarEvent, call: CallLink)] {
+        var out: [(key: String, event: CalendarEvent, call: CallLink)] = []
+        var index: [String: Int] = [:]
         for e in events.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
-            guard let call = call(e), now < expiry(e),
-                  let fired = fireTimes(e, leadMinute: leadMinute).last(where: { $0 <= now }) else { continue }
+            guard let call = call(e), now < expiry(e) else { continue }
             let k = key(of: e)
-            if let b = best[k] {
-                if fired > b.fired { best[k] = (e, call, fired) }
-            } else {
-                best[k] = (e, call, fired)
-                order.append(k)
-            }
+            if let i = index[k] { out[i].event.reminders += e.reminders } else { index[k] = out.count; out.append((k, e, call)) }
         }
-        return order.compactMap { k in
-            guard let b = best[k], (closed[k].map { $0 < b.fired } ?? true) else { return nil }
-            return MeetingAlert(id: k, event: b.event, call: b.call, firedAt: b.fired,
-                                canJoin: b.event.start.timeIntervalSince(now) <= joinBefore)
-        }
+        return out
     }
 
     /// True once the meeting of `key(of:)` can no longer notify (10 min after its start): its close or Join record can go.
@@ -83,7 +83,7 @@ public enum MeetingAlerts {
     public static func nextChange(events: [CalendarEvent], now: Date, leadMinute: Bool) -> Date? {
         var next: Date?
         func take(_ d: Date) { if d > now, d < (next ?? .distantFuture) { next = d } }
-        for e in events where call(e) != nil && now < expiry(e) {
+        for e in meetings(events, now: now).map(\.event) {
             fireTimes(e, leadMinute: leadMinute).forEach(take)
             take(e.start.addingTimeInterval(-joinBefore))
             take(expiry(e))

@@ -61,10 +61,14 @@ import Testing
     @Test func copiesWithDifferentReminders() {
         var a = call("a", reminders: [5]); a.externalID = "x"
         var b = call("b", reminders: [10]); b.externalID = "x"
-        #expect(active([a, b], -10).map(\.event.id) == ["b"])
-        #expect(active([a, b], -5).map(\.event.id) == ["a"])
+        // One notification for the meeting, from whichever copy's reminder is due.
+        #expect(active([a, b], -10).map(\.firedAt) == [at(-10)])
+        #expect(active([a, b], -5).map(\.firedAt) == [at(-5)])
         // The 10 min reminder was closed; the other copy's 5 min reminder still shows.
         #expect(active([a, b], -5, closed: [MeetingAlerts.key(of: a): at(-8)]).count == 1)
+        // One copy has a 5 min reminder, so the meeting gets no extra 1 min notification after a close.
+        #expect(active([a, b], -1, closed: [MeetingAlerts.key(of: a): at(-2)]).isEmpty)
+        #expect(MeetingAlerts.nextChange(events: [a, b], now: at(-2), leadMinute: true) == at(10))
     }
 
     @Test func recordsGoAfterTheMeeting() {
