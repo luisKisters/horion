@@ -45,5 +45,9 @@ struct MeetingAlertModelTests {
         #expect(!loaded.joinShortcut.canTurnOn(among: [loaded.menuShortcut, loaded.appShortcut]), "and its switch cannot turn it on")
         var app = loaded.appShortcut; app.on = false
         #expect(loaded.joinShortcut.canTurnOn(among: [loaded.menuShortcut, app]), "with the app key off, it can")
+        // Re-recorded to another key, then Reset: back to ⌃⌘J, but off while the app key has it.
+        let reset = GlobalShortcut.reset(to: .joinDefault, among: [loaded.menuShortcut, loaded.appShortcut])
+        #expect(reset.sameKeys(.joinDefault) && !reset.on)
+        #expect(GlobalShortcut.reset(to: .joinDefault, among: [loaded.menuShortcut, app]).on)
     }
 }

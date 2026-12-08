@@ -17,7 +17,7 @@ struct ShortcutRecorder: View {
     var body: some View {
         HStack(spacing: 10) {
             if !shortcut.sameKeys(fallback) && !recording {
-                Button("Reset") { var s = fallback; s.on = true; onChange(s) }
+                Button("Reset") { onChange(GlobalShortcut.reset(to: fallback, among: others)) }
                     .buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg3)
             }
             Button { recording ? stop() : start() } label: {
