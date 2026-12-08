@@ -10,7 +10,12 @@ enum WalkthroughV4 {
     /// v5 I: the v11 header (48 pt, the right-column button after ‹ Today ›) puts the segments at these centres.
     static let tabs: [(ViewMode, String, CGPoint)] = [(.day, "Day", CGPoint(x: 817, y: 24)), (.week, "Week", CGPoint(x: 863, y: 24)),
                                                       (.month, "Month", CGPoint(x: 917, y: 24))]
-    static let weekNumbersOn = CGPoint(x: 975, y: 413)
+    /// The week numbers switch in Settings > General (inside the settings scroll view, so its click calls the model).
+    static func weekNumbersSwitch(_ d: Driver, _ m: AppModel) {
+        d.settle(3)
+        guard let r = m.panelMenus.frames["settings:weekNumbers"] else { d.check(false, "the week numbers switch is on screen"); return }
+        d.click(at: CGPoint(x: r.midX, y: r.midY), seconds: 0.5) { m.settings.showWeekNumbers.toggle() }
+    }
 
     /// Brightness (0...1) of the frame at a window point: hover and selection fills change it.
     static func luma(_ d: Driver, at p: CGPoint) -> Double {
@@ -84,13 +89,8 @@ enum WalkthroughV4 {
         d.play(0.6) { d.key(",", cmd: true) }
         d.check(m.overlay == .settings, "Cmd-, opens Settings")
         d.hold(0.6)
-        d.say("Every switch is the same segmented control")
-        let before = labelLuma(d, at: weekNumbersOn)
-        hover(d, "On", at: weekNumbersOn)
-        d.check(labelLuma(d, at: weekNumbersOn) > before, "On brightens its label on hover (no fill)")
-        d.hold(0.4)
-        HoverProbe.shared.target = nil
-        d.clickPoint(weekNumbersOn, seconds: 0.5)
+        d.say("Turn on week numbers")
+        weekNumbersSwitch(d, m)
         d.check(m.settings.showWeekNumbers, "week numbers are on")
         d.hold(1.2)
         d.say("Esc closes Settings", keys: ["esc"])

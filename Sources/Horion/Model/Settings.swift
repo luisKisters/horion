@@ -33,7 +33,7 @@ struct AppSettings: Codable, Equatable {
     var appShortcut = GlobalShortcut.appDefault
     /// From any app, while a Join notification shows: join the top one's call.
     var joinShortcut = GlobalShortcut.joinDefault
-    /// A notification for each reminder on an event with a call (design/mockup-v22).
+    /// A notification for each reminder on an event with a call (design/mockup-v23).
     var meetingNotifications = true
     /// Also a Join notification 1 min before a call when no reminder is that close.
     var notifyOneMinuteBefore = true
@@ -54,8 +54,8 @@ struct AppSettings: Codable, Equatable {
         showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? d.showWeekNumbers
         menuBarDisplay = (try? c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay)) ?? d.menuBarDisplay
         hourHeight = try c.decodeIfPresent(Double.self, forKey: .hourHeight)
-        menuShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut)) ?? d.menuShortcut
-        appShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .appShortcut)) ?? d.appShortcut
+        (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),
+                                                             app: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .appShortcut))
         joinShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .joinShortcut)) ?? d.joinShortcut
         meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore

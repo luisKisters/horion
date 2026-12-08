@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import HorionKit
 
-/// The meeting notifications (design/mockup-v22): a floating panel at the top right of the screen, over every app and in full
+/// The meeting notifications (design/mockup-v23): a floating panel at the top right of the screen, over every app and in full
 /// screen, 8 under the menu bar and 12 from the screen edge. It never takes focus from the app in front.
 /// Made by the app delegate only, so headless runs never show it.
 @MainActor

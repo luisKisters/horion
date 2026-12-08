@@ -51,7 +51,7 @@ extension WalkthroughV4 {
         d.check(rows == EditorRow.allCases, "Flat dinner shows every row in order (\(rows.count))")
         d.hold(0.6)
         d.say("Hover each row: fields light up where they can change")
-        for k in ["field:title", "field:findTime", "guest:me", "namehint", "joinbig", "field:location", "field:notes", "field:calendar", "rem:10"] {
+        for k in ["field:title", "guest:me", "namehint", "joinbig", "field:location", "field:notes", "field:calendar", "rem:10"] {
             hoverKey(d, m, k, fx: k == "joinbig" ? 0.5 : 0.25, hold: 0.2)
         }
         HoverProbe.shared.target = nil
@@ -76,6 +76,8 @@ extension WalkthroughV4 {
         pick(d, m, "menu:rem60") { m.toggleReminder(60) }
         d.check(m.selectedEvent?.reminders == [10, 60], "1 hour before is added: \(m.selectedEvent?.reminders ?? [])")
         d.hold(0.6)
+        d.play(0.3) { d.special("esc") }      // the menu stays open for more picks: a click outside would only close it
+        d.check(m.panelMenus.open == nil, "Esc closes the reminders menu")
         d.say("Remove one: the x on hover")
         if let r = m.panelMenus.frames["rem:10"] {
             probe(d, "rem:10", at: CGPoint(x: r.minX + 60, y: r.midY), hold: 0.4)

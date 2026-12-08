@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import HorionKit
 
-/// The meeting notifications (design/mockup-v22) on a plain desk: "meeting-alerts" in Dark, "meeting-alerts-paper" in Paper.
+/// The meeting notifications (design/mockup-v23) on a plain desk: "meeting-alerts" in Dark, "meeting-alerts-paper" in Paper.
 /// Top: a Meet call in 1 min (Join, the ⌃⌘J cap). Then a Zoom call that started 4 min ago (Join, not answered), and a Teams call
 /// in 15 min (an earlier reminder: no Join).
 @MainActor

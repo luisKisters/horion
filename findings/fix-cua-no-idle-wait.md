@@ -1,0 +1,4 @@
+- 2026-12-06 | review | low | cua-check | A HORION_CUA_IDLE_MIN that is not a whole number stops the script with exit 127 or 1 instead of 2 | no: it was there before, nothing has started at that point, and agents do not set it
+- 2026-12-06 | review | low | cua-check | With 0 the idle wait and the idle give-back are skipped only because idle is never below 0; an explicit guard would say it directly | no: kept the smaller diff, a comment says it
+- 2026-12-06 | review | low | cua-check | The give-the-turn-back message named both causes, though with 0 only a Horion started outside the line can cause it | yes: one message per cause
+- 2026-12-06 | review | low | cua-check | Two wordings for a Horion that skipped the line | yes: "started outside the line" everywhere

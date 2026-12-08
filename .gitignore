@@ -4,15 +4,15 @@ build/
 node_modules/
 artifacts/tmp/
 artifacts/frames/
-artifacts/compare/
 dist/
 artifacts/*.sb-*
 artifacts/*.mov
-artifacts/snapshots/
+artifacts/screenshots/
 artifacts/perf.txt
 artifacts/*.mov.*.json
+.claude/worktrees/
 .env
 
 # Local renders and mockup shots, never committed
 artifacts/v22/
-design/mockup-v22/shots/
+design/mockup-v23/shots/

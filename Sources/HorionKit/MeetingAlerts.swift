@@ -1,6 +1,6 @@
 import Foundation
 
-/// One meeting notification on screen (design/mockup-v22): an event with a call, from its last reminder that has passed.
+/// One meeting notification on screen (design/mockup-v23): an event with a call, from its last reminder that has passed.
 public struct MeetingAlert: Identifiable, Equatable, Sendable {
     /// `MeetingAlerts.key(of:)`.
     public var id: String
@@ -16,7 +16,7 @@ public struct MeetingAlert: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The rules of the meeting notifications (design/mockup-v22, DECISIONS.md):
+/// The rules of the meeting notifications (design/mockup-v23, DECISIONS.md):
 /// - Only events with a call link (`CallLink`) notify. Declined events, all-day events and teammates' events never do.
 /// - Each reminder of such an event shows a notification. A notification stays until it is closed, the call is joined,
 ///   or 10 min after the start (the end, if that is sooner).

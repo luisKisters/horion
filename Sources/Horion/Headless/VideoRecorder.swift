@@ -34,7 +34,8 @@ final class VideoRecorder {
 
     var seconds: Double { Double(frameCount) / Double(fps) }
 
-    func append(_ image: CGImage, hold frames: Int = 1) {
+    /// `overlay` draws on top of the frame (pixel coordinates, bottom-left origin), e.g. the pointer.
+    func append(_ image: CGImage, hold frames: Int = 1, overlay: ((CGContext) -> Void)? = nil) {
         guard frames > 0, let pool = adaptor.pixelBufferPool else { return }
         var pb: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
@@ -45,6 +46,7 @@ final class VideoRecorder {
                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
             ctx.interpolationQuality = .high
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            overlay?(ctx)
         }
         CVPixelBufferUnlockBaseAddress(buf, [])
         for _ in 0..<frames {

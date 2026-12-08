@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import HorionKit
 
-/// Drives the real window: real key events through `NSApp.sendEvent` (so the same local monitor and text fields see them),
-/// pointer gestures through the model entry points the grid gesture forwards to, a frame capture per action, assertions.
+/// Drives the real window: real key events through `NSApp.sendEvent` (so the same local monitor and text fields see them), real clicks
+/// where they can land (see Mouse), the grid's gestures through the model entry points it forwards to, a frame capture per action, assertions.
 @MainActor
 final class Driver {
     let model: AppModel
@@ -16,8 +16,10 @@ final class Driver {
     let scale: CGFloat
     var failures: [String] = []
     var checks = 0
-    /// Cursor in window points, top-left origin. It is never drawn into the frames: it goes to `<file>.cursor.json` for Glide.
+    /// Cursor in window points, top-left origin. It goes to `<file>.cursor.json` for Glide, and into the frames with `drawCursor`.
     var cursor = CGPoint(x: 1000, y: 40)
+    /// Draw the pointer (and a ring on each click) into the frames, for videos that are not post-processed by Glide.
+    var drawCursor = false
     /// While true, key and pointer helpers do not pump the run loop, so an animation they start is captured frame by frame by `animate`.
     var live = false
     /// Frames captured by the last `animate` (a check that motion really was sampled).
@@ -55,7 +57,41 @@ final class Driver {
         for i in 0..<frames {
             samples.append(Sample(t: (Double(f0 + i) / fps * 1000).rounded(), x: Double(cursor.x / size.width), y: Double(cursor.y / size.height)))
         }
-        recorder.append(img, hold: frames)
+        guard drawCursor else { return recorder.append(img, hold: frames) }
+        // While a click ring is fading, every frame is drawn on its own so the ring grows instead of standing still.
+        let ringing = clicks.last.map { videoTime - $0.t / 1000 < Self.ring } ?? false
+        for _ in 0..<(ringing ? frames : 1) {
+            recorder.append(img, hold: ringing ? 1 : frames) { self.drawPointer(in: $0) }
+        }
+    }
+
+    /// How long the ring of a click shows, in seconds.
+    private static let ring = 0.35
+
+    private static let arrow: (image: CGImage, size: CGSize, hot: CGPoint)? = {
+        let c = NSCursor.arrow
+        var r = NSRect(origin: .zero, size: NSSize(width: c.image.size.width * 2, height: c.image.size.height * 2))   // the 2x bitmap
+        guard let img = c.image.cgImage(forProposedRect: &r, context: nil, hints: nil) else { return nil }
+        return (img, c.image.size, c.hotSpot)
+    }()
+
+    /// The pointer at `cursor`, and a fading ring for a click in the last `ring` seconds.
+    private func drawPointer(in ctx: CGContext) {
+        let h = CGFloat(recorder?.height ?? 0)
+        let p = CGPoint(x: cursor.x * scale, y: h - cursor.y * scale)
+        if let c = clicks.last {
+            let age = videoTime - c.t / 1000
+            if age >= 0 && age < Self.ring {
+                let k = CGFloat(age / Self.ring), r = (10 + 14 * k) * scale
+                let cp = CGPoint(x: c.x * Double(size.width) * scale, y: h - c.y * Double(size.height) * scale)
+                ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.8 * (1 - k)).cgColor)
+                ctx.setLineWidth(2 * scale)
+                ctx.strokeEllipse(in: CGRect(x: cp.x - r, y: cp.y - r, width: 2 * r, height: 2 * r))
+            }
+        }
+        guard let a = Self.arrow else { return }
+        let w = a.size.width * scale, ah = a.size.height * scale
+        ctx.draw(a.image, in: CGRect(x: p.x - a.hot.x * scale, y: p.y - ah + a.hot.y * scale, width: w, height: ah))
     }
 
     /// Starts a caption now (the previous one ends here, so captions never overlap).
@@ -276,9 +312,30 @@ final class Driver {
 
     // MARK: Mouse
     //
-    // Synthesized mouse events cannot reach SwiftUI in an unattended session (the process can never become the active app,
-    // e.g. while the screen is locked), so pointer gestures call the exact three functions the grid's DragGesture forwards to
-    // (`gridMouseDown/Dragged/Up`) with points computed by the same geometry. Everything below the gesture layer is the real code path.
+    // Clicks are real mouse events sent to the window, so SwiftUI hit-tests them and runs whatever control is there. One exception:
+    // the window is never the key window of the active app, and AppKit then drops real clicks on anything inside a scroll view
+    // (the grid, the right column, Settings). There the driver calls the model function the control calls, and counts it as simulated.
+
+    /// Clicks sent as real events, and clicks inside a scroll view that called the model instead.
+    private(set) var realClicks = 0, simulatedClicks = 0
+
+    /// Sends one real mouse event to the window at a window point (top-left origin).
+    func mouse(_ type: NSEvent.EventType, _ p: CGPoint, clickCount: Int = 1) {
+        let w = win.window
+        if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: p.x, y: size.height - p.y), modifierFlags: [],
+                                      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+                                      eventNumber: 0, clickCount: clickCount, pressure: type == .leftMouseUp ? 0 : 1) {
+            NSApp.sendEvent(e)
+        }
+    }
+
+    /// True when the view under a window point sits in a scroll view, where a real click cannot land (see above).
+    func inScrollView(_ p: CGPoint) -> Bool {
+        guard let frame = win.window.contentView?.superview else { return false }
+        var v = frame.hitTest(NSPoint(x: p.x, y: size.height - p.y))
+        while let x = v { if x is NSScrollView { return true }; v = x.superview }
+        return false
+    }
 
     func windowPoint(fromGrid g: CGPoint) -> CGPoint {
         let v = model.gridViewport
@@ -310,35 +367,47 @@ final class Driver {
         clicks.append(Click(t: (videoTime * 1000).rounded(), x: Double(cursor.x / size.width), y: Double(cursor.y / size.height), double: double))
     }
 
-    /// Moves to a window point and clicks it; `action` is what the click does (the model call the button's action makes).
-    func click(at p: CGPoint, double: Bool = false, then action: () -> Void) {
+    /// Moves to a window point and clicks it with real mouse-down / mouse-up events, then records `seconds` of what the click starts.
+    func click(at p: CGPoint, double: Bool = false, seconds: Double = 0.3) {
+        guard !inScrollView(p) else { check(false, "a real click cannot reach \(p): it is inside a scroll view"); return }
         moveCursor(to: p)
         recordClick(double: double)
-        play(0.3, action)
-    }
-
-    /// Clicks a window point (top-left origin) with real mouse-down / mouse-up events sent to the window, so SwiftUI hit-tests them
-    /// and runs whatever control is there. Returns after the press animates for `seconds`.
-    func clickPoint(_ p: CGPoint, seconds: Double = 0.4) {
-        moveCursor(to: p)
-        recordClick()
-        let loc = NSPoint(x: p.x, y: size.height - p.y)
-        let t = ProcessInfo.processInfo.systemUptime
+        realClicks += 1
         play(seconds) {
-            for (type, dt) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseUp, 0.05)] {
-                if let e = NSEvent.mouseEvent(with: type, location: loc, modifierFlags: [], timestamp: t + dt, windowNumber: win.window.windowNumber,
-                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) {
-                    win.window.sendEvent(e)
-                }
-                win.settle(1)
+            for n in 1...(double ? 2 : 1) {
+                mouse(.leftMouseDown, p, clickCount: n); win.settle(1)
+                mouse(.leftMouseUp, p, clickCount: n); win.settle(1)
             }
+            HoverProbe.shared.target = nil      // a forced hover (it shows the control) ends after the click, as the tours' actions do
         }
     }
+
+    /// The same, for a control that may sit inside a scroll view: there it runs `action`, the model call the control makes.
+    func click(at p: CGPoint, double: Bool = false, seconds: Double = 0.3, then action: () -> Void) {
+        guard inScrollView(p) else { return click(at: p, double: double, seconds: seconds) }
+        moveCursor(to: p)
+        recordClick(double: double)
+        simulatedClicks += 1
+        play(seconds, action)
+    }
+
+    /// A click that cannot be real yet for a known reason (`why` names the ticket): it runs `action` and says so in the output.
+    func simulatedClick(at p: CGPoint, why: String, seconds: Double = 0.3, _ action: () -> Void) {
+        moveCursor(to: p)
+        recordClick()
+        simulatedClicks += 1
+        print("  simulated click: \(why)")
+        play(seconds) { action(); HoverProbe.shared.target = nil }
+    }
+
+    /// The same as `click(at:)` with a recording length (the press animating), for controls outside scroll views.
+    func clickPoint(_ p: CGPoint, seconds: Double = 0.4) { click(at: p, seconds: seconds) }
 
     /// A click on the grid whose consequences animate (selection ring, the panel swapping): recorded in real time.
     func clickGrid(_ g: CGPoint, clickCount: Int = 1, seconds: Double = 0.55) {
         moveCursor(to: windowPoint(fromGrid: g))
         recordClick(double: clickCount > 1)
+        simulatedClicks += 1          // the grid is in a scroll view
         model.gridMouseDown(g, clickCount: clickCount)
         settle(2); frame()
         play(seconds) { model.gridMouseUp(g) }
@@ -348,6 +417,7 @@ final class Driver {
     func drag(from a: CGPoint, to b: CGPoint, duration: Double = 0.5) {
         moveCursor(to: windowPoint(fromGrid: a))
         recordClick()
+        simulatedClicks += 1
         model.gridMouseDown(a)
         settle(2); frame()
         gesture(duration) { e in
@@ -356,5 +426,20 @@ final class Driver {
             model.gridMouseDragged(p)
         }
         play(0.3) { model.gridMouseUp(b) }      // the drop settles in 120 ms
+    }
+
+    /// A real drag outside scroll views (the all-day lane, the day header): press at `a`, move to `b` over `duration` seconds, release.
+    func drag(fromWindow a: CGPoint, to b: CGPoint, duration: Double = 0.9) {
+        guard !inScrollView(a) else { check(false, "a real drag cannot start at \(a): it is inside a scroll view"); return }
+        moveCursor(to: a, duration: 0.5)
+        recordClick()
+        realClicks += 1
+        mouse(.leftMouseDown, a)
+        settle(2)
+        gesture(duration) { e in
+            cursor = CGPoint(x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e)
+            mouse(.leftMouseDragged, cursor)
+        }
+        play(0.4) { mouse(.leftMouseUp, b) }
     }
 }

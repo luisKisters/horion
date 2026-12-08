@@ -3,7 +3,7 @@ import Foundation
 /// One keyboard stop in the event panel (design/mockup-v20, "Flat Tab"): every field, switch, button and menu, top to bottom.
 /// Delete and Close are not stops.
 public enum PanelStop: Hashable, Sendable {
-    case title, date, start, end, allDay, findTime, guest, going, addCall, link, join, place, notes, calendar, busy, visibility
+    case title, date, start, end, allDay, timeZone, repeats, guest, guestsCard, going, addCall, link, join, place, notes, calendar, busy, visibility
     case reminder(Int)
     case addReminder
 
@@ -18,7 +18,7 @@ public enum PanelStop: Hashable, Sendable {
     /// Return, Space or Down opens a menu at this stop.
     public var opensMenu: Bool {
         switch self {
-        case .addCall, .calendar, .busy, .visibility, .reminder, .addReminder: true
+        case .timeZone, .repeats, .addCall, .calendar, .busy, .visibility, .reminder, .addReminder: true
         default: false
         }
     }
@@ -31,8 +31,9 @@ public enum PanelStop: Hashable, Sendable {
         case .start: "s"
         case .end: "e"
         case .allDay: "a"
-        case .findTime: "f"
-        case .guest: "p"
+        case .timeZone: "z"
+        case .repeats: "r"
+        case .guest, .guestsCard: "p"
         case .going: "g"
         case .addCall, .link: "c"
         case .join: "j"
@@ -59,15 +60,16 @@ public struct PanelStopContext: Equatable, Sendable {
     /// The date field takes typing (one day only).
     public var dateEditable: Bool
     public var isAllDay: Bool
-    public var findTime: Bool
     public var going: Bool
     public var canAddGuests: Bool
+    /// The NoGuestsCard takes the guest field's place (a macOS Calendar event I may change): its "Open Accounts" button is a stop.
+    public var guestsCard: Bool
     public var call: Call
     public var reminders: [Int]
 
-    public init(canEdit: Bool, writable: Bool, dateEditable: Bool, isAllDay: Bool, findTime: Bool, going: Bool, canAddGuests: Bool, call: Call, reminders: [Int]) {
-        self.canEdit = canEdit; self.writable = writable; self.dateEditable = dateEditable; self.isAllDay = isAllDay; self.findTime = findTime
-        self.going = going; self.canAddGuests = canAddGuests; self.call = call; self.reminders = reminders
+    public init(canEdit: Bool, writable: Bool, dateEditable: Bool, isAllDay: Bool, going: Bool, canAddGuests: Bool, guestsCard: Bool = false, call: Call, reminders: [Int]) {
+        self.canEdit = canEdit; self.writable = writable; self.dateEditable = dateEditable; self.isAllDay = isAllDay
+        self.going = going; self.canAddGuests = canAddGuests; self.guestsCard = guestsCard; self.call = call; self.reminders = reminders
     }
 }
 
@@ -79,8 +81,9 @@ public enum PanelTabOrder {
         if c.dateEditable { s.append(.date) }
         if c.canEdit && !c.isAllDay { s += [.start, .end] }
         if c.canEdit { s.append(.allDay) }
-        if c.findTime { s.append(.findTime) }
-        if c.canAddGuests { s.append(.guest) }
+        if c.canEdit && !c.isAllDay { s.append(.timeZone) }
+        if c.canEdit { s.append(.repeats) }
+        if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
         if c.going { s.append(.going) }
         switch c.call {
         case .none: break
