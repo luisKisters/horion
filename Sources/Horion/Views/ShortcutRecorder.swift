@@ -32,8 +32,13 @@ struct ShortcutRecorder: View {
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
-            .help(recording ? "Press the new shortcut. Esc cancels." : "Click to change")
-            PanelSwitch(label: "", isOn: shortcut.on) { var s = shortcut; s.on.toggle(); onChange(s) }
+            .help(recording ? "Press the new shortcut. Esc cancels."
+                  : shortcut.on || shortcut.canTurnOn(among: others) ? "Click to change" : "Another shortcut uses these keys. Click to change")
+            PanelSwitch(label: "", isOn: shortcut.on) {
+                // Two shortcuts that are on never share keys: turning on a clash beeps, and a new key must be recorded first.
+                guard shortcut.on || shortcut.canTurnOn(among: others) else { NSSound.beep(); return }
+                var s = shortcut; s.on.toggle(); onChange(s)
+            }
         }
         .onDisappear { stop() }
     }

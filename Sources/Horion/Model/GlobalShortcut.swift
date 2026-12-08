@@ -98,6 +98,9 @@ struct GlobalShortcut: Codable, Equatable {
 
     func sameKeys(_ o: GlobalShortcut) -> Bool { keyCode == o.keyCode && flags == o.flags }
 
+    /// Its switch may turn it on: no other shortcut that is on has the same keys.
+    func canTurnOn(among others: [GlobalShortcut]) -> Bool { !others.contains { $0.on && sameKeys($0) } }
+
     /// The shortcut a key press records, or nil when it has no ⌃ ⌥ ⌘ (a bare key or ⇧ alone would fire while typing).
     init?(_ e: NSEvent) {
         let f = e.modifierFlags.intersection(Self.mask)
