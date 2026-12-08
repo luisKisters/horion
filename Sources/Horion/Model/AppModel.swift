@@ -425,12 +425,12 @@ final class AppModel {
     func refreshMeetingAlerts() {
         alertTimer?.invalidate(); alertTimer = nil
         guard settings.meetingNotifications else { if !meetingAlerts.isEmpty { meetingAlerts = [] }; return }
-        let n = options.freezeClock ? now : currentTime()
+        let n = alertClock
         let lead = settings.notifyOneMinuteBefore
         let list = MeetingAlerts.active(events: callEvents, now: n, closed: closedAlerts, leadMinute: lead)
         if list != meetingAlerts { meetingAlerts = list }
         closedAlerts = closedAlerts.filter { k, _ in callEvents.contains { MeetingAlerts.key(of: $0) == k } }
-        guard !options.freezeClock, let next = MeetingAlerts.nextChange(events: callEvents, now: n, leadMinute: lead) else { return }
+        guard !options.freezeClock && !options.isHeadless, let next = MeetingAlerts.nextChange(events: callEvents, now: n, leadMinute: lead) else { return }
         let t = Timer(fire: next.addingTimeInterval(0.2), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshMeetingAlerts() }
         }
@@ -438,9 +438,12 @@ final class AppModel {
         alertTimer = t
     }
 
+    /// The time the notifications go by: the clock to the second in the app; `now` in headless runs, which set it (`setNow`).
+    private var alertClock: Date { options.freezeClock || options.isHeadless ? now : currentTime() }
+
     /// ✕ on a notification: it comes back at the event's next reminder.
     func closeMeetingAlert(_ a: MeetingAlert) {
-        closedAlerts[a.id] = options.freezeClock ? now : currentTime()
+        closedAlerts[a.id] = alertClock
         refreshMeetingAlerts()
     }
 
@@ -453,7 +456,7 @@ final class AppModel {
 
     /// A click on an earlier notification (no Join yet): opens the event in Horion.
     func openMeetingAlert(_ a: MeetingAlert) {
-        closedAlerts[a.id] = options.freezeClock ? now : currentTime()
+        closedAlerts[a.id] = alertClock
         MainWindow.show()
         open(event: a.event)
         refreshMeetingAlerts()
