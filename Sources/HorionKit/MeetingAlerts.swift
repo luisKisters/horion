@@ -44,7 +44,11 @@ public enum MeetingAlerts {
 
     /// The times a notification shows: each reminder, plus 1 min before the start when no reminder is 5 min or closer.
     public static func fireTimes(_ e: CalendarEvent, leadMinute: Bool) -> [Date] {
-        var minutes = e.reminders
+        fireTimes(e, reminders: e.reminders, leadMinute: leadMinute)
+    }
+
+    private static func fireTimes(_ e: CalendarEvent, reminders: [Int], leadMinute: Bool) -> [Date] {
+        var minutes = reminders
         if leadMinute && !minutes.contains(where: { $0 <= Int(joinBefore / 60) }) { minutes.append(leadMinutes) }
         return minutes.map { e.start.addingTimeInterval(-TimeInterval($0) * 60) }.sorted()
     }
@@ -53,7 +57,7 @@ public enum MeetingAlerts {
     /// `closed`: per `key(of:)`, when the notification was closed. A later reminder shows it again; `.distantFuture` never does (joined).
     public static func active(events: [CalendarEvent], now: Date, closed: [String: Date], leadMinute: Bool) -> [MeetingAlert] {
         meetings(events, now: now).compactMap { m in
-            guard let fired = fireTimes(m.event, leadMinute: leadMinute).last(where: { $0 <= now }),
+            guard let fired = fireTimes(m.event, reminders: m.reminders, leadMinute: leadMinute).last(where: { $0 <= now }),
                   (closed[m.key].map { $0 < fired } ?? true) else { return nil }
             return MeetingAlert(id: m.key, event: m.event, call: m.call, firedAt: fired,
                                 canJoin: m.event.start.timeIntervalSince(now) <= joinBefore)
@@ -62,13 +66,15 @@ public enum MeetingAlerts {
 
     /// The meetings that can notify at `now`, the soonest first. Copies of one meeting (two accounts, `key(of:)`) are one
     /// meeting with the reminders of all copies, so the 1 min Join notification comes only when no copy has one that close.
-    private static func meetings(_ events: [CalendarEvent], now: Date) -> [(key: String, event: CalendarEvent, call: CallLink)] {
-        var out: [(key: String, event: CalendarEvent, call: CallLink)] = []
+    /// The event stays the first copy as it is: opening or editing it must not save another copy's reminders.
+    private typealias Meeting = (key: String, event: CalendarEvent, call: CallLink, reminders: [Int])
+    private static func meetings(_ events: [CalendarEvent], now: Date) -> [Meeting] {
+        var out: [Meeting] = []
         var index: [String: Int] = [:]
         for e in events.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
             guard let call = call(e), now < expiry(e) else { continue }
             let k = key(of: e)
-            if let i = index[k] { out[i].event.reminders += e.reminders } else { index[k] = out.count; out.append((k, e, call)) }
+            if let i = index[k] { out[i].reminders += e.reminders } else { index[k] = out.count; out.append((k, e, call, e.reminders)) }
         }
         return out
     }
@@ -83,10 +89,10 @@ public enum MeetingAlerts {
     public static func nextChange(events: [CalendarEvent], now: Date, leadMinute: Bool) -> Date? {
         var next: Date?
         func take(_ d: Date) { if d > now, d < (next ?? .distantFuture) { next = d } }
-        for e in meetings(events, now: now).map(\.event) {
-            fireTimes(e, leadMinute: leadMinute).forEach(take)
-            take(e.start.addingTimeInterval(-joinBefore))
-            take(expiry(e))
+        for m in meetings(events, now: now) {
+            fireTimes(m.event, reminders: m.reminders, leadMinute: leadMinute).forEach(take)
+            take(m.event.start.addingTimeInterval(-joinBefore))
+            take(expiry(m.event))
         }
         return next
     }

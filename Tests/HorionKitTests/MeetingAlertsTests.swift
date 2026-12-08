@@ -64,6 +64,8 @@ import Testing
         // One notification for the meeting, from whichever copy's reminder is due.
         #expect(active([a, b], -10).map(\.firedAt) == [at(-10)])
         #expect(active([a, b], -5).map(\.firedAt) == [at(-5)])
+        // The notification's event is a copy as it is, without the other copy's reminders (opening and editing it saves it).
+        #expect(active([a, b], -10).map(\.event) == [a])
         // The 10 min reminder was closed; the other copy's 5 min reminder still shows.
         #expect(active([a, b], -5, closed: [MeetingAlerts.key(of: a): at(-8)]).count == 1)
         // One copy has a 5 min reminder, so the meeting gets no extra 1 min notification after a close.
