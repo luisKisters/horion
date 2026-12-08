@@ -12,3 +12,7 @@ artifacts/snapshots/
 artifacts/perf.txt
 artifacts/*.mov.*.json
 .env
+
+# Local renders and mockup shots, never committed
+artifacts/v22/
+design/mockup-v22/shots/
