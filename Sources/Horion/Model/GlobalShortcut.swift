@@ -15,6 +15,8 @@ struct GlobalShortcut: Codable, Equatable {
     static let menuDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_C), modifiers: NSEvent.ModifierFlags([.option, .command]).rawValue, key: "C")
     /// ⌥⌘H shows or hides the Horion window.
     static let appDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_H), modifiers: NSEvent.ModifierFlags([.option, .command]).rawValue, key: "H")
+    /// ⌃⌘J joins the call of the top meeting notification. Registered only while a Join notification shows.
+    static let joinDefault = GlobalShortcut(keyCode: UInt16(kVK_ANSI_J), modifiers: NSEvent.ModifierFlags([.control, .command]).rawValue, key: "J")
 
     var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: modifiers).intersection(Self.mask) }
 

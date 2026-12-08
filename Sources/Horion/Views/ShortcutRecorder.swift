@@ -5,8 +5,8 @@ import SwiftUI
 /// and "Reset" brings back the default. While it listens, the global shortcuts are suspended so the keys reach it.
 struct ShortcutRecorder: View {
     let shortcut: GlobalShortcut
-    /// The other global shortcut: the same keys cannot be used twice.
-    let other: GlobalShortcut
+    /// The other global shortcuts: the same keys cannot be used twice.
+    let others: [GlobalShortcut]
     let fallback: GlobalShortcut
     let onChange: (GlobalShortcut) -> Void
 
@@ -44,7 +44,7 @@ struct ShortcutRecorder: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             MainActor.assumeIsolated {
                 if e.keyCode == 53 { stop(); return }
-                guard let s = GlobalShortcut(e), !(other.on && s.sameKeys(other)) else { NSSound.beep(); return }
+                guard let s = GlobalShortcut(e), !others.contains(where: { $0.on && s.sameKeys($0) }) else { NSSound.beep(); return }
                 onChange(s)
                 stop()
             }

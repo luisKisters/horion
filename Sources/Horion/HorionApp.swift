@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bar = MenuBarController(model: AppContext.model)
             MenuBarController.shared = bar
             MenuBarHotKey.register(AppContext.model.settings)
+            MeetingAlertPanel.shared = MeetingAlertPanel(model: AppContext.model)
             if CommandLine.arguments.contains("--dump-menubar") {
                 print(bar.dump())
                 fflush(stdout)
