@@ -9,9 +9,10 @@ import HorionKit
 enum SnapshotMeetingAlerts {
     static let screens = ["meeting-alerts", "meeting-alerts-paper"]
 
-    static func run(_ state: String, _ m: AppModel, _ o: LaunchOptions, out: String) -> Int32? {
+    /// `paper`: the `~paper` suffix (`meeting-alerts~paper` is the same as `meeting-alerts-paper`).
+    static func run(_ state: String, _ m: AppModel, _ o: LaunchOptions, out: String, paper forcePaper: Bool = false) -> Int32? {
         guard screens.contains(state) else { return nil }
-        let paper = state.hasSuffix("paper")
+        let paper = forcePaper || state.hasSuffix("paper")
         if paper { m.settings.appearance = .light }
         let cals = m.store.allCalendars.map(\.id)
         let n = m.now

@@ -52,18 +52,31 @@ public enum MeetingAlerts {
     /// The notifications on screen at `now`, the soonest call first.
     /// `closed`: per `key(of:)`, when the notification was closed. A later reminder shows it again; `.distantFuture` never does (joined).
     public static func active(events: [CalendarEvent], now: Date, closed: [String: Date], leadMinute: Bool) -> [MeetingAlert] {
-        var seen = Set<String>()
-        var out: [MeetingAlert] = []
+        // Copies of one meeting (two accounts) can have different reminders: the copy whose reminder fired last shows it.
+        var best: [String: (event: CalendarEvent, call: CallLink, fired: Date)] = [:]
+        var order: [String] = []
         for e in events.sorted(by: { ($0.start, $0.id) < ($1.start, $1.id) }) {
-            guard let call = call(e), now < expiry(e) else { continue }
+            guard let call = call(e), now < expiry(e),
+                  let fired = fireTimes(e, leadMinute: leadMinute).last(where: { $0 <= now }) else { continue }
             let k = key(of: e)
-            guard seen.insert(k).inserted else { continue }
-            guard let fired = fireTimes(e, leadMinute: leadMinute).last(where: { $0 <= now }) else { continue }
-            if let c = closed[k], c >= fired { continue }
-            out.append(MeetingAlert(id: k, event: e, call: call, firedAt: fired,
-                                    canJoin: e.start.timeIntervalSince(now) <= joinBefore))
+            if let b = best[k] {
+                if fired > b.fired { best[k] = (e, call, fired) }
+            } else {
+                best[k] = (e, call, fired)
+                order.append(k)
+            }
         }
-        return out
+        return order.compactMap { k in
+            guard let b = best[k], (closed[k].map { $0 < b.fired } ?? true) else { return nil }
+            return MeetingAlert(id: k, event: b.event, call: b.call, firedAt: b.fired,
+                                canJoin: b.event.start.timeIntervalSince(now) <= joinBefore)
+        }
+    }
+
+    /// True once the meeting of `key(of:)` can no longer notify (10 min after its start): its close or Join record can go.
+    public static func isOver(key: String, now: Date) -> Bool {
+        guard let s = key.split(separator: "@").last.flatMap({ TimeInterval(String($0)) }) else { return true }
+        return now.timeIntervalSince1970 >= s + keepAfter
     }
 
     /// The next time after `now` at which `active` can change: a reminder, the start of Join, or a notification going away.

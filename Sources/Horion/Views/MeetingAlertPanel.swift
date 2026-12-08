@@ -53,6 +53,8 @@ final class MeetingAlertPanel {
         MenuBarHotKey.setJoinShows(list.contains(where: \.canJoin))
         guard !list.isEmpty, let screen = NSScreen.main ?? NSScreen.screens.first else { panel.orderOut(nil); return }
         panel.appearance = NSAppearance(named: model.isPaper ? .aqua : .darkAqua)
+        // More notifications than fit under the menu bar: the stack scrolls inside the screen's height.
+        host.rootView = AnyView(MeetingAlertStack(maxHeight: screen.visibleFrame.height).environment(model))
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let x = screen.frame.maxX - Self.edge - MeetingAlertStack.width - Self.shadowSide
@@ -92,12 +94,16 @@ struct MeetingAlertStack: View {
     @Environment(AppModel.self) private var model
     /// Snapshots only: these instead of the model's.
     var preview: [MeetingAlert]?
+    /// The height the panel may take (the screen under the menu bar); taller stacks scroll.
+    var maxHeight: CGFloat = .infinity
+    /// One notification: 12 padding, an 18 title and a 14 meta line, 12 padding. They are 8 apart.
+    static let cardHeight: CGFloat = 56, gap: CGFloat = 8
 
     var body: some View {
         let list = preview ?? model.meetingAlerts
         // The Join key's cap shows on the top Join notification only.
         let keyOn = list.first(where: \.canJoin)?.id
-        VStack(spacing: 8) {
+        let cards = VStack(spacing: Self.gap) {
             ForEach(list) { a in
                 MeetingAlertView(alert: a, showsKey: a.id == keyOn)
                     .transition(.opacity.combined(with: .offset(x: 12)))
@@ -107,6 +113,14 @@ struct MeetingAlertStack: View {
         .padding(.top, MeetingAlertPanel.top)
         .padding(.horizontal, MeetingAlertPanel.shadowSide)
         .padding(.bottom, MeetingAlertPanel.shadowBottom)
+        let tall = CGFloat(list.count) * (Self.cardHeight + Self.gap) - Self.gap + MeetingAlertPanel.top + MeetingAlertPanel.shadowBottom
+        Group {
+            if tall > maxHeight {
+                ScrollView(.vertical) { cards }.scrollIndicators(.never).frame(height: maxHeight)
+            } else {
+                cards
+            }
+        }
         .animation(Motion.slow, value: list.map(\.id))
         .environment(\.colorScheme, model.isPaper ? .light : .dark)
         .shade(.window)
@@ -200,5 +214,6 @@ private struct MeetingCloseButton: View {
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .help("Close")
+        .accessibilityLabel("Close notification")
     }
 }

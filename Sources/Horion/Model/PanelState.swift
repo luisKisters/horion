@@ -230,6 +230,7 @@ extension AppModel {
     /// A website is no call: it gets no Join (`openConferencingLink`).
     func joinCall(_ e: CalendarEvent) {
         guard let call = CallLink.parse(e) else { return }
+        meetingJoined(e)
         if options.isHeadless { showToast("Opens \(call.name) in your browser"); return }
         NSWorkspace.shared.open(call.url)
     }

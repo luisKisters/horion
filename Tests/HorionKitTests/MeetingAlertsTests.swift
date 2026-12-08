@@ -58,6 +58,21 @@ import Testing
         #expect(active([b, dup, a], 0, closed: [MeetingAlerts.key(of: a): at(0)]).map(\.event.id) == ["b"])
     }
 
+    @Test func copiesWithDifferentReminders() {
+        var a = call("a", reminders: [5]); a.externalID = "x"
+        var b = call("b", reminders: [10]); b.externalID = "x"
+        #expect(active([a, b], -10).map(\.event.id) == ["b"])
+        #expect(active([a, b], -5).map(\.event.id) == ["a"])
+        // The 10 min reminder was closed; the other copy's 5 min reminder still shows.
+        #expect(active([a, b], -5, closed: [MeetingAlerts.key(of: a): at(-8)]).count == 1)
+    }
+
+    @Test func recordsGoAfterTheMeeting() {
+        let k = MeetingAlerts.key(of: call())
+        #expect(!MeetingAlerts.isOver(key: k, now: at(9)))
+        #expect(MeetingAlerts.isOver(key: k, now: at(10)))
+    }
+
     @Test func nextChange() {
         let e = call(reminders: [10])
         #expect(MeetingAlerts.nextChange(events: [e], now: at(-20), leadMinute: true) == at(-10))

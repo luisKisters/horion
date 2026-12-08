@@ -57,6 +57,8 @@ struct AppSettings: Codable, Equatable {
         (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),
                                                              app: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .appShortcut))
         joinShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .joinShortcut)) ?? d.joinShortcut
+        // A menu or app key saved as ⌃⌘J before Join existed keeps it: Join starts off, so Settings shows it and it can be re-recorded.
+        if [menuShortcut, appShortcut].contains(where: { $0.on && $0.sameKeys(joinShortcut) }) { joinShortcut.on = false }
         meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
     }

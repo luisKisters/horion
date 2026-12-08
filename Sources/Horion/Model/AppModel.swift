@@ -432,9 +432,11 @@ final class AppModel {
         let lead = settings.notifyOneMinuteBefore
         let list = MeetingAlerts.active(events: callEvents, now: n, closed: closedAlerts, leadMinute: lead)
         if list != meetingAlerts { meetingAlerts = list }
-        closedAlerts = closedAlerts.filter { k, _ in callEvents.contains { MeetingAlerts.key(of: $0) == k } }
+        // By the meeting's time, not by the visible events: hiding a calendar must not undo a close or a Join.
+        closedAlerts = closedAlerts.filter { k, _ in !MeetingAlerts.isOver(key: k, now: n) }
         guard !options.freezeClock && !options.isHeadless, let next = MeetingAlerts.nextChange(events: callEvents, now: n, leadMinute: lead) else { return }
-        let t = Timer(fire: next.addingTimeInterval(0.2), interval: 0, repeats: false) { [weak self] _ in
+        // A delay, not a date: with `--now` the clock the alerts go by is not the wall clock.
+        let t = Timer(timeInterval: next.timeIntervalSince(n) + 0.2, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshMeetingAlerts() }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -450,10 +452,12 @@ final class AppModel {
         refreshMeetingAlerts()
     }
 
-    /// Join on a notification (or the Join key): opens the call; this meeting does not notify again.
-    func joinMeetingAlert(_ a: MeetingAlert) {
-        joinCall(a.event)
-        closedAlerts[a.id] = .distantFuture
+    /// Join on a notification (or the Join key): opens the call (`joinCall`, which also ends its notifications).
+    func joinMeetingAlert(_ a: MeetingAlert) { joinCall(a.event) }
+
+    /// The call of `e` was joined (from a notification, the right column or the menu bar): it does not notify again.
+    func meetingJoined(_ e: CalendarEvent) {
+        closedAlerts[MeetingAlerts.key(of: e)] = .distantFuture
         refreshMeetingAlerts()
     }
 
