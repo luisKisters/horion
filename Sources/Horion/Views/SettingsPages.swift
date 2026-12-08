@@ -66,6 +66,7 @@ struct SettingsNav: View {
         .frame(width: 200, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.rail)
+        .shade(.sidebar)
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.hair).frame(width: 1) }
         .tourAnchor("settings:pages")
     }
@@ -187,7 +188,7 @@ struct SettingsGeneralPage: View {
         SettingsLede(text: "How the calendar grid looks and behaves.")
         SettingsGroup {
             SettingsRow(title: "Show week numbers", detail: "A column in the mini month. Click a number to open that week.", first: true) {
-                PanelSwitch(label: "", isOn: s.showWeekNumbers) { model.settings.showWeekNumbers.toggle() }
+                PanelSwitch(label: "", isOn: s.showWeekNumbers) { model.settings.showWeekNumbers.toggle() }.tourAnchor("settings:weekNumbers")
             }
             SettingsRow(title: "Show declined events", detail: "Declined invitations stay in the grid, faded and struck through.") {
                 PanelSwitch(label: "", isOn: s.showDeclined) { model.settings.showDeclined.toggle() }

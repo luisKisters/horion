@@ -6,8 +6,8 @@ import HorionKit
 /// 15:10) that drives every main path once: keyboard routing, drag to create, resize, move and undo, delete and undo, the hour gutter,
 /// the command menu, Today, search, Meet with, the views, Settings and the menu bar. Recorded at 2x / 60 fps with no overlays. Next to the video it writes the cursor
 /// telemetry and the captions (`<file>.cursor.json`, `<file>.captions.json`) that Glide and scripts/caption-video.py use afterwards.
-/// Keyboard shortcuts are real NSEvents through the key router; pointer gestures call the model functions the SwiftUI gestures forward to;
-/// buttons call the same model methods their actions call. Every step asserts that it worked.
+/// Keys are real NSEvents through the key router. Clicks are real mouse events, except inside scroll views (the grid, the right column,
+/// Settings), where they call the model function the control or gesture calls (see `Driver`). Every step asserts that it worked.
 @MainActor
 enum Walkthrough {
     static func run(_ o: LaunchOptions) -> Int32 {
@@ -16,6 +16,7 @@ enum Walkthrough {
         let rec = o.record.flatMap { VideoRecorder(url: URL(fileURLWithPath: $0), width: Int(o.size.width * 2), height: Int(o.size.height * 2), fps: 60) }
         if o.record != nil && rec == nil { print("could not open recorder"); return 2 }
         let d = Driver(model: model, size: o.size, recorder: rec)
+        d.drawCursor = o.drawCursor
         let started = Date()
         if rec != nil { Motion.timeScale = Driver.recordingTimeScale }
         switch o.tour {
@@ -44,6 +45,7 @@ enum Walkthrough {
         if let path = o.record { d.writeTelemetry(to: path) }
         let secs = rec.map { String(format: "%.1f", $0.seconds) } ?? "-"
         print("walkthrough: \(d.checks) checks, \(d.failures.count) failures, video \(secs)s, animations stretched \(Int(Motion.timeScale))x, wall \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
+        print("clicks: \(d.realClicks) real, \(d.simulatedClicks) simulated (inside a scroll view a real click cannot land; the tour calls the app code)")
         if !d.failures.isEmpty { d.failures.forEach { print(" - \($0)") } }
         return d.failures.isEmpty ? 0 : 1
     }
@@ -297,7 +299,9 @@ enum Walkthrough {
         d.check(m.shownTeammates.count == 1 && m.overlayLayout.timedCount == 7, "Ines's busy time is overlaid (\(m.overlayLayout.timedCount) blocks)")
         d.hold(1.6)
         d.say("Click the chip to remove it")
-        d.click(at: Self.mateChip) { if let t = m.shownTeammates.first { m.toggleMate(t) } }
+        if let r = m.panelMenus.frames["chip:mate"] {
+            d.click(at: CGPoint(x: r.midX, y: r.midY)) { if let t = m.shownTeammates.first { m.toggleMate(t) } }
+        } else { d.check(false, "the teammate chip is on screen") }
         d.check(m.shownTeammates.isEmpty && m.overlayLayout.timedCount == 0, "the header chip removes the overlay")
         d.hold(0.8)
 
@@ -324,13 +328,7 @@ enum Walkthrough {
         d.check(m.overlay == .settings, "Cmd-, opens Settings")
         d.hold(0.7)
         d.say("Turn on week numbers")
-        d.clickPoint(WalkthroughV4.weekNumbersOn, seconds: 0.5)
-        if !m.settings.showWeekNumbers {
-            // The real click did not land (no window server focus in this session): run the control's action instead.
-            print("  note: the week numbers click did not land; setting it through the model")
-            m.settings.showWeekNumbers = true
-            d.settle(4)
-        }
+        WalkthroughV4.weekNumbersSwitch(d, m)
         d.check(m.settings.showWeekNumbers, "week numbers are on")
         d.hold(0.9)
         d.say("Switch to Paper")
@@ -407,9 +405,8 @@ enum Walkthrough {
         d.endCaption()
     }
 
-    /// Window points (1440 x 900) of the undo pill's Undo, the Meet with chip in the header and the Appearance segments in Settings.
+    /// Window points (1440 x 900) of the undo pill's Undo and the Appearance segments in Settings.
     static let undoPill = CGPoint(x: 730, y: 862)
-    static let mateChip = CGPoint(x: 568, y: 30)
     static let paper = CGPoint(x: 967, y: 328)
     static let black = CGPoint(x: 916, y: 328)
 }

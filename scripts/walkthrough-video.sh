@@ -4,6 +4,7 @@
 # scripts/caption-video.py burns the caption chips.
 # Usage: scripts/walkthrough-video.sh [--skip-build]     Output: artifacts/walkthrough.mp4
 set -euo pipefail
+. "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
 command -v glide >/dev/null || { echo "glide not found (https://glide.dipxsy.app)"; exit 1; }

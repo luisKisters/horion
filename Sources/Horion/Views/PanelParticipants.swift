@@ -175,7 +175,7 @@ struct ReplyMark: View {
 }
 
 /// The calendar is a macOS Calendar one (EventKit): Apple's API reads guests but cannot add them. A card takes the field's place
-/// (mockup-v21 `guestOff: card`): what fails, why, and Settings → Accounts, where a Google account (or the demo one) connects.
+/// (mockup-v22 `guestOff: card`): what fails, why, and Settings → Accounts, where a Google account (or the demo one) connects.
 struct NoGuestsCard: View {
     @Environment(AppModel.self) private var model
     var body: some View {

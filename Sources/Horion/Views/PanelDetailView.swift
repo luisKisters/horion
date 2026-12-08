@@ -163,7 +163,7 @@ struct PanelDetailView: View {
         }
     }
 
-    /// The event's time zone, always shown (mockup-v21 `zoneLabel: always`): "GMT+2 Berlin", the offset in fg3.
+    /// The event's time zone, always shown (mockup-v22 `zoneLabel: always`): "GMT+2 Berlin", the offset in fg3.
     private func zoneButton() -> some View {
         let label = model.zoneLabel(e)
         return Button { model.openZonePicker() } label: {
