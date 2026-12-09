@@ -1,0 +1,3 @@
+- 2026-12-08 | review | medium | recurring dialogs | Mouse hover and keyboard focus could light two buttons; Return picked the keyboard one | fixed: no longer applies, focus is the white fill again and hover does not move it
+- 2026-12-08 | review | low | recurring dialogs | Keyboard focus as the hover fill was hard to see | fixed: yes, Luis asked for the white fill back
+- 2026-12-08 | review | low | components | Doc comment on `focused` named one caller | fixed: yes, the `focused` flag is gone
