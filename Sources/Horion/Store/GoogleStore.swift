@@ -242,11 +242,6 @@ final class GoogleStore: CalendarStore {
 
     // MARK: Writes
 
-    struct NotGoogle: Error {}
-    struct TooManyReminders: LocalizedError {
-        var errorDescription: String? { "Google keeps at most \(GoogleMapping.maxReminders) reminders, email reminders included" }
-    }
-
     /// Runs one request in the background; `done` gets the answer on the main actor, `failed` restores the local copy.
     /// `shows`: the local copies of this write, kept over rebuilds until its answer. `report`: told how it went, instead of `onError`.
     private func run<T: Sendable>(_ work: @escaping @Sendable () async throws -> T, shows: [String: CalendarEvent?] = [:], report: Report? = nil,
@@ -284,15 +279,6 @@ final class GoogleStore: CalendarStore {
                 s.rebuild(); s.saveCache(); s.onChange?()
                 report?(why)
             }
-        }
-    }
-
-    /// Why a write failed, in words.
-    nonisolated static func reason(_ e: Error) -> String {
-        switch e {
-        case is URLError: "No connection to Google"
-        case GoogleCalendarAPI.APIError.status(let code, _): "Google did not take the change (error \(code))"
-        default: "Google did not take the change"
         }
     }
 
@@ -617,15 +603,6 @@ final class GoogleStore: CalendarStore {
     }
 
     // MARK: Disk cache
-
-    struct Cache: Codable { var calendars: [GCalendarListEntry]; var syncs: [String: GoogleCalendarSync] }
-
-    /// ~/Library/Application Support/Horion/google/<address>.json
-    static func cacheURL(for email: String) -> URL? {
-        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let safe = email.map { $0.isLetter || $0.isNumber || "@._-".contains($0) ? String($0) : "_" }.joined()
-        return dir.appendingPathComponent("Horion/google/\(safe).json")
-    }
 
     private func loadCache() {
         guard let u = cacheURL, let d = try? Data(contentsOf: u), let c = try? JSONDecoder().decode(Cache.self, from: d) else { return }
