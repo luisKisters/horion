@@ -3,7 +3,7 @@ import AppKit
 
 // Values come from the locked v11 design (design/design-system/, mockup-v11 look R, preset R10 · Mine, round h 2026-11-20):
 // Dark is locked, Paper is derived from the Dark rules (event colours "Clear tint"). Tests/HorionTests/PaletteV5Tests.swift compares
-// every value here with the mockup's own output (scripts/v5-tokens.js).
+// every value here with the values the v11 mockup computed (the mockup is in git history, removed 10 Dec 2026).
 
 extension Color {
     init(hex: String) {
@@ -379,7 +379,7 @@ extension View {
     func liftShadow() -> some View { shadow(color: Color.dyn(InkRGB.black.color.opacity(0.45), InkRGB.paperShadow.color.opacity(0.10)), radius: 11, y: 8) }
 }
 
-// MARK: Motion (design/DESIGN.md)
+// MARK: Motion (design/history/DESIGN.md)
 
 /// One curve, four durations. Everything is instant under Reduce Motion (system or the Settings override).
 @MainActor

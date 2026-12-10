@@ -1,94 +1,54 @@
 {
-  "_comment": "Named UI states rendered by `Horion --snapshot <state> --out <png> --size WxH` (scripts/designr-screenshots.sh --designr, design screenshots for the designr skill, not a test). An entry may override 'state' (the app state to render) and 'size'. 'mockup' is the mockupDir scene it is compared with (index.html#<mockup>, '&key=value' adds picks); scripts/render-mockup.swift writes it to <mockupDir>/shots/<mockup>.png after running the optional 'js' step.",
-  "mockupDir": "design/mockup-v4",
+  "_comment": "Named UI states rendered by `Horion --snapshot <state> --out <png> --size WxH` (scripts/designr-screenshots.sh --designr, design screenshots for the designr skill, not a test). An entry may override 'state' (the app state to render) and 'size'. 'mockup' is the scene of design/current/index.html it is compared with by eye (no machine compares them) (index.html#<mockup>, '&key=value' adds picks); scripts/render-mockup.swift writes it to <mockupDir>/shots/<mockup>.png after running the optional 'js' step.",
+  "mockupDir": "design/current",
   "size": "1440x900",
   "states": {
     "v4-week": {
       "mockup": "week"
     },
-    "v11-week": {
-      "_mockup11": "the v11 demo week (--fixture v11): design/mockup-v11 ?demo=1#tab=read&look=R&fs=1 (local, not in the repo)"
-    },
-    "v11-week-paper": {
-      "_mockup11": "as v11-week in Paper: ?demo=1#tab=read&look=R&fs=1&appear=paper"
-    },
-    "v11-sidebar": {
-      "_mockup11": "v5 I sidebar states (v8 decisions D, E): Family hidden, iCloud folded, the pointer on Work"
-    },
-    "v11-sidebar-paper": {
-      "_mockup11": "as v11-sidebar in Paper"
-    },
-    "v11-right-hidden": {
-      "_mockup11": "the right column hidden by the header button (mockup C6)"
-    },
-    "v4-overlap": {
-      "mockup": "overlap"
-    },
-    "v4-status": {
-      "mockup": "status"
-    },
+    "v11-week": {},
+    "v11-week-paper": {},
+    "v11-sidebar": {},
+    "v11-sidebar-paper": {},
+    "v11-right-hidden": {},
+    "v4-overlap": {},
+    "v4-status": {},
     "v4-event": {
       "mockup": "event"
     },
-    "v4-cmd": {
-      "mockup": "cmd"
-    },
+    "v4-cmd": {},
     "v4-settings": {
       "mockup": "settings"
     },
     "v4-menubar": {
       "mockup": "menubar"
     },
-    "v4-delete": {
-      "mockup": "delete"
-    },
-    "v4-allday-expanded": {
-      "mockup": "week",
-      "shot": "allday-expanded",
-      "js": "document.querySelector('.ad .tog').click()"
-    },
-    "v4-search": {
-      "mockup": "week",
-      "shot": "search",
-      "js": "const i=document.querySelector('[data-f=search]'); i.value='walk'; i.dispatchEvent(new Event('input',{bubbles:true}))"
-    },
-    "v4-invited": {
-      "mockup": "invited"
-    },
-    "v4-call": {
-      "mockup": "call"
-    },
-    "v4-location": {
-      "mockup": "location"
-    },
-    "v4-maps": {
-      "mockup": "maps"
-    },
+    "v4-delete": {},
+    "v4-allday-expanded": {},
+    "v4-search": {},
+    "v4-invited": {},
+    "v4-call": {},
+    "v4-location": {},
+    "v4-maps": {},
     "v4-calendar": {
       "mockup": "calendar"
     },
-    "v4-reminders": {
-      "mockup": "reminders"
+    "v4-reminders": {},
+    "v4-guests": {},
+    "v4-invite": {},
+    "v4-pending": {},
+    "v4-contacts": {},
+    "v4-settings-accounts": {},
+    "month": {
+      "mockup": "month"
     },
-    "v4-guests": {
-      "mockup": "guests"
-    },
-    "v4-invite": {
-      "mockup": "invite"
-    },
-    "v4-pending": {
-      "mockup": "pending"
-    },
-    "v4-contacts": {
-      "mockup": "contacts"
-    },
-    "v4-settings-accounts": {
-      "mockup": "settings"
-    },
-    "month": {},
     "day": {},
-    "light-week": {},
-    "month-light": {},
+    "light-week": {
+      "mockup": "week&theme=paper"
+    },
+    "month-light": {
+      "mockup": "month&theme=paper"
+    },
     "sidebar-hidden": {},
     "create-drag": {},
     "week-numbers": {},
@@ -101,13 +61,15 @@
     "shortcuts-sheet": {},
     "settings-shortcuts": {},
     "menubar-rowmenu": {},
-    "delete-recurring": {},
-    "edit-recurring": {},
+    "delete-recurring": {
+      "mockup": "delete-recurring"
+    },
+    "edit-recurring": {
+      "mockup": "edit-recurring"
+    },
     "toast": {},
     "empty-access": {},
     "create-event": {},
-    "delete-recurring": {},
-    "edit-recurring": {},
     "call-link": {},
     "call-link-card": {},
     "readonly-event": {},
@@ -121,6 +83,9 @@
     "week-reference-size": {
       "state": "v4-week",
       "size": "1798x1126"
+    },
+    "meeting-alerts": {
+      "mockup": "meeting-alert"
     }
   }
 }

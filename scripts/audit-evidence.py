@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 parser = argparse.ArgumentParser()
 parser.add_argument('--binary', required=True)
 parser.add_argument('--phase', choices=['before', 'after'], required=True)
-parser.add_argument('--out', default='artifacts/dmg-audit')
+parser.add_argument('--out', default='artifacts/tmp/dmg-audit')   # pictures: never in the tree
 args = parser.parse_args()
 out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)

@@ -15,6 +15,6 @@
 ## How it works
 <!-- Only for a feature or a change of structure: which parts of the app changed and how they talk to each other. -->
 
-- [ ] If this changes a locked design value, `design/LOCKED.md` is updated.
+- [ ] If this changes how the app looks, `design/current/` is updated.
 
 Ticket: HORION-

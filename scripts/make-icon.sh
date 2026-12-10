@@ -1,12 +1,12 @@
 #!/bin/bash
-# Regenerates design/icon/AppIcon.icns (+ MenuBarTemplate PNGs) from the SVG masters.
-# Skips when AppIcon.icns is newer than both SVGs, unless --force is given.
+# Regenerates design/icon/AppIcon.icns from icon.svg. (menubar.svg is the master of the menu bar glyph, which the app draws
+# in code: MenuBarStatusItem.swift.) Skips when AppIcon.icns is newer than icon.svg, unless --force is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 OUT=design/icon/AppIcon.icns
-if [ "${1:-}" != "--force" ] && [ -f "$OUT" ] && [ ! design/icon/icon.svg -nt "$OUT" ] && [ ! design/icon/menubar.svg -nt "$OUT" ]; then
+if [ "${1:-}" != "--force" ] && [ -f "$OUT" ] && [ ! design/icon/icon.svg -nt "$OUT" ]; then
   echo "$OUT is up to date (use --force to regenerate)"; exit 0
 fi
 
@@ -25,9 +25,3 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$SET" -o "$OUT"
 echo "Wrote $OUT"
-
-# Menu bar template glyph (black on transparent, 18pt @1x/@2x)
-render design/icon/menubar.svg 1024 "$TMP/mb.png"
-sips -z 18 18 "$TMP/mb.png" --out design/icon/MenuBarTemplate.png >/dev/null
-sips -z 36 36 "$TMP/mb.png" --out design/icon/MenuBarTemplate@2x.png >/dev/null
-echo "Wrote design/icon/MenuBarTemplate{,@2x}.png"

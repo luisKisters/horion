@@ -121,10 +121,10 @@ Sources/Horion      SwiftUI + AppKit app. AppModel owns the state; views are thi
   Views/             The window, menu bar and notifications. Theme.swift and Typeface.swift hold the design tokens.
   Headless/          Offscreen snapshots, tours and the speed check.
 Tests/               HorionKitTests (logic) and HorionTests (the app model on the demo week).
-design/              The design system and the mockups of each design round.
+design/              current/: the mockup of the app as it is now. design-system/: rules and tokens.
 ```
 
-The look comes from the locked v11 design in `design/design-system/`. Logic goes into `HorionKit` first, with tests: tests for named failures with results you can see, not tests that restate the code.
+The look is in `design/current/` (the mockup) and `design/design-system/` (rules and tokens). Logic goes into `HorionKit` first, with tests: tests for named failures with results you can see, not tests that restate the code.
 
 ## Check a change
 

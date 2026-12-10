@@ -16,7 +16,7 @@ artifacts/*.mov.*.json
 
 # Local renders and mockup shots, never committed
 artifacts/v22/
-design/mockup-v23/shots/
+design/*/shots/
 
 # Python byte code from running the scripts
 __pycache__/

@@ -1,8 +1,8 @@
 import AppKit
 import HorionKit
 
-/// Snapshot states of the v4 mockup scenes (design/mockup-v4/index.html `preset()`), rendered on the v4 fixture (the demo data)
-/// so they compare one to one with design/mockup-v4/shots. `SnapshotStates.apply` falls through to this for names it does not know.
+/// Snapshot states named after the scenes of the v4 mockup (removed; git history has it), rendered on the v4 fixture (the demo
+/// data), the same week as design/current. `SnapshotStates.apply` falls through to this for names it does not know.
 /// "v4-menubar" is a menu bar screen: `SnapshotMenuBar.run` draws it.
 @MainActor
 enum SnapshotV4 {

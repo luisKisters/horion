@@ -1,7 +1,7 @@
 import AppKit
 import HorionKit
 
-/// Named UI states (all on the v4 fixture). `design/states.json` lists them with the design/mockup-v4 scene each one is compared against.
+/// Named UI states (all on the v4 fixture). `design/states.json` lists them with the design/current scene each one is compared against by eye.
 @MainActor
 enum SnapshotStates {
     static let all = SnapshotV4.states + SnapshotChrome.v4States + SnapshotPanel.v4States + SnapshotServices.states
