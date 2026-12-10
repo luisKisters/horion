@@ -189,7 +189,7 @@ extension AppModel {
                 // second-day segment must keep its own start instead of snapping the start to the new position.
                 let dayShift = math.daysBetween(visibleDays[d0], day)
                 let dur = old.end.timeIntervalSince(old.start)
-                e.start = math.addDays(old.start, dayShift).addingTimeInterval(Double(prev.startMinute - s0) * 60)
+                e.start = math.shift(old.start, days: dayShift, minutes: prev.startMinute - s0)
                 e.end = e.start.addingTimeInterval(dur)
             } else if prev.startMinute != s0 {
                 e.start = math.date(on: day, minutes: prev.startMinute)
