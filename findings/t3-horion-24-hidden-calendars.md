@@ -9,3 +9,4 @@
 - 2026-12-10 | review | low | code | `AppModel.swift` is over 500 lines (831 on main, +5 here) | no: said in the PR
 - 2026-12-10 | review | low | Google sync | If macOS syncs the same Google calendar over CalDAV under an account name that is not the Google address, hiding the Google calendar shows the CalDAV copies | no: the ticket's rule; hide that macOS calendar too
 - 2026-12-10 | review | low | Google sync | CodeRabbit: an event moved into a hidden Google calendar kept hiding its EventKit copy until Google answered the move | yes: `local()` moves the UID to the new calendar at once; new test
+- 2026-12-10 | review | medium | sidebar | The sidebar list (`CalendarList`) does not redraw when a Google account connects or its calendars arrive while the app runs: new calendars are missing until the sidebar is drawn again (⌘B twice) | no: older than this PR, its own ticket (one line: read `model.storeVersion` in `CalendarList`)
