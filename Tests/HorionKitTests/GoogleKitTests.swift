@@ -199,6 +199,19 @@ struct GoogleMappingTests {
         let day = CalendarEvent(calendarID: "c", title: "x", start: RFC3339.day("2026-11-16", zone: utc)!, end: RFC3339.day("2026-11-17", zone: utc)!, isAllDay: true)
         #expect(GoogleMapping.cutoff(day, appZone: utc, calendarZone: berlin) == RFC3339.date("2026-11-15T23:00:00Z")!)
     }
+
+    @Test func aMovedInstanceCountsByItsPlaceInTheSeries() {
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        let cut = RFC3339.date("2027-01-03T10:00:00Z")!
+        let t = { (s: String) in GDateTime(dateTime: s) }
+        var movedLater = GEvent(start: t("2027-01-05T10:00:00Z"))   // 1 Jan, moved after the cut
+        movedLater.originalStartTime = t("2027-01-01T10:00:00Z")
+        var movedEarlier = GEvent(start: t("2026-12-30T10:00:00Z"))   // 4 Jan, moved before the cut
+        movedEarlier.originalStartTime = t("2027-01-04T10:00:00Z")
+        var second = GEvent(start: t("2027-01-02T10:00:00Z"))
+        second.originalStartTime = t("2027-01-02T10:00:00Z")
+        #expect(RRule.instances([movedLater, movedEarlier, second], before: cut, zone: berlin) == 2)
+    }
 }
 
 @Suite("Google OAuth and PKCE")

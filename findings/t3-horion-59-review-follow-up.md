@@ -1,0 +1,25 @@
+# t3/horion-59-review-follow-up
+
+- 2026-12-10 | review | medium | event panel | CodeRabbit #71 (PanelDetailView.swift:165): Tab skipped "Edit in Google Calendar" in the Repeat row of a rule Horion cannot hold | yes: the button is a stop (`.editOnWeb`, Option-R), Return opens the website
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #71 (GoogleStore.swift:380): "this and following" on a series with COUNT counted moved occurrences by their new start | yes: every instance is read and counted by `originalStartTime`
+- 2026-12-10 | review | low | Google sync | CodeRabbit #71 (GoogleStore.swift:380): a series with two RRULE lines that both have COUNT gets the union count taken off each rule | no: RFC 5545 says a series SHOULD NOT have more than one RRULE and Google Calendar does not make one; a count per rule needs a full rule expander
+- 2026-12-10 | review | medium | Google sign-in | CodeRabbit #74 (GoogleAuth.swift:133): when the browser did not open the sign-in page, "Connecting" never ended | yes: the sign-in ends with an error and nothing waits
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #77 (GoogleStore.swift:470): a rule read that answered while the rule write was on the way could leave the old rule | yes: the rule is read again once Google took the write
+- 2026-12-10 | review | low | scripts | CodeRabbit #78 (queue.sh:64): the time limit stopped only the processes listed at one moment, so a test run that started meanwhile ran on outside the line | yes: the tree is frozen with STOP and listed until the list stays the same
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #80 (GoogleMapping.swift:170): with email reminders kept, a change could send more than the 5 reminders Google takes (and move the calendar first) | yes: more than 5 is refused before any request, with a toast that says why
+- 2026-12-10 | review | high | meeting notifications | CodeRabbit #80 (MeetingAlertPanel.swift:33): `sharingType = .none` may not keep the panel out of every screen capture | no: left open for Luis's test with a real screen share
+- 2026-12-10 | review | medium | quit | #72 with #69: a held send that Google refused did not count as a refused write, so quit could go after 10 s | yes: every failed request counts (`onRefused`); the comment that quit does not wait is fixed
+- 2026-12-10 | review | low | sidebar | The calendar list did not redraw when a Google account connected while the app ran | yes: the list reads `storeVersion`; no test, as it is a view
+- 2026-12-10 | review | medium | Google sync | Review: the 5-reminder check missed new events and edits made while the insert was on the way (a `try?` then dropped the whole edit) | yes: checked in both places
+- 2026-12-10 | review | medium | Google sync | Review: "this and following" on a moved occurrence split at its moved start, while the count and UNTIL go by places | yes: the split is at its `originalStartTime`
+- 2026-12-10 | review | medium | Google sync | Review of #69's last fix: after a lost answer, the new series was deleted whenever the old rule read back differently from what was sent (another order of its parts), although the old series had ended | yes: deleted only when the old rule is unchanged
+- 2026-12-10 | review | low | Google sync | Review: a "this and following" rule change left the rule unread until the event was opened again | yes: the reread after the write fixes it too
+- 2026-12-10 | review | low | scripts | Review: a process stopped in an earlier round of the list, whose parent ended, got no TERM or CONT | yes: every stopped process gets the signals
+- 2026-12-10 | review | low | Google sign-in | Review: the toast said "noBrowser" | yes: plain words
+- 2026-12-10 | review | low | Google sync | Review: a failed rule read (a read, not a write) shows "Google did not take the change" and keeps quit open | no: older than this PR (it went through `onError` before); its own ticket HORION-60
+- 2026-12-10 | review | low | event panel | Review: under a held change, a 6th reminder shows in the panel until Send, though the store refused it | no: older structure of the held copy; rare
+- 2026-12-10 | review | low | code | Review: one helper for "shows Edit in Google Calendar" would keep the view and the stop list from drifting apart | no: two places with a comment; small
+- 2026-12-10 | review | low | code | `GoogleStore.swift` grew past its line limit | yes: the error types, `reason` and the cache path moved to `GoogleStoreErrors.swift`; its number in `verify.sh` is lowered to 649
+- 2026-12-10 | missed by check | medium | Google sync | The split count and the split point used moved starts | the tests gave instances without times, and no test moved an occurrence
+- 2026-12-10 | missed by check | medium | Google sync | The lost-answer check compared the read-back rule as text | the test's fake server kept the rule exactly as sent
+- 2026-12-10 | review | medium | Google sync | A held send queued on a new event got no answer when its write failed after the insert came back, so it stayed "sending" | yes: the failure is reported to the held send (and logged)

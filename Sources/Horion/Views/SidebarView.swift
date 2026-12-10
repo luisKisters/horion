@@ -330,6 +330,8 @@ struct CalendarList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        // the store is not observed: a Google account that connects (or its calendars that arrive) shows through this
+        let _ = model.storeVersion
         VStack(alignment: .leading, spacing: 0) {
             ForEach(model.store.accounts) { acc in AccountSection(account: acc) }
         }

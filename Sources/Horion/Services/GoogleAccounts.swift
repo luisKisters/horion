@@ -78,7 +78,8 @@ final class GoogleAccounts {
     }
 
     private func add(_ s: GoogleStore) {
-        s.onError = { [weak self] m in self?.writeErrors += 1; self?.onError?(m) }
+        s.onError = { [weak self] m in self?.onError?(m) }
+        s.onRefused = { [weak self] in self?.writeErrors += 1 }
         s.onInsertFailed = { [weak self] e, temp in self?.onInsertFailed?(e, temp) }
         s.onRequest = { [weak self] line in self?.lastRequest = line; self?.onRequest?(line) }
         composite?.add(s)
@@ -133,6 +134,8 @@ final class GoogleAccounts {
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: GoogleStore.cacheURL(for: email)))
             } catch GoogleAuth.AuthError.cancelled {
                 Log.notice(.auth, "sign-in cancelled")
+            } catch GoogleAuth.AuthError.noBrowser {
+                Log.error(.auth, "sign-in: browser did not open"); onError?("Could not open the browser for the Google sign-in")
             } catch { Log.error(.auth, "sign-in failed", .error(error)); onError?("Could not connect Google: \(error)") }
         }
     }

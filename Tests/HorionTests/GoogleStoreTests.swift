@@ -101,6 +101,40 @@ struct GoogleStoreTests {
         #expect(overrides?.map { "\($0["method"] ?? "") \($0["minutes"] ?? "")" } == ["popup 5", "email 1440"])
     }
 
+    /// #72 with #69: a refused held send says why through its own answer, not `onError`, and still counts as refused (quit stays).
+    @Test func aRefusedHeldSendCountsAsRefused() async throws {
+        let (s, _) = await store { $0.method == "PATCH" ? (Data(), 500) : nil }
+        var refused = 0, errors = 0, why: String?
+        s.onRefused = { refused += 1 }
+        s.onError = { _ in errors += 1 }
+        let base = try #require(event(s, "g1"))
+        var e = base
+        e.title = "Long walk"
+        try s.send(e, base: base, span: .this, notify: false) { why = $0 }
+        await s.idle()
+        #expect(refused == 1 && errors == 0 && why != nil)
+    }
+
+    /// #80 review: Google keeps at most five reminders, the email ones included. A sixth is not sent at all.
+    @Test func aSixthReminderWithTheEmailOneIsNotSent() async throws {
+        let seeded = DemoGoogleServer()
+        let (s, http) = await store { sent in
+            guard sent.method == "GET", sent.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(sent),
+                  var page = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
+            for i in (page.items ?? []).indices where page.items?[i].id == "wg" {
+                page.items?[i].reminders?.overrides?.append(GReminder(method: "email", minutes: 1440))
+            }
+            return ((try? JSONEncoder().encode(page)) ?? data, 200)
+        }
+        var e = try #require(event(s, "wg"))
+        e.reminders = [0, 5, 10, 15, 30]
+        #expect(throws: GoogleStore.TooManyReminders.self) { try s.update(e, span: .this, notify: false) }
+        e.reminders = [0, 5, 10, 15]
+        try s.update(e, span: .this, notify: false)
+        await s.idle()
+        #expect(http.sent.filter { $0.method == "PATCH" }.count == 1)
+    }
+
     @Test func newMeetLinkUsesConferenceDataVersion1() async throws {
         let (s, http) = await store()
         var e = try #require(event(s, "g1"))     // Long run: no call
@@ -484,14 +518,27 @@ extension GoogleStoreTests {
         }
     }
 
-    @Test func thisAndFollowingOfACountedSeriesRepeatsOnlyWhatIsLeft() async throws {
+    /// `moved`: the opened 4 Oct occurrence is the 11 Oct place, moved a week earlier: the series splits at its place (#71 review).
+    @Test(arguments: [false, true]) func thisAndFollowingOfACountedSeriesRepeatsOnlyWhatIsLeft(moved: Bool) async throws {
         let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
                             end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=10"])
-        let past = GEventsPage(items: (0..<5).map { GEvent(id: "g1_\($0)") })
+        // all ten Sundays from 6 Sep: four lie before the 4 Oct occurrence; the first was moved after it and still counts
+        let page = GEventsPage(items: (0..<10).map { i in
+            let day = RFC3339.date("2026-09-06T07:45:00Z")!.addingTimeInterval(Double(i) * 7 * 86400)
+            var g = GEvent(id: "g1_\(i)", start: GDateTime(dateTime: RFC3339.string(i == 0 ? day.addingTimeInterval(60 * 86400) : day, zone: TimeZone(identifier: "UTC")!)))
+            g.originalStartTime = GDateTime(dateTime: RFC3339.string(day, zone: TimeZone(identifier: "UTC")!))
+            return g
+        })
+        let seeded = DemoGoogleServer()
         let (s, http) = await store { r in
             if r.method == "GET" && r.path.hasSuffix("/events/g1") { return ((try? JSONEncoder().encode(master)) ?? Data(), 200) }
-            if r.method == "GET" && r.path.hasSuffix("/events/g1/instances") { return ((try? JSONEncoder().encode(past)) ?? Data(), 200) }
-            return nil
+            if r.method == "GET" && r.path.hasSuffix("/events/g1/instances") { return ((try? JSONEncoder().encode(page)) ?? Data(), 200) }
+            guard moved, r.method == "GET", r.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(r),
+                  var list = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
+            for i in (list.items ?? []).indices where list.items?[i].id == "g1" {
+                list.items?[i].originalStartTime = GDateTime(dateTime: "2026-10-11T07:45:00Z")
+            }
+            return ((try? JSONEncoder().encode(list)) ?? data, 200)
         }
         let old = try #require(event(s, "g1"))
         var e = old
@@ -499,9 +546,10 @@ extension GoogleStoreTests {
         try s.update(e, span: .future, notify: false)
         await s.idle()
         let asked = try #require(http.sent.last { $0.path.hasSuffix("/events/g1/instances") })
-        #expect(asked.query["timeMax"] == RFC3339.string(old.start, zone: TimeZone(identifier: "UTC")!))
+        #expect(asked.query["timeMax"] == nil, "all instances: a moved one counts by its place")
+        #expect(old.start == RFC3339.date("2026-10-04T07:45:00Z"))
         let insert = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
-        #expect((insert.json?["recurrence"] as? [String]) == ["RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=5"], "5 of 10 are past")
+        #expect((insert.json?["recurrence"] as? [String]) == ["RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=\(moved ? 5 : 6)"], moved ? "5 of 10 are past" : "4 of 10 are past")
         let trim = try #require(http.sent.last { $0.method == "PATCH" && $0.path.hasSuffix("/events/g1") })
         #expect((trim.json?["recurrence"] as? [String])?.first?.contains("COUNT") == false)
     }

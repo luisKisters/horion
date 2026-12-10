@@ -701,7 +701,7 @@ final class AppModel {
             eventsByID[saved.id] = saved
             if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
-        } catch { Log.error(.ui, "save event failed", .id(e.id), .span(span), .error(error)); showToast("Could not save event"); storeChanged() }
+        } catch { Log.error(.ui, "save event failed", .id(e.id), .span(span), .error(error)); showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
     }
 
     func requestDeleteSelected() {

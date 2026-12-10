@@ -116,13 +116,14 @@ struct GoogleCalendarAPI: Sendable {
     }
 
     /// How many occurrences of a series start before `date` (deleted ones too: they count for a rule that ends after N times).
-    func instanceCount(calendarID: String, eventID: String, before date: Date) async throws -> Int {
+    /// All instances are read (a series with COUNT has an end): one moved across `date` still counts by its place (`RRule.instances`).
+    func instanceCount(calendarID: String, eventID: String, before date: Date, zone: TimeZone) async throws -> Int {
         var n = 0, page: String?
         repeat {
-            var q = [("timeMax", RFC3339.string(date, zone: TimeZone(identifier: "UTC")!)), ("showDeleted", "true"), ("maxResults", "2500")]
+            var q = [("showDeleted", "true"), ("maxResults", "2500")]
             if let p = page { q.append(("pageToken", p)) }
             let l: GEventsPage = try decode(try await call("GET", ["calendars", calendarID, "events", eventID, "instances"], query: q))
-            n += l.items?.count ?? 0
+            n += RRule.instances(l.items ?? [], before: date, zone: zone)
             page = l.nextPageToken
         } while page != nil
         return n

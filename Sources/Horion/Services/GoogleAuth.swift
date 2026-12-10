@@ -131,14 +131,14 @@ actor GoogleTokenProvider {
 final class GoogleAuth {
     let config: GoogleConfig
     let http: HTTPClient
-    /// Opens the sign-in page. The real app: the default browser.
-    let openURL: (URL) -> Void
+    /// Opens the sign-in page. The real app: the default browser. False: no page opened.
+    let openURL: (URL) -> Bool
 
-    init(config: GoogleConfig, http: HTTPClient, openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+    init(config: GoogleConfig, http: HTTPClient, openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
         self.config = config; self.http = http; self.openURL = openURL
     }
 
-    enum AuthError: Error, Equatable { case noClientID, cancelled, noCode, tokenExchange(Int), noEmail }
+    enum AuthError: Error, Equatable { case noClientID, cancelled, noBrowser, noCode, tokenExchange(Int), noEmail }
 
     /// The one sign-in that waits for Google's redirect.
     private static var waiting: (state: String, reopen: () -> Void, cont: CheckedContinuation<URL, Error>)?
@@ -166,8 +166,12 @@ final class GoogleAuth {
         let redirect: URL = try await withCheckedThrowingContinuation { cont in
             // never two waiting sign-ins (`GoogleAccounts` reopens the waiting one instead)
             Self.waiting?.cont.resume(throwing: AuthError.cancelled)
-            Self.waiting = (state, { [openURL] in openURL(url) }, cont)
-            openURL(url)
+            Self.waiting = (state, { [openURL] in _ = openURL(url) }, cont)
+            // no page opened: no redirect can come, so the sign-in ends here (else "Connecting" would never end)
+            if !openURL(url) {
+                Self.waiting = nil
+                cont.resume(throwing: AuthError.noBrowser)
+            }
         }
         guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw AuthError.noCode }
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)

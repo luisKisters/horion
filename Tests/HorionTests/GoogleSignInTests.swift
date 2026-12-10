@@ -42,6 +42,7 @@ struct GoogleSignInTests {
                 // the sign-in got its answer: a second copy of the redirect is not taken
                 ignored.append(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C1&state=\(state)")!))
             }
+            return true
         }
         let (email, tokens) = try await auth.signIn()
         #expect(email == "sam@example.com" && tokens.refresh_token == "R1")
@@ -61,7 +62,7 @@ struct GoogleSignInTests {
     /// The browser cannot say that the tab was closed: "Connect" pressed again opens the same page, and its redirect finishes it.
     @Test func connectAgainOpensTheWaitingSignInAgain() async throws {
         var opened: [URL] = []
-        let auth = GoogleAuth(config: config, http: server()) { opened.append($0) }
+        let auth = GoogleAuth(config: config, http: server()) { opened.append($0); return true }
         let signIn = Task { try await auth.signIn() }
         while opened.isEmpty { await Task.yield() }
         GoogleAuth.reopenWaiting()
@@ -75,7 +76,7 @@ struct GoogleSignInTests {
     /// A continuation is never left behind: a second sign-in ends the waiting one as cancelled, and only its own redirect counts.
     @Test func aSecondSignInCancelsTheWaitingOne() async throws {
         var states: [String] = []
-        let auth = GoogleAuth(config: config, http: server()) { states.append(self.query($0)["state"] ?? "") }
+        let auth = GoogleAuth(config: config, http: server()) { states.append(self.query($0)["state"] ?? ""); return true }
         let first = Task { try await auth.signIn() }
         while states.isEmpty { await Task.yield() }
         let second = Task { try await auth.signIn() }
@@ -83,5 +84,14 @@ struct GoogleSignInTests {
         #expect(!GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(states[0])")!))
         #expect(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(states[1])")!))
         #expect(try await second.value.email == "sam@example.com")
+    }
+
+    /// No browser opened the page: no redirect can come, so the sign-in ends with an error and nothing is left waiting.
+    @Test func aPageThatDoesNotOpenEndsTheSignIn() async throws {
+        var opened = 0
+        let auth = GoogleAuth(config: config, http: server()) { _ in opened += 1; return false }
+        await #expect(throws: GoogleAuth.AuthError.noBrowser) { try await auth.signIn() }
+        GoogleAuth.reopenWaiting()
+        #expect(opened == 1)
     }
 }

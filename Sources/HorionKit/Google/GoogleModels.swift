@@ -110,6 +110,8 @@ public struct GEvent: Codable, Hashable, Sendable {
     public var recurringEventId: String?
     /// RRULE / EXDATE lines of a series' main event.
     public var recurrence: [String]?
+    /// An instance's place in its series: its start before it was moved. Google sets it; Horion only reads it.
+    public var originalStartTime: GDateTime?
     /// "opaque" (busy) or "transparent" (free)
     public var transparency: String?
     /// "default", "public", "private", "confidential"

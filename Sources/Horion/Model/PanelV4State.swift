@@ -229,8 +229,8 @@ extension AppModel {
         return true
     }
 
-    /// Every held change, for the quit dialog. Returns false when one of them could not be started. Quit does not wait for
-    /// Google's answer (HORION-22).
+    /// Every held change, for the quit dialog. Returns false when one of them could not be started. Quit then waits up to 10 s
+    /// for Google's answers, and a refused one keeps the app open (`AppDelegate.afterWrites`).
     @discardableResult
     func sendAllUnsent(notify: Bool) -> Bool {
         Array(panelState.unsent.keys).sorted().reduce(true) { ok, id in sendUnsent(id, notify: notify) && ok }

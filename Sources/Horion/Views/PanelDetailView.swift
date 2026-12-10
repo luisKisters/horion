@@ -163,6 +163,7 @@ struct PanelDetailView: View {
             HStack(spacing: 12) {
                 label.fixedSize()
                 Button("Edit in Google Calendar") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg2)
+                    .panelStop(.editOnWeb)
                 Spacer(minLength: 0)
             }
         } else {

@@ -51,7 +51,7 @@ echo ok
 step "file length (500-line rule: the files over 500 lines today may not grow, no other file in Sources/ or scripts/ may pass 500)"
 # path:lines on 10 Dec 2026. Lower a number when the file gets shorter. To raise one, give the reason in the PR.
 LONG="Sources/Horion/Model/AppModel.swift:861
-Sources/Horion/Store/GoogleStore.swift:652
+Sources/Horion/Store/GoogleStore.swift:649
 Sources/Horion/Views/Theme.swift:621
 Sources/Horion/Model/PanelV4State.swift:607
 Sources/Horion/Views/MenuBarViews.swift:596

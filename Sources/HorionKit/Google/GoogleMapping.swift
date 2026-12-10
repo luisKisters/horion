@@ -91,6 +91,9 @@ public enum GoogleMapping {
         return popupMinutes(r.overrides ?? [])
     }
 
+    /// Google keeps at most this many reminders on an event, the email ones included.
+    public static let maxReminders = 5
+
     /// The minutes of the popup reminders in a list (a reminder without a method is a popup).
     public static func popupMinutes(_ list: [GReminder]) -> [Int] { list.filter { ($0.method ?? "popup") == "popup" }.map(\.minutes) }
 
@@ -342,6 +345,12 @@ public enum RRule {
     /// True when a rule of the series ends after a number of times.
     public static func hasCount(_ lines: [String]) -> Bool {
         lines.contains { $0.hasPrefix("RRULE:") && $0.dropFirst(6).split(separator: ";").contains { $0.hasPrefix("COUNT=") } }
+    }
+
+    /// How many of a series' instances (`events.instances`, with the deleted ones) had their place before `cut`. A moved
+    /// instance counts by its place in the series, not by where it was moved to.
+    public static func instances(_ items: [GEvent], before cut: Date, zone: TimeZone) -> Int {
+        items.filter { g in (g.originalStartTime ?? g.start).flatMap { GoogleMapping.date($0, zone: zone) }.map { $0 < cut } ?? false }.count
     }
 
     /// How many places of a series' rule lie before `cut`, from Google's count of the occurrences before it: an added date (RDATE)

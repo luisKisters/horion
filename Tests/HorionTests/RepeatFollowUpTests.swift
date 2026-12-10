@@ -230,8 +230,9 @@ struct RepeatFollowUpTests {
     // MARK: Google
 
     /// A store on the demo server whose "wg" series has a main event with `rule` (the demo server keeps no main events).
-    /// `patchIgnored`: a PATCH is answered but the server keeps its copy (so the next sync brings no rule).
-    func google(rule: LockedRule, patchFails: Bool = false, patchIgnored: Bool = false, gate: Gate? = nil) async -> (GoogleStore, DemoGoogleServer, FakeHTTPClient) {
+    /// `patchIgnored`: a PATCH is answered but the server keeps its copy of the occurrences (so the next sync brings no change);
+    /// a new rule for the main event is kept, as Google does.
+    func google(rule: LockedRule, patchFails: Bool = false, patchIgnored: Bool = false, gate: Gate? = nil, patchGate: Gate? = nil) async -> (GoogleStore, DemoGoogleServer, FakeHTTPClient) {
         let server = DemoGoogleServer()
         let http = FakeHTTPClient { r in
             if r.method == "GET" && r.path.hasSuffix("/events/wg") {
@@ -240,8 +241,12 @@ struct RepeatFollowUpTests {
                 let main = GEvent(id: "wg", summary: "Flat dinner", start: start, end: start, recurrence: [rule.value])
                 return ((try? JSONEncoder().encode(main)) ?? Data(), 200)
             }
+            if r.method == "PATCH" { patchGate?.wait() }
             if patchFails && r.method == "PATCH" { return (Data(), 500) }
-            if patchIgnored && r.method == "PATCH" { return (r.body ?? Data(), 200) }
+            if patchIgnored && r.method == "PATCH" {
+                if r.path.hasSuffix("/events/wg"), let new = (r.json?["recurrence"] as? [String])?.first { rule.value = new }
+                return (r.body ?? Data(), 200)
+            }
             return server.handle(r)
         }
         let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: http, token: { "t" }), zone: zone)
@@ -304,6 +309,28 @@ struct RepeatFollowUpTests {
         e.recurrence = Recurrence(frequency: .daily)
         _ = try s.update(e, span: .all, notify: false)
         while !http.sent.contains(where: { $0.method == "PATCH" }) { try? await Task.sleep(nanoseconds: 2_000_000) }
+        gate.open()
+        await s.idle()
+        #expect(wg(s)?.recurrence?.frequency == .daily)
+    }
+
+    /// #77 review: a read that starts after the rule change but answers before Google took it brings the old rule. Once
+    /// Google takes the change, the new rule is shown again.
+    @Test func aRuleReadDuringTheWriteDoesNotUndoIt() async throws {
+        let gate = Gate()
+        let (s, server, http) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"), patchIgnored: true, patchGate: gate)
+        s.loadRecurrence(try #require(wg(s))); await s.idle()
+        var e = try #require(wg(s))
+        try #require(e.recurrence?.frequency == .weekly)
+        let reads = { http.sent.filter { $0.method == "GET" && $0.path.hasSuffix("/events/wg") }.count }
+        let before = reads()
+        e.recurrence = Recurrence(frequency: .daily)
+        _ = try s.update(e, span: .all, notify: false)    // the PATCH waits at the gate
+        // the occurrences change elsewhere: the next round reads the rule again, and Google still has the old one
+        let body = try JSONEncoder().encode(GEvent(location: "The new flat"))
+        _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
+        s.sync()
+        while reads() == before || s.isSyncing || s.inFlight > 1 { try? await Task.sleep(nanoseconds: 2_000_000) }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)

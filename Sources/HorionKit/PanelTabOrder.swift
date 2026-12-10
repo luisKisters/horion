@@ -3,7 +3,7 @@ import Foundation
 /// One keyboard stop in the event panel (design/mockup-v20, "Flat Tab"): every field, switch, button and menu, top to bottom.
 /// Delete and Close are not stops.
 public enum PanelStop: Hashable, Sendable {
-    case title, date, start, end, allDay, timeZone, repeats, guest, guestsCard, going, addCall, link, join, place, notes, calendar, busy, visibility
+    case title, date, start, end, allDay, timeZone, repeats, editOnWeb, guest, guestsCard, going, addCall, link, join, place, notes, calendar, busy, visibility
     case reminder(Int)
     case addReminder
 
@@ -32,7 +32,7 @@ public enum PanelStop: Hashable, Sendable {
         case .end: "e"
         case .allDay: "a"
         case .timeZone: "z"
-        case .repeats: "r"
+        case .repeats, .editOnWeb: "r"
         case .guest, .guestsCard: "p"
         case .going: "g"
         case .addCall, .link: "c"
@@ -68,6 +68,8 @@ public struct PanelStopContext: Equatable, Sendable {
     public var reminders: [Int]
     /// The repeat rule is one Horion can hold (`Recurrence.isHeld`): else the Repeat row is read-only and no stop.
     public var ruleEditable = true
+    /// The Repeat row shows "Edit in Google Calendar" (a rule Horion cannot hold): that button is the row's stop.
+    public var editOnWeb = false
 
     public init(canEdit: Bool, writable: Bool, dateEditable: Bool, isAllDay: Bool, going: Bool, canAddGuests: Bool, guestsCard: Bool = false, call: Call, reminders: [Int]) {
         self.canEdit = canEdit; self.writable = writable; self.dateEditable = dateEditable; self.isAllDay = isAllDay
@@ -87,7 +89,7 @@ public enum PanelTabOrder {
         if c.canEdit && !c.isAllDay { s += [.start, .end] }
         if c.canEdit { s.append(.allDay) }
         if c.canEdit && !c.isAllDay && showsTimeZone { s.append(.timeZone) }
-        if c.canEdit && c.ruleEditable { s.append(.repeats) }
+        if c.canEdit && c.ruleEditable { s.append(.repeats) } else if c.editOnWeb { s.append(.editOnWeb) }
         if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
         if c.going { s.append(.going) }
         switch c.call {
