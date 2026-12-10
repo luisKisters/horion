@@ -165,7 +165,9 @@ extension AppModel {
         guard held != nil || (buffersUpdates(e) && EditorRows.sharedChanged(before, e)) else { return false }
         let base = held?.base ?? before
         let mine = EditorRows.personal(of: e, onto: base)
-        panelState.unsent[e.id] = EditorRows.sharedChanged(base, e) ? UnsentEdit(base: mine, edited: e) : nil
+        // while a send is on the way, even an edit back to the base stays held: it must win over what was sent
+        let keep = EditorRows.sharedChanged(base, e) || panelState.sending.contains(e.id)
+        panelState.unsent[e.id] = keep ? UnsentEdit(base: mine, edited: e) : nil
         if mine != base {
             flushPendingEdit()
             // onto the store's copy: its shared fields may be newer than the base (a send on the way, a change from Google)
@@ -199,6 +201,7 @@ extension AppModel {
                 self.panelState.sending.remove(id)
                 if let why {
                     self.showToast("\(why.hasSuffix(".") ? String(why.dropLast()) : why). Your changes are kept.")
+                    if let now = self.panelState.unsent[id], !EditorRows.sharedChanged(now.base, now.edited) { self.panelState.unsent[id] = nil }
                 } else if let now = self.panelState.unsent[id], now.edited != u.edited {
                     // edited again while it was on the way: what was sent is the new base
                     let sent = EditorRows.personal(of: now.base, onto: u.edited)

@@ -15,3 +15,8 @@
 - 2026-12-10 | missed by check | high | Google sync | G3: "Update sent" before Google answered | the tests used DemoStore, which writes at once, and the Google tests never went through the panel
 - 2026-12-10 | missed by check | medium | Google sync | G4: a late send undid other people's changes | no test changed the server between the hold and the send
 - 2026-12-10 | missed by check | low | Google sync | G14: an open write jumped back during a sync | no test let a sync finish while a write was on the way
+- 2026-12-10 | review | high | Google sync | CodeRabbit (PanelV4State.swift:202): an edit back to the old value while the send was on the way dropped the hold, so the sent value won | yes: while a send is on the way the hold stays, even when it equals the base
+- 2026-12-10 | review | low | Google sync | CodeRabbit (GoogleStore.swift:242): removing the account while a new event's insert was on the way never answered a send queued on it | yes: the queued answers get "was removed"
+- 2026-12-10 | review | high | Google sync | CodeRabbit (GoogleStore.swift:432): "this and following" made the new series, then failed to end the old one; a second Send made a third series | yes: the new series is deleted again (if that delete also fails, one extra series stays)
+- 2026-12-10 | review | medium | tours | The v4-e-3 tour expected the request line as the last toast after Send; now "Update sent" comes after it | yes: the tour reads the request log
+- 2026-12-10 | health check | medium | tours | Full verify.sh stops at v4-c-1 ("Flat cleaning: declined, past true, hovered"), which already fails on main | no: not this ticket; v4-e-3 was run alone through pr-video.sh

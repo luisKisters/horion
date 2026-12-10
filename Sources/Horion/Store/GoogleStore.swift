@@ -239,7 +239,12 @@ final class GoogleStore: CalendarStore {
                 s.inFlight -= 1
                 for id in shows.keys where s.openWrites[id]?.token == token { s.openWrites[id] = nil }
                 for line in log.lines.dropFirst(before) { s.logRequest(line) }
-                guard !s.isClosed else { report?("\(s.email) was removed"); return }
+                guard !s.isClosed else {
+                    report?("\(s.email) was removed")
+                    for w in s.waiting.values { w.edit?.report?("\(s.email) was removed") }
+                    s.waiting = [:]
+                    return
+                }
                 var why: String?
                 switch r {
                 case .success(let v): done(v)
@@ -427,7 +432,13 @@ final class GoogleStore: CalendarStore {
                 let m = try await api.get(calendarID: cal, eventID: master)
                 let made = GoogleMapping.following(m, change: change, start: start, end: end)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
-                _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(m.recurrence ?? [], until: until)), notify: false, conference: false)
+                do {
+                    _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(m.recurrence ?? [], until: until)), notify: false, conference: false)
+                } catch {
+                    // the old series did not end: the new one goes again, so a second Send does not make a third series
+                    if let id = g.id { try? await api.delete(calendarID: cal, eventID: id, notify: notify) }
+                    throw error
+                }
                 return g
             }, shows: shows, report: report, done: { [weak self] _ in self?.scheduleResync() }, failed: restore)
         } else {

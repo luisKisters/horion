@@ -93,6 +93,50 @@ struct GoogleWriteResultTests {
         #expect(m.selectedUnsent == nil && m.toast?.text == "Update sent")
     }
 
+    /// CodeRabbit: an edit back to the old value while the send is on the way stays held; the sent value does not win.
+    @Test func anEditBackDuringTheSendStaysHeld() async throws {
+        let gate = Gate()
+        let server = DemoGoogleServer()
+        let s = await store(FakeHTTPClient { r in
+            if r.method == "PATCH" { gate.wait() }
+            return server.handle(r)
+        })
+        let o = LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"])
+        let m = AppModel(store: CompositeStore(base: DemoStore(), google: [s]), options: o, persist: false)
+        let e = try #require(event(s, "wg"))
+        m.select(eventID: e.id)
+        m.setSelectedTitle("Flat dinner and games")
+        m.sendUnsent(notify: true)
+        m.setSelectedTitle("Flat dinner")
+        gate.open()
+        await s.idle()
+        #expect(m.selectedUnsent?.edited.title == "Flat dinner" && m.selectedUnsent?.base.title == "Flat dinner and games")
+        #expect(m.selectedEvent?.title == "Flat dinner")
+    }
+
+    /// CodeRabbit: when "this and following" made the new series but could not end the old one, the new series is deleted again,
+    /// so a second Send does not make a third series.
+    @Test func aFailedSplitDeletesTheNewSeries() async throws {
+        let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
+                            end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU"])
+        let server = DemoGoogleServer()
+        let http = FakeHTTPClient { r in
+            if r.method == "GET" && r.path.hasSuffix("/events/g1") { return ((try? JSONEncoder().encode(master)) ?? Data(), 200) }
+            if r.method == "PATCH" { return (Data(), 500) }
+            return server.handle(r)
+        }
+        let s = await store(http)
+        var e = try #require(event(s, "g1"))
+        e.start.addTimeInterval(3600); e.end.addTimeInterval(3600)
+        var answer: String?
+        try s.send(e, base: try #require(event(s, "g1")), span: .future, notify: true) { answer = $0 }
+        await s.idle()
+        let made = try #require(http.sent.firstIndex { $0.method == "POST" && $0.path.hasSuffix("/events") })
+        let gone = try #require(http.sent.lastIndex { $0.method == "DELETE" })
+        #expect(gone > made && !http.sent[gone].path.hasSuffix("/events/g1") && http.sent[gone].query["sendUpdates"] == "all")
+        #expect(answer?.hasPrefix("Google did not take the change") == true)
+    }
+
     /// G14: a sync round that ends before our write's answer does not show the old copy meanwhile.
     @Test func anOpenWriteSurvivesASyncThatEndsFirst() async throws {
         let gate = Gate()
