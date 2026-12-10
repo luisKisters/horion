@@ -716,10 +716,18 @@ final class AppModel {
         if toast?.undo == true { toast = nil }
         guard let change = undoStack.pop() else { showToast("Nothing to undo"); return }
         switch change {
-        case .created(let e): try? store.delete(e, span: .this); if selectedEventID == e.id { selectedEventID = nil }
+        case .created(let e):
+            // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
+            let cur = event(id: e.id) ?? e
+            do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { showToast("Could not undo") }
+            if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); selectedEventID = e.id
-        case .deleted(let es): let made = es.compactMap { try? store.create($0) }; selectedEventID = made.first?.id ?? es.first?.id
+        case .deleted(let es):
+            // each comes back as a single event: with its series' rule, a real store would make a second series
+            let made = es.compactMap { e -> CalendarEvent? in var single = e; single.recurrence = nil; return try? store.create(single) }
+            if made.count < es.count { showToast("Could not undo") }
+            selectedEventID = made.first?.id ?? es.first?.id
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             var cur = event(id: new.id) ?? new
