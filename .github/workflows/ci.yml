@@ -2,7 +2,9 @@ name: CI
 
 # Tests on pull requests only: grep gates, build and swift test (scripts/verify.sh --fast).
 # No run on push to main: what merges was already tested on its pull request.
-# Draft pull requests and Markdown/artifacts-only changes skip `verify`, the check main requires (a skip reports success).
+# Every pull request that is not a draft runs `verify`, the check main requires; also one that changes only
+# Markdown or design/, because tests read README.md and design/. A draft skips it (a skip reports success,
+# but GitHub does not merge a draft). The PR rules of AGENTS.md are checked in pr-check.yml.
 
 on:
   pull_request:
@@ -18,41 +20,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      code: ${{ steps.files.outputs.code }}
-    steps:
-      - id: files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          CHANGED: ${{ github.event.pull_request.changed_files }}
-        run: |
-          set -euo pipefail
-          if [ -z "$PR" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # The files endpoint stops at 3,000 files; with more, the list is incomplete, so run the tests.
-          if [ "${CHANGED:-0}" -ge 3000 ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # A renamed file lists both paths, so moving code into artifacts/ still counts as code.
-          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
-          echo "$files"
-          # Code unless every changed file is Markdown or under artifacts/. design/ is code: tests read it.
-          if grep -qvE '(\.md$|^artifacts/)' <<<"$files"; then code=true; else code=false; fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
-
   verify:
-    needs: changes
-    # A skip counts as passed: skip only for a draft or when `changes` found no code, never when `changes` failed or timed out.
-    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.code != 'false' }}
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-26
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Toolchain
         run: |
@@ -61,3 +34,15 @@ jobs:
 
       - name: Grep gates, build, tests
         run: scripts/verify.sh --fast
+
+      # The run page shows only the last lines. The full logs stay 14 days under "Artifacts" of the run.
+      - name: Keep the build and test logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verify-logs
+          path: |
+            artifacts/build.log
+            artifacts/test.log
+          if-no-files-found: ignore
+          retention-days: 14

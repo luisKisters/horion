@@ -28,9 +28,28 @@ if grep -rnE "cornerRadius: *[0-9]" Sources; then
 fi
 echo ok
 
-step "script tests (ticket.py and findings-digest.py with a fake Plane, no network)"
-out="$(python3 scripts/ticket-tests.py 2>&1)" || { echo "$out" | tail -40; echo "script tests failed"; exit 1; }
-grep -E "^Ran " <<<"$out"
+step "file length (500-line rule: the files over 500 lines today may not grow, no other file in Sources/ or scripts/ may pass 500)"
+# path:lines on 10 Dec 2026. Lower a number when the file gets shorter. To raise one, give the reason in the PR.
+LONG="Sources/Horion/Model/AppModel.swift:857
+Sources/Horion/Store/GoogleStore.swift:628
+Sources/Horion/Views/Theme.swift:621
+Sources/Horion/Model/PanelV4State.swift:606
+Sources/Horion/Views/MenuBarViews.swift:596
+Sources/Horion/Views/MenuBarStatusItem.swift:537
+Sources/Horion/Store/EventKitStore.swift:511"
+# git grep -c '' prints path:lines for every text file (tracked or new, not ignored); -I skips the font.
+over="$(git grep --untracked -I -c '' -- Sources scripts | awk -F: 'NR == FNR { max[$1] = $2; next }
+  { m = ($1 in max) ? max[$1] : 500; if ($2 > m) print $1 ": " $2 " lines, limit " m }' <(echo "$LONG") -)"
+if [ -n "$over" ]; then
+  echo "$over"; echo "file too long: split it (or raise its number in scripts/verify.sh and give the reason in the PR)"; exit 1
+fi
+echo ok
+
+step "script tests (ticket.py and findings-digest.py with a fake Plane, pr-check.py on a temp repo, no network)"
+for t in ticket-tests pr-check-tests; do
+  out="$(python3 scripts/$t.py 2>&1)" || { echo "$out" | tail -40; echo "script tests failed: scripts/$t.py"; exit 1; }
+  echo "$t: $(grep -E "^Ran " <<<"$out")"
+done
 
 step "swift build"
 mkdir -p artifacts

@@ -1,0 +1,36 @@
+name: PR rules
+
+# The PR rules of AGENTS.md: a ticket line, a findings file, no committed pictures or videos, a reason when a file
+# grows past 500 lines (scripts/pr-check.py). About 10 seconds on Linux, no build. Not a required check (yet).
+# Its own workflow, so that an edit of the PR text runs only this check and does not stop `verify`.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-rules:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The merge commit and its first parent (main): HEAD^1...HEAD is what the PR changes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+
+      - name: Tests of the check
+        run: python3 scripts/pr-check-tests.py
+
+      - name: PR rules
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.head_ref }}
+        run: python3 scripts/pr-check.py --base HEAD^1 --head HEAD --branch "$BRANCH"
