@@ -667,6 +667,14 @@ final class AppModel {
         commit(p.event, span: p.span, old: nil)
     }
 
+    /// The coalesced edit of event `id`, taken back unsaved (a new event that the store refused becomes a draft again).
+    func takePendingEdit(_ id: String) -> CalendarEvent? {
+        guard let p = pendingEdit, p.event.id == id else { return nil }
+        editTimer?.invalidate(); editTimer = nil
+        pendingEdit = nil
+        return p.event
+    }
+
     /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
     func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
         do {

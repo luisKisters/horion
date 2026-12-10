@@ -153,12 +153,13 @@ extension AppModel {
 
     /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
     /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
-    func restoreDraft(_ e: CalendarEvent) {
+    /// `tempID`: the id the saved event had until it was refused; text typed into it in the last 0.6 s comes along.
+    func restoreDraft(_ e: CalendarEvent, was tempID: String) {
         guard draft == nil else { return }
-        var d = e
+        var d = takePendingEdit(tempID) ?? e; d.id = e.id
         if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
         draft = d
-        if selectedEventID == nil { select(eventID: d.id) }
+        if selectedEventID == nil || selectedEventID == tempID { select(eventID: d.id) }
         reload()
     }
 

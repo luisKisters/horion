@@ -21,8 +21,9 @@ final class GoogleStore: CalendarStore {
     var onChange: (() -> Void)?
     /// A write failed: the local copy is restored and the model says so.
     var onError: ((String) -> Void)?
-    /// Google refused a new event: the model opens it again as a draft (`restoreDraft`), with what was typed.
-    var onInsertFailed: ((CalendarEvent) -> Void)?
+    /// Google refused a new event: the model opens it again as a draft (`restoreDraft`), with what was typed. Also gets the
+    /// temporary id the app knew the event by.
+    var onInsertFailed: ((CalendarEvent, String) -> Void)?
     /// Every finished request, as "PATCH /calendars/…/events/…?sendUpdates=all" (newest last).
     private(set) var requestLog: [String] = []
     var onRequest: ((String) -> Void)?
@@ -300,12 +301,12 @@ final class GoogleStore: CalendarStore {
             },
             failed: { [weak self] in
                 // what was typed, with edits made while the insert was on the way; nothing when it was deleted meanwhile (also undo)
-                var back = self?.byID[tempID] ?? event; back.id = event.id
+                var back = self?.waiting[tempID]?.edit?.event ?? self?.byID[tempID] ?? event; back.id = event.id   // a sync round drops byID
                 let deleted = self?.waiting[tempID]?.deleteNotify != nil
                 self?.pendingInserts.remove(tempID)
                 self?.waiting[tempID] = nil
                 self?.dropLocal(tempID)
-                if !deleted { self?.onInsertFailed?(back) }
+                if !deleted { self?.onInsertFailed?(back, tempID) }
             })
         return temp
     }

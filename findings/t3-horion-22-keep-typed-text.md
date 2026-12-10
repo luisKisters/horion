@@ -19,3 +19,6 @@
 - 2026-12-10 | review | low | undo | After a refused insert comes back as the draft, its `.created` entry stays on the undo stack and ⌘Z does nothing | no: needs a change to `UndoStack` in HorionKit
 - 2026-12-10 | review | low | new event | A restored draft on another week shows in the panel but not in the grid | no: rare, follow-up
 - 2026-12-10 | review | low | Google sync | When the account is removed while an insert is on the way, the typed event is lost without a message | no: rare, follow-up
+- 2026-12-10 | review | medium | quit | CodeRabbit (round 2): after the 10 s wait, quit can go while a held change is in `unsent` | no: not real on this branch (the quit dialog sends every held change first, and no input arrives during the wait); after PR #69 it is a change sent but not answered, and 10 s is the ticket's rule
+- 2026-12-10 | review | medium | Google sync | CodeRabbit (round 2): text typed into a refused new event in its last 0.6 s was lost, as the pending edit pointed at the temporary id | fixed: yes, `restoreDraft` takes the pending edit along, with a test
+- 2026-12-10 | review | medium | Google sync | CodeRabbit (round 2): a sync round between an edit and the refusal dropped the temporary event, so the restored draft lost the edit | fixed: yes, the queued edit comes first, with a test

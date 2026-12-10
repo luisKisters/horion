@@ -71,11 +71,23 @@ struct QuitSaveTests {
         m.updateSelected { $0.title = "Lunch" }
         m.saveDraft(notify: false)
         let saved = stored(store, e.id)!
-        m.restoreDraft(saved)                 // what Google's refusal does, after the draft was closed
+        m.restoreDraft(saved, was: saved.id)  // what Google's refusal does, after the draft was closed
         #expect(m.isDraftOpen && m.draft?.title == "Lunch")
         let other = draft(m)                  // another draft open: the refused one does not replace it
-        m.restoreDraft(saved)
+        m.restoreDraft(saved, was: saved.id)
         #expect(m.draft?.id == other.id)
+    }
+
+    @Test func aRefusedNewEventKeepsTheTextTypedJustBefore() {
+        let (m, store) = model(coalescing: true)
+        let e = draft(m)
+        m.updateSelected { $0.title = "Lunch" }
+        m.saveDraft(notify: false)
+        let saved = stored(store, e.id)!
+        m.select(eventID: saved.id)
+        m.updateSelected { $0.title = "Lunch with Sam" }   // waits 0.6 s to be saved when the refusal comes
+        m.restoreDraft(saved, was: saved.id)
+        #expect(m.isDraftOpen && m.draft?.title == "Lunch with Sam" && m.pendingEdit == nil)
     }
 
     @Test func aRefusedWriteKeepsTheAppOpenAlsoAfterTheWait() {
