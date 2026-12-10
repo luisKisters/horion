@@ -7,18 +7,19 @@ import os
 /// PRIVACY: a line never holds an event title, a description, a place, a guest, an address, a calendar name, a token or a URL.
 /// The API makes that the easy path: the text is a `StaticString` (a literal, so no interpolation), and the values are only
 /// `Log.Value`s, which this file alone makes: hashed ids, counts, durations, flags, spans and errors as domain and code.
-/// `scripts/verify.sh` also fails on a log call outside this file that interpolates or names a user-text field.
+/// `scripts/verify.sh` also fails on a log call that interpolates or names a user-text field, and on a `Value` made from other text.
 enum Log {
     static let subsystem = "com.luiskisters.horion"
 
-    enum Area: String { case store, sync, google, auth, migration, settings, ui }
+    enum Area: String, CaseIterable { case store, sync, google, auth, migration, settings, ui }
 
     /// One safe value of a log line. Only the factories below make one.
     struct Value: CustomStringConvertible, Sendable {
         let description: String
         fileprivate init(_ s: String) { description = s }
 
-        /// An id, hashed to 8 hex characters (Google ids contain the account's address): the same id gives the same hash.
+        /// An id, hashed to 8 hex characters with a salt kept on this Mac (Google ids contain the account's address, and the salt
+        /// stops a guess of an address from being checked against a log): the same id gives the same hash on this Mac.
         static func id(_ raw: String) -> Value { Value("id=" + (raw.isEmpty ? "-" : Log.hash(raw))) }
         static func n(_ name: StaticString, _ count: Int) -> Value { Value("\(name)=\(count)") }
         static func flag(_ name: StaticString, _ on: Bool) -> Value { Value("\(name)=\(on)") }
@@ -52,9 +53,7 @@ enum Log {
         ([what.description] + values.map(\.description)).joined(separator: " ")
     }
 
-    private static let loggers: [Area: Logger] = [.store, .sync, .google, .auth, .migration, .settings, .ui].reduce(into: [:]) {
-        $0[$1] = Logger(subsystem: subsystem, category: $1.rawValue)
-    }
+    private static let loggers = Dictionary(uniqueKeysWithValues: Area.allCases.map { ($0, Logger(subsystem: subsystem, category: $0.rawValue)) })
 
     private static func write(_ level: OSLogType, _ area: Area, _ what: StaticString, _ values: [Value]) {
         let text = line(what, values)
@@ -63,8 +62,17 @@ enum Log {
     }
 
     static func hash(_ raw: String) -> String {
-        SHA256.hash(data: Data(raw.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: salt + Data(raw.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
     }
+
+    /// 16 random bytes, made once per user.
+    private static let salt: Data = {
+        let key = "horion.logSalt"
+        if let d = UserDefaults.standard.data(forKey: key), d.count == 16 { return d }
+        let d = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
+        UserDefaults.standard.set(d, forKey: key)
+        return d
+    }()
 
     /// Known errors by name (with the HTTP status); any other error as its domain and code.
     static func describe(_ e: Error) -> String {

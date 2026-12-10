@@ -259,7 +259,7 @@ final class GoogleStore: CalendarStore {
         for (id, e) in shows { openWrites[id] = (token, e) }
         let log = api.log
         let before = log.count
-        let started = ContinuousClock.now, first = shows.keys.first ?? ""
+        let started = ContinuousClock.now, first = shows.keys.first ?? ""   // one of the events of a series write
         Task.detached {
             let r: Result<T, Error>
             do { r = .success(try await work()) } catch { r = .failure(error) }

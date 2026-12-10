@@ -302,7 +302,7 @@ final class EventKitStore: CalendarStore {
         let ek = EKEvent(eventStore: store)
         ek.calendar = store.calendar(withIdentifier: event.calendarID) ?? store.defaultCalendarForNewEvents
         apply(event, to: ek)
-        try Log.check(.store, "eventkit create", .id(event.calendarID)) { try store.save(ek, span: .thisEvent, commit: true) }
+        try Log.check(.store, "eventkit create", .id(event.id)) { try store.save(ek, span: .thisEvent, commit: true) }
         return convert(ek)
     }
 

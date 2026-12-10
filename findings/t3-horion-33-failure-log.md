@@ -1,0 +1,10 @@
+- 2026-12-10 | review | low | failure log | `.id()` hashed without a salt: a person with a log could check a guessed address against it | fixed: yes, a random salt kept once per user
+- 2026-12-10 | review | medium | failure log | the verify gate read one line at a time, so a log call over several lines was not checked | fixed: yes, the gate reads whole files
+- 2026-12-10 | review | medium | failure log | the gate did not check Log.swift itself, where a new text factory or a wider init would let user text in | fixed: yes, a gate on Log.swift (one fileprivate init, only .id takes a String)
+- 2026-12-10 | review | medium | failure log | the loggers listed the areas by hand: a new area would log nothing, with no error | fixed: yes, built from Area.allCases
+- 2026-12-10 | review | low | EventKit store | "eventkit create" logged the calendar id, so the line could not be matched with the event's other lines | fixed: yes, logs the event id
+- 2026-12-10 | review | low | Google sync | a write of several events (a series) logs only one of their ids | no: the count is logged too, enough to find the write
+- 2026-12-10 | review | low | Google sync | `syncStarted` could be a parameter of deliverResult instead of a property | no: the same size, and fewer changed lines in a file other tickets edit now
+- 2026-12-10 | review | low | failure log | `Log.check` is used only in 4 places in EventKitStore | no: it keeps each of them one line
+- 2026-12-10 | review | low | failure log | a test that read the line back from the unified log took 10 s and cannot see the privacy mark | no: removed; the demo run with scripts/logs.sh checks it
+- 2026-12-10 | missed by check | medium | failure log | 0 log calls and 38 `try?` in the app: no check asked for a log, so failures were never written down
