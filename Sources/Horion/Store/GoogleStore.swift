@@ -432,10 +432,14 @@ final class GoogleStore: CalendarStore {
                 let m = try await api.get(calendarID: cal, eventID: master)
                 let made = GoogleMapping.following(m, change: change, start: start, end: end)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
+                let ended = RRule.ended(m.recurrence ?? [], until: until)
                 do {
-                    _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(m.recurrence ?? [], until: until)), notify: false, conference: false)
+                    _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: ended), notify: false, conference: false)
                 } catch {
-                    // the old series did not end: the new one goes again, so a second Send does not make a third series
+                    // the answer may be lost although the old series ended: read it again, and delete the new series only when
+                    // the old one surely did not end (so a second Send does not make a third series)
+                    guard let now = try? await api.get(calendarID: cal, eventID: master) else { throw error }
+                    if now.recurrence == ended { return g }
                     if let id = g.id { try? await api.delete(calendarID: cal, eventID: id, notify: notify) }
                     throw error
                 }

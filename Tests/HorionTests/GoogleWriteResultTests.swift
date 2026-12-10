@@ -137,6 +137,35 @@ struct GoogleWriteResultTests {
         #expect(answer?.hasPrefix("Google did not take the change") == true)
     }
 
+    /// CodeRabbit: the old series ended but the answer was lost: the new series stays, and the send counts as done.
+    @Test func aLostAnswerAfterTheSplitKeepsTheNewSeries() async throws {
+        let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
+                            end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU"])
+        let server = DemoGoogleServer()
+        let ended = Box()
+        let http = FakeHTTPClient { r in
+            if r.method == "GET" && r.path.hasSuffix("/events/g1") {
+                var m = master
+                if let rule = ended.get() { m.recurrence = [rule] }
+                return ((try? JSONEncoder().encode(m)) ?? Data(), 200)
+            }
+            if r.method == "PATCH" && r.path.hasSuffix("/events/g1") {
+                // Google applies it, the answer is lost
+                if let rule = (r.json?["recurrence"] as? [String])?.first { ended.set(rule) }
+                return (Data(), 503)
+            }
+            return server.handle(r)
+        }
+        let s = await store(http)
+        let base = try #require(event(s, "g1"))
+        var e = base
+        e.start.addTimeInterval(3600); e.end.addTimeInterval(3600)
+        var answer: String?? = .none
+        try s.send(e, base: base, span: .future, notify: true) { answer = .some($0) }
+        await s.idle()
+        #expect(ended.get() != nil && !http.sent.contains { $0.method == "DELETE" } && answer == .some(nil))
+    }
+
     /// G14: a sync round that ends before our write's answer does not show the old copy meanwhile.
     @Test func anOpenWriteSurvivesASyncThatEndsFirst() async throws {
         let gate = Gate()
