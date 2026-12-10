@@ -59,6 +59,7 @@ enum PanelText {
     /// "Weekly on Tue", "Every weekday", "Every day"
     static func repeats(_ e: CalendarEvent, _ fmt: Fmt) -> String? {
         guard let r = e.recurrence else { return e.seriesID != nil ? "Repeats" : nil }
+        if !r.isHeld { return "Custom rule" }
         if r.interval == 1 && r.until == nil {
             switch r.frequency {
             case .daily: return "Every day"

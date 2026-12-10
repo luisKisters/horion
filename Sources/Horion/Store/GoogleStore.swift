@@ -427,10 +427,19 @@ final class GoogleStore: CalendarStore {
         } else if span == .future {
             // this and following: a new series from this occurrence with the change, then the old one ends the second before it
             let master = syncs[cal]?.items[ref.gid]?.recurringEventId ?? ref.gid
-            let (start, end) = GoogleMapping.times(event, zone: zone), until = old.start.addingTimeInterval(-1), change = body
+            let calZone = calendars.first { $0.id == cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
+            let cut = GoogleMapping.cutoff(old, appZone: zone, calendarZone: calZone)
+            let (start, end) = GoogleMapping.times(event, zone: zone), until = cut.addingTimeInterval(-1), change = body
             run({
                 let m = try await api.get(calendarID: cal, eventID: master)
-                let made = GoogleMapping.following(m, change: change, start: start, end: end)
+                let lines = m.recurrence ?? []
+                var past = 0
+                if change.recurrence == nil && RRule.hasCount(lines) {
+                    // dates without a zone are in the series' zone
+                    let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? calZone
+                    past = RRule.positions(instances: try await api.instanceCount(calendarID: cal, eventID: master, before: cut), lines: lines, before: cut, zone: rz)
+                }
+                let made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
                 let ended = RRule.ended(m.recurrence ?? [], until: until)
                 do {
@@ -515,7 +524,7 @@ final class GoogleStore: CalendarStore {
         let api = api, cal = ref.cal
         run({ try await api.get(calendarID: cal, eventID: master) }, done: { [weak self] g in
             guard let self else { return }
-            self.seriesRules[key] = (g.recurrence ?? []).lazy.compactMap(RRule.parse).first
+            self.seriesRules[key] = RRule.recurrence(g.recurrence ?? [])
             self.rebuild()
             self.onChange?()
         }, failed: { [weak self] in self?.seriesRules[key] = nil })
