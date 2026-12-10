@@ -370,7 +370,8 @@ final class GoogleStore: CalendarStore {
             let (start, end) = GoogleMapping.times(event, zone: zone), until = old.start.addingTimeInterval(-1), change = body
             run({
                 let m = try await api.get(calendarID: cal, eventID: master)
-                let made = GoogleMapping.following(m, change: change, start: start, end: end)
+                let past = change.recurrence == nil && RRule.hasCount(m.recurrence ?? []) ? try await api.instanceCount(calendarID: cal, eventID: master, before: old.start) : 0
+                let made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
                 _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(m.recurrence ?? [], until: until)), notify: false, conference: false)
                 return g
@@ -445,7 +446,7 @@ final class GoogleStore: CalendarStore {
         let api = api, cal = ref.cal
         run({ try await api.get(calendarID: cal, eventID: master) }, done: { [weak self] g in
             guard let self else { return }
-            self.seriesRules[key] = (g.recurrence ?? []).lazy.compactMap(RRule.parse).first
+            self.seriesRules[key] = RRule.recurrence(g.recurrence ?? [])
             self.rebuild()
             self.onChange?()
         }, failed: { [weak self] in self?.seriesRules[key] = nil })

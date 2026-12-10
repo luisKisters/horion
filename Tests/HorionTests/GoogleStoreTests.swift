@@ -355,6 +355,28 @@ extension GoogleStoreTests {
         #expect(rule.until == old.start.addingTimeInterval(-1) && trim.query["sendUpdates"] == "none")
     }
 
+    @Test func thisAndFollowingOfACountedSeriesRepeatsOnlyWhatIsLeft() async throws {
+        let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
+                            end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=10"])
+        let past = GEventsPage(items: (0..<5).map { GEvent(id: "g1_\($0)") })
+        let (s, http) = await store { r in
+            if r.method == "GET" && r.path.hasSuffix("/events/g1") { return ((try? JSONEncoder().encode(master)) ?? Data(), 200) }
+            if r.method == "GET" && r.path.hasSuffix("/events/g1/instances") { return ((try? JSONEncoder().encode(past)) ?? Data(), 200) }
+            return nil
+        }
+        let old = try #require(event(s, "g1"))
+        var e = old
+        e.title = "Long run (new route)"
+        try s.update(e, span: .future, notify: false)
+        await s.idle()
+        let asked = try #require(http.sent.last { $0.path.hasSuffix("/events/g1/instances") })
+        #expect(asked.query["timeMax"] == RFC3339.string(old.start, zone: TimeZone(identifier: "UTC")!))
+        let insert = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
+        #expect((insert.json?["recurrence"] as? [String]) == ["RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=5"], "5 of 10 are past")
+        let trim = try #require(http.sent.last { $0.method == "PATCH" && $0.path.hasSuffix("/events/g1") })
+        #expect((trim.json?["recurrence"] as? [String])?.first?.contains("COUNT") == false)
+    }
+
     @Test func undoOfADeleteEmailsNobodyAndGoogleSeriesHaveNoUndo() async throws {
         let m = makeModelV4Composite()
         let g = try #require(m.connectDemoGoogle())

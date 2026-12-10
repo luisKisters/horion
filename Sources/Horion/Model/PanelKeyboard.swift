@@ -61,9 +61,11 @@ extension AppModel {
             : panelMenus.pastingLink ? .link
             : canEdit ? .add : .none
         let canAddGuests = canEdit && store.canEditParticipants(calendarID: e.calendarID)
-        return PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
-                                going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
-                                canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
+        var c = PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
+                                 going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
+                                 canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
+        c.ruleEditable = e.recurrence?.isHeld != false
+        return c
     }
 
     var panelStops: [PanelStop] { selectedEvent.map { PanelTabOrder.stops(panelStopContext($0)) } ?? [] }

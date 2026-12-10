@@ -221,6 +221,7 @@ extension AppModel {
 
     func openRepeatMenu(byKeyboard: Bool = false) {
         if panelMenus.open == .repeats && !byKeyboard { closePanelMenu(); return }
+        guard selectedEvent?.recurrence?.isHeld != false else { return }
         panelMenus.stop = .repeats
         openPanelMenuByKeyboard(.repeats)
     }
@@ -267,7 +268,7 @@ extension AppModel {
     /// (v21 `scope: ask`): All events, or This and following (the series ends the day before and a new one starts here). Guests
     /// hear about it.
     private func writeRule(_ r: Recurrence?, edited: CalendarEvent, before: CalendarEvent) {
-        guard editorCanEdit(before), before.recurrence != r else { return }
+        guard editorCanEdit(before), before.recurrence?.isHeld != false, before.recurrence != r else { return }
         var e = edited
         e.recurrence = r
         if draft?.id == e.id { draft = e; reload(); return }

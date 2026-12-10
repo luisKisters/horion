@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import EventKit
 import HorionKit
 @testable import Horion
 
@@ -344,6 +345,28 @@ struct PanelPickerTests {
         #expect(EventKitStore.convert(EventKitStore.rule(r)) == r)
         let w = Recurrence(frequency: .weekly, weekdays: [2, 4])
         #expect(EventKitStore.convert(EventKitStore.rule(w)) == w)
+    }
+
+    // HORION-20: "monthly on the first Monday, 10 times" cannot be held by the menu's fields: the row is read-only, nothing writes it
+    @Test func aRuleHorionCannotHoldIsReadOnly() throws {
+        let m = makeModelV4()
+        let e = open(m)
+        let rule = try #require(RRule.parse("RRULE:FREQ=MONTHLY;BYDAY=1MO;COUNT=10"))
+        m.setSelectedRecurrence(rule)
+        let ev = try #require(m.selectedEvent)
+        #expect(ev.recurrence == rule && PanelText.editorRepeats(ev, m.fmt) == "Custom rule" && !m.panelStops.contains(.repeats))
+        m.openRepeatMenu(byKeyboard: true)
+        #expect(m.panelMenus.open == nil)
+        m.stepCustomRepeat("rep:every", by: 1)
+        m.writeHeldRule()
+        m.pickRepeat(RepeatRules.rule(.daily, start: e.start, math: m.math))
+        m.setSelectedRecurrence(nil)
+        #expect(m.overlay == nil && m.store.series(of: ev).allSatisfy { $0.recurrence == rule })
+        // EventKit: a count or "first Monday" is not held either
+        let count = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 10))
+        let firstMonday = EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, daysOfTheWeek: [EKRecurrenceDayOfWeek(.monday, weekNumber: 1)],
+                                           daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+        #expect(!EventKitStore.convert(count).isHeld && !EventKitStore.convert(firstMonday).isHeld)
     }
 
     @Test func aNewEventSavesItsRule() {

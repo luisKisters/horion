@@ -66,6 +66,8 @@ public struct PanelStopContext: Equatable, Sendable {
     public var guestsCard: Bool
     public var call: Call
     public var reminders: [Int]
+    /// The repeat rule is one Horion can hold (`Recurrence.isHeld`): else the Repeat row is read-only and no stop.
+    public var ruleEditable = true
 
     public init(canEdit: Bool, writable: Bool, dateEditable: Bool, isAllDay: Bool, going: Bool, canAddGuests: Bool, guestsCard: Bool = false, call: Call, reminders: [Int]) {
         self.canEdit = canEdit; self.writable = writable; self.dateEditable = dateEditable; self.isAllDay = isAllDay
@@ -82,7 +84,7 @@ public enum PanelTabOrder {
         if c.canEdit && !c.isAllDay { s += [.start, .end] }
         if c.canEdit { s.append(.allDay) }
         if c.canEdit && !c.isAllDay { s.append(.timeZone) }
-        if c.canEdit { s.append(.repeats) }
+        if c.canEdit && c.ruleEditable { s.append(.repeats) }
         if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
         if c.going { s.append(.going) }
         switch c.call {

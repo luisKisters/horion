@@ -111,7 +111,21 @@ struct GoogleCalendarAPI: Sendable {
     func insert(calendarID: String, _ body: GEvent, notify: Bool, conference: Bool) async throws -> GEvent {
         var q = [Self.sendUpdates(notify)]
         if conference { q.append(("conferenceDataVersion", "1")) }
+        if body.attachments != nil { q.append(("supportsAttachments", "true")) }
         return try decode(try await call("POST", ["calendars", calendarID, "events"], query: q, body: try JSONEncoder().encode(body)))
+    }
+
+    /// How many occurrences of a series start before `date` (deleted ones too: they count for a rule that ends after N times).
+    func instanceCount(calendarID: String, eventID: String, before date: Date) async throws -> Int {
+        var n = 0, page: String?
+        repeat {
+            var q = [("timeMax", RFC3339.string(date, zone: TimeZone(identifier: "UTC")!)), ("showDeleted", "true"), ("maxResults", "2500")]
+            if let p = page { q.append(("pageToken", p)) }
+            let l: GEventsPage = try decode(try await call("GET", ["calendars", calendarID, "events", eventID, "instances"], query: q))
+            n += l.items?.count ?? 0
+            page = l.nextPageToken
+        } while page != nil
+        return n
     }
 
     /// `notify` nil: Google's default (my reply is not an update to the guests).

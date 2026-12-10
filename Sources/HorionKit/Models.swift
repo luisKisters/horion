@@ -47,9 +47,20 @@ public struct Recurrence: Hashable, Sendable {
     /// Calendar weekday numbers (1 = Sunday ... 7 = Saturday). Empty means "the weekday of the start date".
     public var weekdays: [Int]
     public var until: Date?
+    /// The calendar's own text of a rule that the fields above cannot hold all of (COUNT, BYDAY=1MO, BYMONTHDAY, BYSETPOS, a second
+    /// rule). Horion shows such a rule read-only and writes this text back as it is. Empty when the fields hold the whole rule.
+    public var original: [String] = []
+    /// The series' skipped and added dates (Google's EXDATE and RDATE lines): a new rule keeps them. Not part of `==`, because the
+    /// editor does not change them: a rule picked in the Repeat menu equals the same rule read from the calendar.
+    public var dates: [String] = []
+    public var isHeld: Bool { original.isEmpty }
     public init(frequency: Frequency, interval: Int = 1, weekdays: [Int] = [], until: Date? = nil) {
         self.frequency = frequency; self.interval = max(1, interval); self.weekdays = weekdays; self.until = until
     }
+    public static func == (a: Recurrence, b: Recurrence) -> Bool {
+        a.frequency == b.frequency && a.interval == b.interval && a.weekdays == b.weekdays && a.until == b.until && a.original == b.original
+    }
+    public func hash(into h: inout Hasher) { h.combine(frequency); h.combine(interval); h.combine(weekdays); h.combine(until); h.combine(original) }
 }
 
 public struct CalendarEvent: Identifiable, Hashable, Sendable {
@@ -86,6 +97,8 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     /// The id the server shares with other clients (Google `iCalUID`, EventKit `calendarItemExternalIdentifier`): the same event seen
     /// through EventKit's CalDAV copy and through the Google API has the same one.
     public var externalID: String? = nil
+    /// The event's page on the calendar's website (Google's `htmlLink`), for what Horion cannot edit itself.
+    public var webLink: URL? = nil
 
     public init(id: String = UUID().uuidString, seriesID: String? = nil, calendarID: String, title: String,
                 start: Date, end: Date, isAllDay: Bool = false,

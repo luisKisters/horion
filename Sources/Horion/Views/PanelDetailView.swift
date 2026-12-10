@@ -92,7 +92,7 @@ struct PanelDetailView: View {
                 }
             }
         case .repeats:
-            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit) }
+            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit && e.recurrence?.isHeld != false) }
         case .participants:
             EditorRowBox(icon: .users) { PanelParticipants(e: e, canEdit: canEdit, focus: $focus) }
         case .going:
@@ -157,6 +157,14 @@ struct PanelDetailView: View {
             .buttonStyle(.plain)
             .panelStop(.repeats)
             .panelMenuAnchor(.repeats)
+            .task(id: e.id) { model.store.loadRecurrence(e) }
+        } else if e.recurrence?.isHeld == false, let url = e.webLink {
+            // a rule Horion cannot hold all of: read-only, changed on the calendar's website
+            HStack(spacing: 12) {
+                label.fixedSize()
+                Button("Edit in Google Calendar") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg2)
+                Spacer(minLength: 0)
+            }
             .task(id: e.id) { model.store.loadRecurrence(e) }
         } else {
             label.task(id: e.id) { model.store.loadRecurrence(e) }

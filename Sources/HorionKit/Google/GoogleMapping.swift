@@ -32,13 +32,14 @@ public enum GoogleMapping {
         var ev = CalendarEvent(
             id: id, seriesID: series.map { seriesPrefix + $0 }, calendarID: calendarID, title: g.summary ?? "",
             start: start, end: max(end, start), isAllDay: allDay, status: status, location: g.location ?? "", notes: g.description ?? "",
-            recurrence: (g.recurrence ?? []).lazy.compactMap(RRule.parse).first,
+            recurrence: RRule.recurrence(g.recurrence ?? []),
             attendees: attendees, conferencing: conferencing(g), reminders: reminders(g.reminders, defaults: defaultReminders),
             availability: g.transparency == "transparent" ? .free : .busy,
             visibility: g.visibility == "public" ? .public : (g.visibility == "private" || g.visibility == "confidential") ? .private : .standard,
             timeZoneID: s.timeZone ?? zone.identifier,
             colorHex: g.colorId.flatMap(GoogleColors.hex(colorId:)))
         ev.externalID = g.iCalUID
+        ev.webLink = g.htmlLink.flatMap(URL.init(string:))
         return ev
     }
 
@@ -109,7 +110,7 @@ public enum GoogleMapping {
         g.transparency = e.availability == .free ? "transparent" : "opaque"
         g.visibility = switch e.visibility { case .standard: "default"; case .public: "public"; case .private: "private" }
         if let id = meetRequestID { g.conferenceData = GConferenceData(createRequest: GCreateRequest(requestId: id, conferenceSolutionKey: GSolutionKey(type: "hangoutsMeet"))) }
-        if let r = e.recurrence { g.recurrence = [RRule.format(r, zone: zone)] }
+        if let r = e.recurrence { g.recurrence = RRule.lines(r, zone: zone) }
         return g
     }
 
@@ -139,8 +140,11 @@ public enum GoogleMapping {
             } + resources.filter { $0.resource == true }
             any = true
         }
-        // the rule goes to the series' main event (the store sends a rule change for the whole series); an empty list ends repeating
-        set(old.recurrence, new.recurrence) { g.recurrence = new.recurrence.map { [RRule.format($0, zone: zone)] } ?? [] }
+        // the rule goes to the series' main event (the store sends a rule change for the whole series); an empty list ends repeating.
+        // The series' skipped dates stay.
+        set(old.recurrence, new.recurrence) {
+            g.recurrence = new.recurrence.map { r in var r = r; r.dates = old.recurrence?.dates ?? []; return RRule.lines(r, zone: zone) } ?? []
+        }
         set(old.reminders, new.reminders) { g.reminders = GReminders(useDefault: false, overrides: new.reminders.map { GReminder(minutes: $0) }) }
         set(old.colorHex, new.colorHex) { g.colorId = new.colorHex.flatMap(GoogleColors.colorId(hex:)) ?? "" }
         set(old.availability, new.availability) { g.transparency = new.availability == .free ? "transparent" : "opaque" }
@@ -153,13 +157,15 @@ public enum GoogleMapping {
     }
 
     /// "This and following": a new series from the changed occurrence on, made from the series' main event `m` with `change` (a
-    /// `patch` body) on top. The old series is ended before it (`RRule.ended`).
-    public static func following(_ m: GEvent, change: GEvent, start: GDateTime, end: GDateTime) -> GEvent {
+    /// `patch` body) on top. The old series is ended before it (`RRule.ended`). `past`: the occurrences before this one, which a
+    /// rule that ends after a number of times (COUNT) no longer repeats.
+    public static func following(_ m: GEvent, change: GEvent, start: GDateTime, end: GDateTime, past: Int = 0) -> GEvent {
         var g = GEvent(summary: change.summary ?? m.summary, description: change.description ?? m.description, location: change.location ?? m.location,
                        start: start, end: end, attendees: change.attendees ?? m.attendees, reminders: change.reminders ?? m.reminders,
-                       colorId: change.colorId ?? m.colorId, recurrence: change.recurrence ?? m.recurrence, transparency: change.transparency ?? m.transparency,
-                       visibility: change.visibility ?? m.visibility, guestsCanModify: m.guestsCanModify)
+                       colorId: change.colorId ?? m.colorId, recurrence: change.recurrence ?? m.recurrence.map { RRule.counted($0, minus: past) },
+                       transparency: change.transparency ?? m.transparency, visibility: change.visibility ?? m.visibility, guestsCanModify: m.guestsCanModify)
         g.conferenceData = change.conferenceData ?? m.conferenceData
+        g.guestsCanInviteOthers = m.guestsCanInviteOthers; g.guestsCanSeeOtherGuests = m.guestsCanSeeOtherGuests; g.attachments = m.attachments
         return g
     }
 
@@ -237,9 +243,24 @@ public enum RFC3339 {
     }
 }
 
-/// The RRULE subset the editor shows: FREQ, INTERVAL, BYDAY (plain weekdays), UNTIL.
+/// The RRULE subset the editor shows: FREQ, INTERVAL, BYDAY (plain weekdays of a weekly rule), UNTIL. Any other rule keeps its
+/// text (`Recurrence.original`): it is shown read-only and written back as it is.
 public enum RRule {
     static let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+
+    /// A series' lines (RRULE, EXDATE, RDATE): the first rule, with a second rule and the dates kept as they are.
+    public static func recurrence(_ lines: [String]) -> Recurrence? {
+        let rules = lines.filter { $0.hasPrefix("RRULE:") }
+        guard var r = rules.lazy.compactMap(parse).first else { return nil }
+        if rules.count > 1 { r.original = rules }
+        r.dates = lines.filter { !$0.hasPrefix("RRULE:") }
+        return r
+    }
+
+    /// The lines a rule is written as: the calendar's own text when the fields cannot hold it, then the series' dates.
+    public static func lines(_ r: Recurrence, zone: TimeZone) -> [String] {
+        (r.isHeld ? [format(r, zone: zone)] : r.original) + r.dates
+    }
 
     public static func parse(_ line: String) -> Recurrence? {
         guard line.hasPrefix("RRULE:") else { return nil }
@@ -257,27 +278,55 @@ public enum RRule {
             f.dateFormat = u.count > 8 ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd"
             until = f.date(from: u)
         }
-        return Recurrence(frequency: f, interval: Int(kv["INTERVAL"] ?? "") ?? 1, weekdays: weekdays, until: until)
+        var r = Recurrence(frequency: f, interval: Int(kv["INTERVAL"] ?? "") ?? 1, weekdays: weekdays, until: until)
+        // what the fields cannot hold: other parts, "1MO" or "-1FR", weekdays of a rule that is not weekly, a week start that counts
+        let byday = (kv["BYDAY"] ?? "").split(separator: ",")
+        let held = Set(kv.keys).isSubset(of: ["FREQ", "INTERVAL", "BYDAY", "UNTIL", "WKST"])
+            && (kv["INTERVAL"] == nil || Int(kv["INTERVAL"]!).map { $0 >= 1 } == true) && (kv["UNTIL"] == nil || until != nil)
+            && (byday.isEmpty || (f == .weekly && byday.allSatisfy { days.contains(String($0)) }))
+            && (kv["WKST"] == nil || kv["WKST"] == "MO" || f != .weekly || r.interval == 1)
+        if !held { r.original = [line] }
+        return r
     }
 
-    /// A series' RRULE lines ending at `until` (the second before an occurrence: it and the following ones are gone). Other lines stay.
+    /// A series' RRULE lines ending at `until` (the second before an occurrence: it and the following ones are gone). The other
+    /// parts of a rule and the other lines stay; a COUNT gives way to the end.
     public static func ended(_ lines: [String], until: Date) -> [String] {
         lines.map { line in
-            guard var r = parse(line) else { return line }
-            r.until = until
-            return format(r, zone: TimeZone(identifier: "UTC")!)
+            guard parse(line) != nil else { return line }
+            let kept = line.dropFirst(6).split(separator: ";").map(String.init).filter { !$0.hasPrefix("UNTIL=") && !$0.hasPrefix("COUNT=") }
+            return "RRULE:" + (kept + ["UNTIL=" + stamp(until)]).joined(separator: ";")
         }
+    }
+
+    /// A series' lines for the series that goes on after `n` of its occurrences: a COUNT is `n` less (at least 1).
+    public static func counted(_ lines: [String], minus n: Int) -> [String] {
+        guard n > 0 else { return lines }
+        return lines.map { line in
+            guard line.hasPrefix("RRULE:") else { return line }
+            return "RRULE:" + line.dropFirst(6).split(separator: ";").map { p in
+                guard p.hasPrefix("COUNT="), let c = Int(p.dropFirst(6)) else { return String(p) }
+                return "COUNT=\(max(1, c - n))"
+            }.joined(separator: ";")
+        }
+    }
+
+    /// True when a rule of the series ends after a number of times.
+    public static func hasCount(_ lines: [String]) -> Bool {
+        lines.contains { $0.hasPrefix("RRULE:") && $0.split(separator: ";").contains { $0.hasPrefix("COUNT=") } }
+    }
+
+    static func stamp(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        return f.string(from: d)
     }
 
     public static func format(_ r: Recurrence, zone: TimeZone) -> String {
         var parts = ["FREQ=\(r.frequency.rawValue.uppercased())"]
         if r.interval > 1 { parts.append("INTERVAL=\(r.interval)") }
         if !r.weekdays.isEmpty { parts.append("BYDAY=" + r.weekdays.compactMap { (1...7).contains($0) ? days[$0 - 1] : nil }.joined(separator: ",")) }
-        if let u = r.until {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-            parts.append("UNTIL=" + f.string(from: u))
-        }
+        if let u = r.until { parts.append("UNTIL=" + stamp(u)) }
         return "RRULE:" + parts.joined(separator: ";")
     }
 }
