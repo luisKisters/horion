@@ -10,6 +10,8 @@ struct ClockChangeTests {
         #expect(berlin.shift(one, days: 0, minutes: 120) == d(2026, 10, 25, 3))   // elapsed time gives 02:00
         #expect(berlin.shift(one, days: 1, minutes: 60) == d(2026, 10, 26, 2))
         #expect(berlin.shift(one, days: 0, minutes: 0) == one)
+        let imported = d(2026, 10, 20, 9).addingTimeInterval(45)
+        #expect(berlin.shift(imported, days: 1, minutes: 30) == d(2026, 10, 21, 9, 30).addingTimeInterval(45))   // seconds stay
     }
 
     @Test func weekNumberCountsTheRowByItsMonday() {

@@ -5,7 +5,8 @@
 - 2026-12-10 | missed by check | low | sidebar | T4 week numbers one too low with a Sunday start | yes: all tests use a Monday start
 - 2026-12-10 | review | low | time grid | A moved event keeps its real length (as Apple Calendar does), but the drag ghost draws that length on the wall clock: an event that covers 02:00 to 03:00 on 25 Oct ends one hour earlier on screen than the ghost showed | no: the start now lands where dropped (the ticket); the ghost is a separate change
 - 2026-12-10 | review | low | time grid | The keyboard nudge (`KeyboardSelection.nudged`) still decides "multi-day" by elapsed time, the grid now by wall clock | no: the only event that differs (00:00 to 23:30 on the 25-hour day) fills its day, so the nudge moves it the same way in both
-- 2026-12-10 | review | low | time grid | `CalendarMath.shift` drops seconds and cannot tell the two copies of the repeated hour apart | no: events start on whole minutes; a wall-clock grid has the same limit everywhere
+- 2026-12-10 | review | low | time grid | `CalendarMath.shift` cannot tell the two copies of the repeated hour apart | no: a wall-clock grid has the same limit everywhere
 - 2026-12-10 | review | low | test | The menu bar test first built the ambiguous 02:30 directly, so it could pass without the fix | yes: it now starts from 01:00, which exists once
 - 2026-12-10 | review | low | go to date | Comparing whole `DateComponents` to refuse week 53 was fragile | yes: checks only the week number
 - 2026-12-10 | review | low | clean-up | `isoWeek` is now a one-line pass-through to `math.weekNumber` | no: keeping it leaves `SidebarView` untouched and the diff smaller
+- 2026-12-10 | review | low | time grid | CodeRabbit: `CalendarMath.shift` dropped the seconds of an imported event (09:00:45 moved to 09:00:00) | yes: the seconds are added back; one test
