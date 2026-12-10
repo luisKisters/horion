@@ -83,7 +83,7 @@ Four kinds, one height, the same on every shade. `HButton` (`Components.swift`) 
 | Split button | One button in two parts (action, 28 pt chevron) with a 25 % label-colour line between; each part takes the kind's hover fill. |
 
 ## Keycap
-Locked in `design/mockup-v12-keycaps` round 1 (2026-11-21). `Keycap` / `Keycaps` in `Components.swift`; nothing draws a key by hand.
+Locked in round v12 keycaps (`design/mockup-v12-keycaps/DECISIONS.md`), round 1 (2026-11-21). `Keycap` / `Keycaps` in `Components.swift`; nothing draws a key by hand.
 | Part | Spec |
 |---|---|
 | Cap | 16 high, at least 16 wide, 4 sides, radius 4. Fill `raised`, 1 px `capEdge` (bg → fg1 21 % Dark `#3A3A3C`, 18.5 % Paper `#D2D2D4`). Key `small` 11 / 400 `fg3`, tabular. |
@@ -96,7 +96,7 @@ Locked in `design/mockup-v12-keycaps` round 1 (2026-11-21). `Keycap` / `Keycaps`
 - The hour gutter is 56. Day columns are equal. The weekend is not narrower.
 
 ## Do and avoid
-- Do fit text colours to their real background, and check them with `contrast.mjs`.
+- Do fit text colours to their real background, and check them with the floors in `Contrast` (`Theme.swift`) and `ContrastSystemTests`.
 - Do keep one decoration per state: bar + tint (normal), hatch (maybe), outline (needs reply), strike (declined).
 - Avoid opacity on text or on text-like marks such as checkboxes.
 - Avoid sizes other than 15, 12 and 11, and weights other than 400, 500 and 600.

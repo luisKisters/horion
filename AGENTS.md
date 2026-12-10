@@ -20,7 +20,8 @@ Horion is a macOS calendar app in Swift. Luis builds it with agents and does not
 - Start from `design/current/`: the mockup of the app as it is now. First compare it with fresh screenshots of the app. Fix where they differ. Then make the options on top of it.
 - First show 2 or 3 different approaches. Choose them by what is easiest to use and what fits the rest of the app best. Say for each one why. Then show options per element.
 - When Luis sends picks, lock them. If he says to keep going, make the next round. Otherwise build. Do not ask again.
-- The PR that builds the change also updates `design/current/` and `design/LOCKED.md`, so the next round starts from the app as it is then.
+- The PR that builds the change also updates `design/current/`, so the next round starts from the app as it is then.
+- After each round: update `design/current/`, delete the round's HTML and pictures, keep only its `DECISIONS.md`.
 
 **Project.** A big feature. It needs a plan before anyone builds.
 1. Say what it is, which milestone it belongs to and which area of the app it changes.

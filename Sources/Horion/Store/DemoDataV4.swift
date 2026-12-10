@@ -1,7 +1,7 @@
 import Foundation
 import HorionKit
 
-/// The v4 fixture (`--fixture v4`): a port of design/mockup-v4/index.html `CALS0`, `ACCTS0`, `PEOPLE`, `RAW`, `RAW_AD` and `seedEvents()`
+/// The v4 fixture (`--fixture v4`): a port of the demo week in design/current/index.html (from mockup-v4) `CALS0`, `ACCTS0`, `PEOPLE`, `RAW`, `RAW_AD` and `seedEvents()`
 /// (mockup :800-899), so app snapshots and mockup shots show the same week. Sam Rivera, Mon 28 Sep - Sun 4 Oct 2026, "now" Sun 4 Oct 15:10,
 /// 46 pt per hour. Invented data: every address uses a reserved example domain. Only the showcase week has events.
 enum DemoDataV4 {

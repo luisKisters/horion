@@ -64,7 +64,7 @@ There are four background shades. Every shade has the same three text greys (`fg
 - Edge (`segRing`): 3:1 on Inset (WCAG non-text). `todayTint`: 1.05:1 on Window.
 - Today, the selected view and the selected segment of every segmented control use the filled `accent` pill, as does the mini month's today.
 
-**The matrix.** Each cell is ratio / Lc. Every pair passes (`ContrastSystemTests.everyShadePairPasses`; 96 pairs per appearance in `design/mockup-v21`).
+**The matrix.** Each cell is ratio / Lc. Every pair passes (`ContrastSystemTests.everyShadePairPasses`; 96 pairs per appearance, as in the mockup of round v21).
 
 Dark (selected 1.40:1, hover 1.15:1):
 
@@ -142,17 +142,17 @@ Samples (fill / title / time): Personal `#5B8DEF` gives Dark `#162A50` / `#FFFFF
 Paper visibility (round h polish): every calendar fill sits at ΔE_OK 7.7–10.6 from the canvas (target ≥ 7.5; before 3.8–8.4). The closest two swatches are Basil and Sage at 1.7 (before 0.1, Blueberry and Slate). ΔE_OK is the OKLab distance × 100; about 2 is just visible side by side. Paper options in the mockup: Clear tint (locked), Rich tint (ΔE ≥ 13), Tint + stronger bar (ΔE ≥ 6.5, 5 px bar L .50). The "Paper fill strength" slider runs 50–150 %.
 
 ## Typography
-Face: Geist, bundled under SIL OFL (mockup `fonts/geist-latin*.woff2`). Use tabular figures for every time, date and count.
+Face: Geist, bundled under SIL OFL (`Sources/Horion/Resources/Fonts/Geist[wght].ttf`). Use tabular figures for every time, date and count.
 
 | Style | Size / line | Weight | Colour | Use | Swift |
 |---|---|---|---|---|---|
-| `title` | 15 / 21 | 600 (year 400 `fg3`) | `fg1` | Month title | `TypeSize.title` 18 → 15 |
-| `body` | 12 / 18 | 400 | `fg1` | Sidebar rows, right column rows, base text, day-header weekday | `TypeSize.text` 12.5 → 12 |
+| `title` | 15 / 21 | 600 (year 400 `fg3`) | `fg1` | Month title | `TypeSize.title` |
+| `body` | 12 / 18 | 400 | `fg1` | Sidebar rows, right column rows, base text, day-header weekday | `TypeSize.text` |
 | `body-strong` | 12 / 18 | 500 | `fg1` | Day-header date, mini-month title, all-day chips | `textMedium` |
-| `label` | 12 / 18 | 500 | `fg3` | Sidebar group headers | `MicroLabel` → this |
-| `event` | 12 / 15.5 | 500 | event title | Event titles | `TypeSize.event` 11.5 → 12 |
+| `label` | 12 / 18 | 500 | `fg3` | Sidebar group headers | `MicroLabel` |
+| `event` | 12 / 15.5 | 500 | event title | Event titles | `TypeSize.event` |
 | `heading` | 12 / 20 | 600 | `fg1` | Right-column lead title, today's date | `textSemibold` |
-| `small` | 11 / 14 | 400 | `fg2` / `fg3` | Event time (line 14), hour labels, mini-month days, all-day label | `TypeSize.small` 11.5 → 11 |
+| `small` | 11 / 14 | 400 | `fg2` / `fg3` | Event time (line 14), hour labels, mini-month days, all-day label | `TypeSize.small` |
 
 - Sizes in use: 15, 12, 11. Weights in use: 400, 500, 600. 600 appears only on the month title, today's date and the right-column lead.
 - The roles map to the sliders as Title 15, Heading 12, Body 12, Label 12, Secondary 11.
@@ -170,18 +170,9 @@ Face: Geist, bundled under SIL OFL (mockup `fonts/geist-latin*.woff2`). Use tabu
 
 
 ## Font: Geist (locked 2026-11-20)
-You said: "use geist fr". Geist is the only face for the whole UI. SF Pro and Instrument Sans are no longer used.
-- Files the Swift build must bundle, in `Sources/Horion/Resources/Fonts/`, copied by `scripts/build-app.sh` to `Contents/Resources/Fonts/`:
-  - `Geist-Regular.otf` (400), `Geist-Medium.otf` (500) and `Geist-SemiBold.otf` (600), or one variable `Geist[wght].ttf` (100–900). Get them from the official release at https://github.com/vercel/geist-font (`packages/next/dist/fonts/geist-sans/` or the release zip). The mockup only has web subsets (`design/mockup-v11/fonts/geist-latin.woff2`, `geist-latin-ext.woff2`); do not convert those, use the full OTF/TTF.
-  - Tabular figures come from the `tnum` feature (`kNumberSpacingType` / `kMonospacedNumbersSelector` in CoreText). Do not use `monospacedDigitSystemFont`, which is SF.
-  - Licence: SIL Open Font License 1.1, "Copyright 2024 The Geist Project Authors". The text is `design/mockup-v11/fonts/Geist-OFL.txt`; ship it as `Fonts/Geist-OFL.txt` next to the font, the way `OFL.txt` ships for Instrument Sans today.
-- Where the build replaces the current faces (`Sources/Horion/Views/Typeface.swift`):
-  - `enum Typeface` (`fileName = "InstrumentSans.ttf"`, `family = "Instrument Sans"`, `register()`, `ctFont`): register Geist instead. `main.swift:3` calls `Typeface.register()`.
-  - `enum SF` (`ctFont` with `.systemFont` / `.monospacedDigitSystemFont`): this is SF Pro for all text and events. It becomes Geist through `Typeface.ctFont`.
-  - `enum TypeSize`: `title` 18 → 15, `text` 12.5 → 12, `small` 11.5 → 11, `event` 11.5 → 12.
-  - `extension Font`: `title18` and `title18Light` are Instrument Sans 18 and become `title15` (Geist 15 / 600, year 15 / 400 `fg3`). `text*`, `small*`, `event` and `eventTab` are SF and become Geist at 12 / 11.
-  - Call sites of `.title18`: `CenterView.swift:71–72` (month title), `RightPanelView.swift:135` ("Today"), `PanelDetailView.swift:58` (editor title), `Overlays.swift:274` (dialog title), `RootView.swift:38`, `TimeGridView.swift:283` (empty state), `DeleteWithGuestsDialog.swift:14` and `Headless/SnapshotV4Layout.swift:76`. On the canvas, `EventsCanvas.swift:81` calls `SF.ctFont`.
-  - Remove `Resources/Fonts/InstrumentSans.ttf` and its `OFL.txt` once nothing uses them. `scripts/build-app.sh` lines 16–18 copy them today.
+You said: "use geist fr". Geist is the only face for the whole UI.
+- Built: the variable `Geist[wght].ttf` and `Geist-OFL.txt` (SIL OFL 1.1) in `Sources/Horion/Resources/Fonts/`, registered by `enum Typeface` (`Typeface.swift`). `scripts/build-app.sh` copies them into the app.
+- Tabular figures come from the `tnum` feature in CoreText. Do not use `monospacedDigitSystemFont`, which is SF.
 
 ## Open
 - None for type or font. Paper's event colours were polished in round h ("Clear tint"). Check them once more in the app.

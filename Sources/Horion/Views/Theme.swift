@@ -379,7 +379,7 @@ extension View {
     func liftShadow() -> some View { shadow(color: Color.dyn(InkRGB.black.color.opacity(0.45), InkRGB.paperShadow.color.opacity(0.10)), radius: 11, y: 8) }
 }
 
-// MARK: Motion (design/DESIGN.md)
+// MARK: Motion (design/history/DESIGN.md)
 
 /// One curve, four durations. Everything is instant under Reduce Motion (system or the Settings override).
 @MainActor

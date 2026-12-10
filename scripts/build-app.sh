@@ -21,7 +21,7 @@ APP=build/Horion.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Horion"
-scripts/make-icon.sh   # no-op when design/icon/AppIcon.icns is newer than the SVGs
+scripts/make-icon.sh   # no-op when design/icon/AppIcon.icns is newer than icon.svg
 cp design/icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Geist (variable, SIL OFL 1.1) and its licence; Typeface.swift looks in Contents/Resources/Fonts first
 mkdir -p "$APP/Contents/Resources/Fonts"
