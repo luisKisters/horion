@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import AuthenticationServices
 import Security
 import HorionKit
 
@@ -121,17 +120,37 @@ actor GoogleTokenProvider {
     }
 }
 
-/// Sign-in: `ASWebAuthenticationSession` with PKCE, redirected to the reversed-client-ID scheme. Returns the account's address and
-/// the tokens. Only runs in the real app with a client ID (`GoogleConfig`).
+/// Sign-in in the default browser, with PKCE and a `state` check. Google redirects to the reversed-client-ID scheme, which
+/// `scripts/build-app.sh` registers in Info.plist; macOS hands that URL to `AppDelegate`, which passes it to `handleRedirect`.
+/// Returns the account's address and the tokens. Only runs in the real app with a client ID (`GoogleConfig`).
 @MainActor
-final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
+final class GoogleAuth {
     let config: GoogleConfig
     let http: HTTPClient
-    private var session: ASWebAuthenticationSession?
+    /// Opens the sign-in page. The real app: the default browser. False when nothing could open it.
+    let openURL: (URL) -> Bool
 
-    init(config: GoogleConfig, http: HTTPClient) { self.config = config; self.http = http }
+    init(config: GoogleConfig, http: HTTPClient, openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.config = config; self.http = http; self.openURL = openURL
+    }
 
-    enum AuthError: Error { case noClientID, cancelled, noCode, tokenExchange(Int), noEmail }
+    enum AuthError: Error, Equatable { case noClientID, cancelled, noCode, tokenExchange(Int), noEmail, noBrowser }
+
+    /// The one sign-in that waits for Google's redirect. The browser cannot tell Horion that the user closed the tab, so a new
+    /// sign-in ends the waiting one as cancelled.
+    private static var waiting: (scheme: String, state: String, cont: CheckedContinuation<URL, Error>)?
+
+    /// A URL that macOS opened Horion with. True when it is the redirect the waiting sign-in expects: its scheme and its state.
+    /// Other URLs are ignored and the sign-in keeps waiting.
+    @discardableResult
+    static func handleRedirect(_ url: URL) -> Bool {
+        guard let w = waiting, url.scheme?.lowercased() == w.scheme.lowercased(),
+              URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "state" })?.value == w.state
+        else { return false }
+        waiting = nil
+        w.cont.resume(returning: url)
+        return true
+    }
 
     func signIn() async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
         guard let clientID = config.clientID, let scheme = config.callbackScheme else { throw AuthError.noClientID }
@@ -139,15 +158,10 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         let state = PKCE.verifier()
         guard let url = GoogleOAuth.authorizationURL(clientID: clientID, challenge: PKCE.challenge(for: verifier), state: state) else { throw AuthError.noClientID }
         let redirect: URL = try await withCheckedThrowingContinuation { cont in
-            let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { u, err in
-                if let u { cont.resume(returning: u) } else { cont.resume(throwing: err ?? AuthError.cancelled) }
-            }
-            s.presentationContextProvider = self
-            s.prefersEphemeralWebBrowserSession = false
-            session = s
-            s.start()
+            Self.waiting?.cont.resume(throwing: AuthError.cancelled)
+            Self.waiting = (scheme, state, cont)
+            guard openURL(url) else { Self.waiting = nil; cont.resume(throwing: AuthError.noBrowser); return }
         }
-        session = nil
         guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw AuthError.noCode }
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)
         r.httpMethod = "POST"
@@ -157,9 +171,5 @@ final class GoogleAuth: NSObject, ASWebAuthenticationPresentationContextProvidin
         guard status == 200, let t = try? JSONDecoder().decode(GoogleOAuth.TokenResponse.self, from: d) else { throw AuthError.tokenExchange(status) }
         guard let email = t.id_token.flatMap(GoogleOAuth.email(fromIDToken:)) else { throw AuthError.noEmail }
         return (email, t)
-    }
-
-    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow() }
     }
 }

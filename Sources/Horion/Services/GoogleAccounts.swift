@@ -31,7 +31,6 @@ final class GoogleAccounts {
     /// "Connect Google account" was pressed without a client ID: Settings shows what is missing.
     var showsClientIDNote = false
     private(set) var accounts: [GoogleAccountInfo] = []
-    private(set) var connecting = false
     /// Every finished Google request, newest last (the demo shows it as a debug line).
     private(set) var lastRequest: String?
     /// Called when Google contacts arrive for an account (Phase 8c).
@@ -113,14 +112,12 @@ final class GoogleAccounts {
     /// "Connect again" after Google refused the refresh token: the same sign-in.
     func reconnect(_ email: String) { connect() }
 
-    /// "Connect Google account". Without a client ID: explains and does nothing else.
+    /// "Connect Google account". Without a client ID: explains and does nothing else. A second press while a sign-in waits starts
+    /// a new one: the user may have closed the browser tab, and the browser cannot tell Horion (`GoogleAuth`).
     func connect() {
         guard config.clientID != nil else { showsClientIDNote = true; onError?("A Google client ID is needed first"); return }
-        guard !connecting else { return }
-        connecting = true
         let auth = GoogleAuth(config: config, http: http)
         Task { @MainActor in
-            defer { connecting = false }
             do {
                 let (email, t) = try await auth.signIn()
                 guard let rt = t.refresh_token, let id = config.clientID else { onError?("Google sent no refresh token"); return }
