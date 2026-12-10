@@ -82,11 +82,22 @@ public enum GoogleMapping {
         return g.hangoutLink ?? ""
     }
 
-    /// `useDefault` takes the calendar's default reminders; otherwise the overrides (popup and email alike: minutes before the start).
+    /// `useDefault` takes the calendar's default reminders; otherwise the popup overrides (minutes before the start).
+    /// An email reminder is not a reminder in Horion: Google sends a mail for it, so it shows no notification (`keptReminders`).
     public static func reminders(_ r: GReminders?, defaults: [Int]) -> [Int] {
         guard let r else { return defaults }
         if r.useDefault == true { return defaults }
-        return (r.overrides ?? []).map(\.minutes)
+        return popupMinutes(r.overrides ?? [])
+    }
+
+    /// The minutes of the popup reminders in a list (a reminder without a method is a popup).
+    public static func popupMinutes(_ list: [GReminder]) -> [Int] { list.filter { ($0.method ?? "popup") == "popup" }.map(\.minutes) }
+
+    /// The email reminders that Google has for an event (`defaults`: the calendar's, for `useDefault`). A save that changes the
+    /// reminders sends them back with the popup ones, so they stay as they are.
+    public static func keptReminders(_ r: GReminders?, defaults: [GReminder]) -> [GReminder] {
+        let list = r == nil || r?.useDefault == true ? defaults : r?.overrides ?? []
+        return list.filter { ($0.method ?? "popup") != "popup" }
     }
 
     public static func date(_ d: GDateTime, zone: TimeZone) -> Date? {
@@ -116,7 +127,9 @@ public enum GoogleMapping {
     /// A PATCH body with only what changed between two versions of an event, or nil when nothing Google stores changed.
     /// My reply is not in it: that is `rsvp` (a patch of my own attendee entry only).
     /// `resources`: the event's raw room and resource entries, sent back with a changed guest list so the room stays booked.
-    public static func patch(old: CalendarEvent, new: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil, resources: [GAttendee] = []) -> GEvent? {
+    /// `kept`: the event's email reminders (`keptReminders`), sent back with changed reminders.
+    public static func patch(old: CalendarEvent, new: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil, resources: [GAttendee] = [],
+                             kept: [GReminder] = []) -> GEvent? {
         var g = GEvent()
         var any = false
         func set<T: Equatable>(_ a: T, _ b: T, _ apply: () -> Void) { if a != b { apply(); any = true } }
@@ -141,7 +154,7 @@ public enum GoogleMapping {
         }
         // the rule goes to the series' main event (the store sends a rule change for the whole series); an empty list ends repeating
         set(old.recurrence, new.recurrence) { g.recurrence = new.recurrence.map { [RRule.format($0, zone: zone)] } ?? [] }
-        set(old.reminders, new.reminders) { g.reminders = GReminders(useDefault: false, overrides: new.reminders.map { GReminder(minutes: $0) }) }
+        set(old.reminders, new.reminders) { g.reminders = GReminders(useDefault: false, overrides: new.reminders.map { GReminder(minutes: $0) } + kept) }
         set(old.colorHex, new.colorHex) { g.colorId = new.colorHex.flatMap(GoogleColors.colorId(hex:)) ?? "" }
         set(old.availability, new.availability) { g.transparency = new.availability == .free ? "transparent" : "opaque" }
         set(old.visibility, new.visibility) { g.visibility = switch new.visibility { case .standard: "default"; case .public: "public"; case .private: "private" } }

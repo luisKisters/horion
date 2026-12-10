@@ -197,7 +197,7 @@ final class GoogleStore: CalendarStore {
         refs.removeAll()
         for c in calendars {
             guard let s = syncs[c.id] else { continue }
-            let defaults = s.defaultReminders.isEmpty ? (c.defaultReminders ?? []).map(\.minutes) : s.defaultReminders
+            let defaults = s.defaultReminders.isEmpty ? GoogleMapping.popupMinutes(c.defaultReminders ?? []) : s.defaultReminders
             for (gid, g) in s.items {
                 let id = aliases["\(c.id)/\(gid)"] ?? eventID(c.id, gid)
                 guard var e = GoogleMapping.event(g, id: id, calendarID: calendarKey(c.id), defaultReminders: defaults, zone: zone, seriesPrefix: calendarKey(c.id) + "/") else { continue }
@@ -319,12 +319,13 @@ final class GoogleStore: CalendarStore {
         guard let target = googleCalendar(event.calendarID) else { throw NotGoogle() }
         let api = api, zone = zone, cal = ref.cal
         let resources = syncs[cal]?.items[ref.gid]?.attendees ?? []
+        let kept = GoogleMapping.keptReminders(syncs[cal]?.items[ref.gid]?.reminders, defaults: calendars.first { $0.id == cal }?.defaultReminders ?? [])
         if target != cal {
             // another calendar of this account: `events.move` keeps the id, the guests and the Meet link; the other changes follow as a patch
             var o = old
             o.calendarID = event.calendarID
             let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
-            let body = GoogleMapping.patch(old: o, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources)
+            let body = GoogleMapping.patch(old: o, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept)
             let gid = ref.gid, id = event.id
             aliases["\(target)/\(gid)"] = id
             local(event)
@@ -358,7 +359,7 @@ final class GoogleStore: CalendarStore {
             seriesRules["\(cal)/\(master)"] = span == .future ? nil : .some(event.recurrence)
         }
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
-        guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources) else { return event }
+        guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept) else { return event }
         if span == .this || old.seriesID == nil {
             let patch = body
             run({ try await api.patch(calendarID: cal, eventID: ref.gid, patch, notify: notify, conference: meet) }, done: store, failed: restore)

@@ -1,0 +1,10 @@
+# t3/horion-45-meeting-notifications
+
+- 2026-12-10 | missed by check | medium | meeting notifications | Email reminders showed notifications, and the panel was in screen shares (audit U7, G20) | yes: the mapping test of PR #64 even expected the email reminder as a reminder; no check looks at screen sharing
+- 2026-12-10 | review | medium | meeting notifications | `sharingType = .none` may not hold for ScreenCaptureKit on macOS 15 and later (Meet in Chrome, Zoom, QuickTime) | no: a real share cannot be done here; said in the PR. If it does not hold, the next step is "Meeting" in place of the title during a share
+- 2026-12-10 | review | medium | tests | A unit test that makes the real panel also makes `NSApp`, so later tests believe they run in the app and write to the real pasteboard (`headlessRunsNeverTouchTheGeneralPasteboard` failed) | yes: test removed; the setting is read back from the running app's window instead
+- 2026-12-10 | review | low | Google sync | Google allows at most 5 override reminders; the hidden email reminders count, so more than 5 in all fails the save with a 400 | no: before this change the same limit failed the same way; its own ticket
+- 2026-12-10 | review | low | Google sync | The disk cache keeps the old default reminders (with email) until the first sync page after launch: a short time in which an email default can notify | no: the first sync after launch fixes it
+- 2026-12-10 | review | low | Google sync | A change to "all events" takes the email reminders of the opened occurrence, not of the series' main event | no: differs only when that occurrence has its own email reminders
+- 2026-12-10 | review | low | Google sync | A duplicate or a move to another account (a new event) does not take the email reminders | no: only saves of the same event keep them
+- 2026-12-10 | review | low | macOS calendars | `EventKitMapping.isReminder` does not skip email alarms: a Google account added only in macOS Calendar can still notify for email reminders | no: outside this ticket; needs its own ticket

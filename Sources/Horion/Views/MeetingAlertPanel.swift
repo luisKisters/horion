@@ -29,6 +29,8 @@ final class MeetingAlertPanel {
         panel.hasShadow = false
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
+        // A screen share or a recording leaves the notifications out (the title of the next meeting can be private); you still see them.
+        panel.sharingType = .none
         host = FirstClickHostingView(rootView: AnyView(MeetingAlertStack().environment(model)))
         panel.contentView = host
         panel.onEscape = { [weak self] in self?.closeTop() }

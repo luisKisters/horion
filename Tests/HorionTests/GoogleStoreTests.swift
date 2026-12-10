@@ -79,6 +79,28 @@ struct GoogleStoreTests {
         #expect(event(s, "wg")?.attendees.contains { $0.email == "kim.lindqvist@example.org" && $0.name == "Kim Lindqvist" } == true)
     }
 
+    /// HORION-45: an email reminder shows no notification, and a change to the reminders keeps it at Google.
+    @Test func emailRemindersStayWhenTheRemindersChange() async throws {
+        let seeded = DemoGoogleServer()
+        let (s, http) = await store { sent in
+            // the event list, with an email reminder one day before Flat dinner
+            guard sent.method == "GET", sent.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(sent),
+                  var page = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
+            for i in (page.items ?? []).indices where page.items?[i].id == "wg" {
+                page.items?[i].reminders?.overrides?.append(GReminder(method: "email", minutes: 1440))
+            }
+            return ((try? JSONEncoder().encode(page)) ?? data, 200)
+        }
+        var e = try #require(event(s, "wg"))
+        #expect(!e.reminders.isEmpty && !e.reminders.contains(1440))
+        e.reminders = [5]
+        try s.update(e, span: .this, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { $0.method == "PATCH" })
+        let overrides = (p.json?["reminders"] as? [String: Any])?["overrides"] as? [[String: Any]]
+        #expect(overrides?.map { "\($0["method"] ?? "") \($0["minutes"] ?? "")" } == ["popup 5", "email 1440"])
+    }
+
     @Test func newMeetLinkUsesConferenceDataVersion1() async throws {
         let (s, http) = await store()
         var e = try #require(event(s, "g1"))     // Long run: no call
