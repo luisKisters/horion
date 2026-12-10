@@ -204,8 +204,8 @@ public enum RangeLayoutBuilder {
         }
     }
 
-    /// A timed event at least 24 h long. It goes to the all-day lane.
-    public static func isMultiDay(_ e: CalendarEvent) -> Bool { !e.isAllDay && e.end.timeIntervalSince(e.start) >= 86_400 }
+    /// A timed event at least 24 h long on the wall clock. It goes to the all-day lane. On the 25-hour day, 00:00 to 23:30 stays timed.
+    public static func isMultiDay(_ e: CalendarEvent, math: CalendarMath) -> Bool { !e.isAllDay && e.end >= math.addDays(e.start, 1) }
 
     public static func build(events: [CalendarEvent], days: [Date], math: CalendarMath, pointsPerHour: Double = 56,
                              columnWidth: Double = OverlapV11.defaultWidth) -> RangeLayout {
@@ -238,7 +238,7 @@ public enum RangeLayoutBuilder {
             let endInstant = ev.end > ev.start ? ev.end.addingTimeInterval(-1) : ev.end
             // A timed event of 24 h or more is a multi-day span: it shows in the all-day lane, not as columns in the grid.
             // Shorter overnight events stay in the grid, split at midnight.
-            if isMultiDay(ev) {
+            if isMultiDay(ev, math: math) {
                 let a = math.daysBetween(days[0], ev.start)
                 let b = math.daysBetween(days[0], endInstant)
                 guard b >= 0, a < dayCount else { continue }

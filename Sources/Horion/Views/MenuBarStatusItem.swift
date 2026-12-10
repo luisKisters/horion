@@ -336,29 +336,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
     @objc private func openSettings() { MainWindow.show(); model.handle(.settings) }
     @objc private func quit() { NSApp.terminate(nil) }
-
-    // MARK: Debug
-
-    /// `--dump-menubar`: the item and the menu as text, one line per entry (submenus indented).
-    func dump() -> String {
-        rebuild(menu)
-        var lines = ["item: \(item.button?.attributedTitle.string.trimmingCharacters(in: .whitespaces) ?? "")\(item.button?.imagePosition == .imageOnly ? "[glyph]" : "")"]
-        func walk(_ m: NSMenu, _ depth: Int) {
-            for it in m.items where !it.isHidden {
-                let pad = String(repeating: "    ", count: depth)
-                if it.isSeparatorItem { lines.append(pad + "----"); continue }
-                var line = pad + (it.view == nil ? (it.attributedTitle?.string ?? it.title) : it.title).replacingOccurrences(of: "\t", with: " | ")
-                if let v = it.view as? MenuBarRowView, let hint = v.hintName { line += "  [\(hint)]" }
-                if !it.isEnabled { line += "  (disabled)" }
-                if it.state == .on { line += "  [checked]" }
-                if !it.keyEquivalent.isEmpty { line += "  [\u{2318}\(it.keyEquivalent.uppercased())]" }
-                lines.append(line)
-                if let sub = it.submenu { walk(sub, depth + 1) }
-            }
-        }
-        walk(menu, 0)
-        return lines.joined(separator: "\n")
-    }
 }
 
 /// A row menu entry and the event it acts on.
@@ -424,12 +401,6 @@ final class MenuBarRowView: NSView {
             }
         }.max() ?? 0
         return ceil(titleX + max(widest, 120) + trailing)
-    }
-
-    var hintName: String? {
-        guard case .event(let r) = content else { return nil }
-        if r.join, r.call != nil { return "join" }
-        return r.hint.map { $0 == .call ? "call" : "guests" }
     }
 
     /// The submenu arrow at the right edge, like a native item with a submenu. Returns its width.

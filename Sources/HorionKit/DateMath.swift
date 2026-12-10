@@ -79,6 +79,23 @@ public struct CalendarMath: Sendable {
                              matchingPolicy: .nextTime, repeatedTimePolicy: .first) ?? result
     }
 
+    /// `d` moved by whole days and by minutes on the wall clock, as the grid counts them. On a clock-change day
+    /// 01:00 plus 120 minutes is 03:00, not the 02:00 that elapsed time gives.
+    public func shift(_ d: Date, days: Int, minutes: Int) -> Date {
+        guard days != 0 || minutes != 0 else { return d }
+        let seconds = d.timeIntervalSince(calendar.dateInterval(of: .minute, for: d)?.start ?? d)   // an imported 09:00:45 keeps its 45 s
+        return date(on: addDays(startOfDay(d), days), minutes: minutesSinceMidnight(d) + minutes).addingTimeInterval(seconds)
+    }
+
+    /// The ISO week number of the week row that holds `d`, counted by the row's Monday. With a Sunday start, ISO puts the
+    /// row's Sunday in the week before; the other six days are in the week after.
+    public func weekNumber(_ d: Date) -> Int {
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = timeZone
+        let monday = addDays(startOfWeek(d), (2 - calendar.firstWeekday + 7) % 7)
+        return iso.component(.weekOfYear, from: monday)
+    }
+
     public func date(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? Date(timeIntervalSince1970: 0)
     }

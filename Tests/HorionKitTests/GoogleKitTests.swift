@@ -140,6 +140,65 @@ struct GoogleMappingTests {
         let l = try googleFixture("calendar-list", as: GCalendarList.self)
         #expect(l.items?.count == 3 && l.items?[0].primary == true && l.items?[2].accessRole == "reader")
     }
+
+    // HORION-20: a rule Horion cannot hold all of keeps the calendar's text, and writes send that text back
+    @Test func rulesHorionCannotHoldKeepTheirText() throws {
+        let lines = ["RRULE:FREQ=MONTHLY;BYDAY=1MO;COUNT=10", "RRULE:FREQ=MONTHLY;BYDAY=-1FR", "RRULE:FREQ=MONTHLY;BYMONTHDAY=15",
+                     "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1", "RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=TU",
+                     "RRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=2;BYDAY=SU,MO"]
+        var e = try #require(map(events()[0]))
+        for line in lines {
+            let r = try #require(RRule.parse(line))
+            e.recurrence = r
+            #expect(!r.isHeld && GoogleMapping.body(e, zone: berlin).recurrence == [line], "\(line)")
+        }
+        for line in ["RRULE:FREQ=WEEKLY;BYDAY=MO,TH", "RRULE:FREQ=WEEKLY;WKST=SU;BYDAY=TU", "RRULE:FREQ=DAILY;INTERVAL=3;UNTIL=20270101T000000Z"] {
+            #expect(RRule.parse(line)?.isHeld == true, "\(line)")
+        }
+        // a second rule makes the series one Horion cannot hold
+        #expect(RRule.recurrence(["RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=WEEKLY;BYDAY=FR"])?.isHeld == false)
+    }
+
+    @Test func aNewRuleKeepsTheSkippedDates() throws {
+        let skip = "EXDATE;TZID=Europe/Berlin:20261012T100000"
+        let g = GEvent(id: "s", summary: "Standup", start: GDateTime(dateTime: "2026-10-05T10:00:00+02:00", timeZone: "Europe/Berlin"),
+                       end: GDateTime(dateTime: "2026-10-05T10:15:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO", skip])
+        let old = try #require(map(g))
+        #expect(old.recurrence?.isHeld == true && old.recurrence == Recurrence(frequency: .weekly, weekdays: [2]), "equal to the menu's rule")
+        var new = old
+        new.recurrence = Recurrence(frequency: .weekly, interval: 2, weekdays: [2])
+        #expect(GoogleMapping.patch(old: old, new: new, zone: berlin)?.recurrence == ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", skip])
+        // this and following ends the old series and keeps the rest of its rule
+        #expect(RRule.ended(["RRULE:FREQ=MONTHLY;BYDAY=1MO;COUNT=10", skip], until: Date(timeIntervalSince1970: 1_800_000_000))
+                == ["RRULE:FREQ=MONTHLY;BYDAY=1MO;UNTIL=20270115T080000Z", skip])
+    }
+
+    @Test func thisAndFollowingKeepsGuestSettingsAndTheCount() throws {
+        let json = #"{"summary":"Board","guestsCanSeeOtherGuests":false,"guestsCanInviteOthers":false,"attachments":[{"fileUrl":"https://drive.google.com/x","title":"Agenda"}],"recurrence":["RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=10"]}"#
+        let m = try JSONDecoder().decode(GEvent.self, from: Data(json.utf8))
+        let t = GDateTime(dateTime: "2026-11-09T10:00:00+01:00", timeZone: "Europe/Berlin")
+        let g = GoogleMapping.following(m, change: GEvent(summary: "Board (moved)"), start: t, end: t, past: 5)
+        #expect(g.guestsCanSeeOtherGuests == false && g.guestsCanInviteOthers == false && g.attachments?.first?.title == "Agenda")
+        #expect(g.summary == "Board (moved)" && g.recurrence == ["RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=5"], "the 6th of 10: 5 left, not 10 more")
+    }
+
+    // CodeRabbit on #71: COUNT as the first part, added and skipped dates, and the all-day day in the calendar's zone
+    @Test func theCountOfASplitSeries() throws {
+        #expect(RRule.hasCount(["RRULE:COUNT=10;FREQ=WEEKLY"]) && RRule.hasCount(["RRULE:FREQ=WEEKLY;COUNT=10"]) && !RRule.hasCount(["RRULE:FREQ=WEEKLY"]))
+        let cut = RFC3339.date("2027-01-03T10:00:00Z")!
+        // daily from 1 Jan 10:00 UTC: 1 and 2 Jan are the rule's places before 3 Jan
+        // an added date: Google lists 1 Jan 10:00, 1 Jan 15:00 and 2 Jan
+        #expect(RRule.positions(instances: 3, lines: ["RRULE:FREQ=DAILY;COUNT=5", "RDATE:20270101T150000Z"], before: cut, zone: berlin) == 2)
+        // a skipped date (one before the cut, one after): Google lists only 1 Jan
+        let skipped = ["RRULE:FREQ=DAILY;COUNT=5", "EXDATE;TZID=Europe/Berlin:20270102T110000,20270104T110000"]
+        #expect(RRule.positions(instances: 1, lines: skipped, before: cut, zone: berlin) == 2)
+        #expect(RRule.dates(["EXDATE;VALUE=DATE:20270102"], "EXDATE", zone: berlin) == [RFC3339.day("2027-01-02", zone: berlin)!])
+        #expect(RRule.dates(["RDATE;VALUE=PERIOD:20270101T150000Z/PT1H"], "RDATE", zone: berlin) == [RFC3339.date("2027-01-01T15:00:00Z")!])
+        // an all-day Monday read at UTC midnight splits at Berlin's midnight, so that day itself is not counted
+        let utc = TimeZone(identifier: "UTC")!
+        let day = CalendarEvent(calendarID: "c", title: "x", start: RFC3339.day("2026-11-16", zone: utc)!, end: RFC3339.day("2026-11-17", zone: utc)!, isAllDay: true)
+        #expect(GoogleMapping.cutoff(day, appZone: utc, calendarZone: berlin) == RFC3339.date("2026-11-15T23:00:00Z")!)
+    }
 }
 
 @Suite("Google OAuth and PKCE")

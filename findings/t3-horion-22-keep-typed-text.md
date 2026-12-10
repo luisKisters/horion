@@ -1,0 +1,24 @@
+- 2026-12-10 | review | high | quit | The quit wait answered "quit" even when Google refused a write during the wait, so the edit was lost without a word | fixed: yes, quit stays open when a write is refused while it waits
+- 2026-12-10 | review | high | new event | After a failed draft save, making a new event overwrote the kept draft | fixed: yes, `createEvent` goes back to the kept draft
+- 2026-12-10 | review | high | quit | A draft that can never be saved blocked ⌘Q every time, with only a toast | fixed: yes, an alert offers Go back or Quit without saving
+- 2026-12-10 | review | medium | quit | A stopped quit with the window closed showed nothing | fixed: yes, the window comes forward
+- 2026-12-10 | review | medium | quit | Stopping quit after a failed text save kept nothing, as the text was already read back from the store | fixed: yes, quit no longer stops for it (the Bool returns are gone)
+- 2026-12-10 | review | medium | new event | After a failed draft save while selecting another event, the draft stays but is no longer the selected event; each later click tries the save again | no: rare (a failed save), the draft stays reachable in the grid
+- 2026-12-10 | review | medium | quit | Text in a time, date or video link field (`PanelCommitField`) and an open custom Repeat menu are not saved on ⌘Q | no: other fields than the ticket names, new ticket
+- 2026-12-10 | review | low | quit | Typing or a second ⌘Q during the 10 s wait is not handled (a guess, not checked) | no: not shown to happen
+- 2026-12-10 | review | low | quit | `isWriting` also counts the read of a series rule, so quit can wait for it | no: short and bounded by 10 s
+- 2026-12-10 | review | low | quit | One counter of writes in `GoogleStore.run` would be smaller than the derived `isWriting` | no: `run` is changed by HORION-23 (PR #69); after it, `isWriting` can become `!openWrites.isEmpty`
+- 2026-12-10 | missed by check | high | quit | Quit lost typed text and new events: no test or tour presses ⌘Q, and the comment on `flushPendingEdit` said quit called it
+- 2026-12-10 | review | medium | quit | CodeRabbit: the count of refused writes was taken after the quit dialog, so a write refused while the dialog was open did not stop quit | fixed: yes, counted at the start of quit
+- 2026-12-10 | review | medium | quit | CodeRabbit: after the 10 s wait a refused write still let the app quit | fixed: yes, `mayQuit`, with a test
+- 2026-12-10 | review | high | Google sync | CodeRabbit: a new event that Google refuses is dropped after its draft was closed, also on quit | fixed: yes, it comes back as the draft, with edits made meanwhile; not when it was deleted or undone meanwhile
+- 2026-12-10 | review | low | new event | CodeRabbit: a click on a kept draft block did not open it again | fixed: yes, the click selects it
+- 2026-12-10 | review | high | Google sync | A refused new event is still lost when another draft is open at that moment, or when several inserts fail at once | no: needs a queue of refused events, follow-up
+- 2026-12-10 | review | medium | quit | After PR #69, a held change that Google refuses does not count as a refused write (`report` replaces `onError`), so after 10 s quit can still go | no: the code for it comes with #69; on rebase, count failures in `GoogleStore.run` or check `panelState.sending`
+- 2026-12-10 | review | medium | Google sync | With PR #69, a held send on a new event whose insert fails leaves a stale `unsent` entry, so the quit dialog cannot send it | no: part of #69's change, fix on rebase in `restoreDraft`
+- 2026-12-10 | review | low | undo | After a refused insert comes back as the draft, its `.created` entry stays on the undo stack and ⌘Z does nothing | no: needs a change to `UndoStack` in HorionKit
+- 2026-12-10 | review | low | new event | A restored draft on another week shows in the panel but not in the grid | no: rare, follow-up
+- 2026-12-10 | review | low | Google sync | When the account is removed while an insert is on the way, the typed event is lost without a message | no: rare, follow-up
+- 2026-12-10 | review | medium | quit | CodeRabbit (round 2): after the 10 s wait, quit can go while a held change is in `unsent` | no: not real on this branch (the quit dialog sends every held change first, and no input arrives during the wait); after PR #69 it is a change sent but not answered, and 10 s is the ticket's rule
+- 2026-12-10 | review | medium | Google sync | CodeRabbit (round 2): text typed into a refused new event in its last 0.6 s was lost, as the pending edit pointed at the temporary id | fixed: yes, `restoreDraft` takes the pending edit along, with a test
+- 2026-12-10 | review | medium | Google sync | CodeRabbit (round 2): a sync round between an edit and the refusal dropped the temporary event, so the restored draft lost the edit | fixed: yes, the queued edit comes first, with a test

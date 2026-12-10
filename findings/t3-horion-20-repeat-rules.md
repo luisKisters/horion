@@ -1,0 +1,21 @@
+# Findings: t3/horion-20-repeat-rules
+
+- 2026-12-10 | missed by check | high | Google sync | G2: rule writes dropped COUNT, BYDAY=1MO, BYMONTHDAY, BYSETPOS and skipped dates | yes. The tests only used rules that the four fields can hold, so nothing could fail. New tests use rules the fields cannot hold.
+- 2026-12-10 | review | high | Google sync | Skipped dates were lost on the second rule change: the store caches the menu's rule, which has no dates | yes: the Repeat menu's new rule takes the series' dates (`writeRule`), with a test
+- 2026-12-10 | review | medium | event panel | A Google instance whose series rule is not loaded yet had an editable Repeat row, so a step could overwrite an unknown rule | yes: `CalendarEvent.ruleEditable` is false until the rule is known
+- 2026-12-10 | review | medium | Google sync | The count for "this and following" on a COUNT series can be off: Google's instances list leaves out EXDATE dates, filters by the current start and not `originalStartTime`, and an all-day series in a zone east of the Mac can count the edited day | no: rare cases, a bigger change; said in the PR
+- 2026-12-10 | review | low | macOS calendars | Only the first EventKit rule is checked; an event with two rules shows as editable | no: EventKit events with two rules are very rare
+- 2026-12-10 | review | low | macOS calendars | Not tested: Calendar.app may save plain "Monthly" with a day of the month; such a rule now shows as "Custom rule", read-only, with no link | no: needs a real iCloud calendar to check
+- 2026-12-10 | review | low | macOS calendars | Not tested: EventKit "this and following" on a COUNT rule may start the count again (G8 for macOS calendars) | no: EventKit splits the series itself; out of this ticket
+- 2026-12-10 | review | low | event panel | "Edit in Google Calendar" is not a keyboard stop, and it also shows to guests who cannot edit | no: small; a design question
+- 2026-12-10 | review | low | Google sync | A rule that Horion cannot read at all (FREQ=HOURLY, only RDATE lines) is not ended by "this and following" | no: Google Calendar does not make such rules
+- 2026-12-10 | review | low | Google sync | Pre-existing: undo of a deleted single occurrence calls create with the series rule (HORION-21); it now also copies COUNT and the skipped dates | no: HORION-21
+- 2026-12-10 | review | low | Google sync | Not sure: after "all events" moves the time of day, EXDATE lines keep the old time and may no longer match | no: pre-existing, not checked against Google
+- 2026-12-10 | review | low | code | `EventKitStore.swift` grows from 495 to 511 lines | no: split left out to keep the diff small while other PRs change files nearby; said in the PR
+- 2026-12-10 | review | low | code | `RRule.ended`, `counted` and `hasCount` each split a rule line by ";" | no: three short functions read more clearly than one shared helper
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #71 (GoogleMapping.swift:316): `RRule.hasCount` missed COUNT as the first part of a rule, so the new series kept the full count | yes, with a test
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #71 (GoogleCalendarAPI.swift:122): an all-day split counted at the app zone's midnight, not the calendar zone's, so the edited day itself could be counted | yes: `GoogleMapping.cutoff`, with a test; the old series now ends at the same cutoff
+- 2026-12-10 | review | medium | Google sync | CodeRabbit #71 (GoogleStore.swift:373): added dates (RDATE) were counted as places of the rule, skipped dates (EXDATE) were not | yes: `RRule.positions`, with a test
+- 2026-12-10 | review | low | event panel | CodeRabbit #71 (PanelDetailView.swift:165): "Edit in Google Calendar" is not a keyboard stop | no: a new panel stop is more than a few lines; follow-up PR
+- 2026-12-10 | review | medium | Google sync | Not sure: an EXDATE that no longer falls on the rule (after the whole series moved its time) or that removes an added date is still counted as a place, and Google may also list a skipped date as a cancelled occurrence; each makes the new count 1 too small | no: needs a real Google account to check
+- 2026-12-10 | review | low | Google sync | Pre-existing: "Delete this and following" on an all-day series ends it at the app zone's midnight, not the calendar zone's | no: outside this ticket's write paths; follow-up

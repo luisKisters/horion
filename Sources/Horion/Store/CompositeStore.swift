@@ -87,7 +87,9 @@ final class CompositeStore: CalendarStore {
         let uids = googleUIDs
         return list.filter { !hidden.contains($0.calendarID) && !($0.externalID.map(uids.contains) ?? false) }
     }
-    private var googleUIDs: Set<String> { Set(google.flatMap { $0.externalIDs }) }
+    private var googleUIDs: Set<String> { Set(google.flatMap { $0.externalIDs(hiding: hiddenCalendarIDs) }) }
+    /// The calendars the user hid (`AppModel`): their Google events do not hide the EventKit copies.
+    var hiddenCalendarIDs: Set<String> = []
 
     func events(in range: DateInterval) -> [CalendarEvent] {
         let b = visible(base.events(in: range))
@@ -106,6 +108,9 @@ final class CompositeStore: CalendarStore {
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try owner(event.calendarID).create(event, notify: notify) }
     func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try route(event).update(event, span: span, notify: notify) }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try route(event).delete(event, span: span, notify: notify) }
+    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
+        try route(edited).send(edited, base: base, span: span, notify: notify, done: done)
+    }
     func series(of event: CalendarEvent) -> [CalendarEvent] { route(event).series(of: event) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }

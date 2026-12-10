@@ -188,8 +188,9 @@ extension WalkthroughV4 {
             d.click(at: p) { HoverProbe.shared.target = nil; m.sendUnsent(notify: true) }
         }
         waitGoogle(d, m)
-        d.check(m.selectedUnsent == nil && m.toast?.text.hasPrefix("PATCH /calendars/…/events/wg?sendUpdates=all") == true,
-                "PATCH … sendUpdates=all: \(m.toast?.text ?? "-")")
+        let sent = (m.store as? CompositeStore)?.google.first?.requestLog.last
+        d.check(m.selectedUnsent == nil && m.toast?.text == "Update sent" && sent?.hasPrefix("PATCH /calendars/…/events/wg?sendUpdates=all") == true,
+                "Update sent, after Google took PATCH … sendUpdates=all: \(sent ?? "-")")
         let stored = m.store.searchCorpus(around: m.now).first { $0.id == m.selectedEventID }
         d.check(stored?.title == "Flat dinner and games", "Google has the new title")
         d.hold(2.4)

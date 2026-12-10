@@ -31,6 +31,26 @@ struct PanelFixTests {
         #expect(!inStore(m, e.id))
     }
 
+    @Test func undoOfANewRepeatingEventRemovesTheWholeSeries() {
+        let m = makeModel()
+        let e = draft(m)
+        m.updateSelected { $0.title = "Undo series check" }
+        m.setSelectedRecurrence(RepeatRules.rule(.weekly, start: e.start, math: m.math))
+        m.saveDraft()
+        #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Undo series check" }.count > 1)
+        m.undo()
+        #expect(m.store.searchCorpus(around: m.now).allSatisfy { $0.title != "Undo series check" })
+        // the rule taken off after the save, the event off screen: undo still removes it
+        let f = draft(m)
+        m.setSelectedRecurrence(RepeatRules.rule(.weekly, start: f.start, math: m.math))
+        m.saveDraft()
+        m.select(eventID: f.id)
+        m.setSelectedRecurrence(nil)
+        m.goTo(day: m.math.addDays(f.start, 70))
+        m.undo()
+        #expect(!inStore(m, f.id))
+    }
+
     @Test func discardingNeverWrites() {
         let m = makeModel()
         let e = draft(m)

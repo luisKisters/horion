@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews every PR. It does not block a merge: its open comments go into a follow-up PR (AGENTS.md).
+# It reads AGENTS.md and CLAUDE.md as the repo's rules by default (knowledge_base.code_guidelines).
+reviews:
+  profile: chill
+  path_filters:
+    # Mockups and renders are not code.
+    - "!design/**"
+    - "!artifacts/**"
+  path_instructions:
+    - path: "**/*.swift"
+      instructions: >-
+        Colours only from Theme.swift, type only from Typeface.swift, radii only from Radius, animations only
+        through Motion. No third-party packages. A file longer than 500 lines needs a reason in the PR.
+        A logic fix (recurrence, time zones, overlap, sync) needs a test that fails without the fix.
+        Report bugs and risks, not style.
+    - path: ".github/workflows/**"
+      instructions: >-
+        The job `verify` is the required check on main. It must report on every non-draft PR.
+        A skipped job counts as passed, so a failure must never turn into a skip.

@@ -105,7 +105,8 @@ public enum MenuBarMenu {
                              colorHex: (CalendarEvent) -> String) -> MenuBarMenuModel {
         let math = fmt.math
         let today = math.startOfDay(now)
-        let t = math.date(on: today, minutes: math.minutesSinceMidnight(now))   // the clock in whole minutes
+        // The clock in whole minutes. Round the moment, not the wall clock: the repeated hour of a clock change has two 02:30s.
+        let t = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
         // The same event in two calendars (same title, start, end) is one row; the second calendar's colour goes on its bar.
         var shown: [CalendarEvent] = [], second: [String: String] = [:]
         for e in events where e.status != .declined {
