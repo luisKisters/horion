@@ -50,7 +50,8 @@ final class EventKitStore: CalendarStore {
     }
 
     func requestAccess() async {
-        _ = try? await store.requestFullAccessToEvents()
+        do { let granted = try await store.requestFullAccessToEvents(); Log.notice(.store, "eventkit access", .flag("granted", granted)) }
+        catch { Log.error(.store, "eventkit access failed", .error(error)) }
         reloadCalendars()
         onChange?()
     }
@@ -301,7 +302,7 @@ final class EventKitStore: CalendarStore {
         let ek = EKEvent(eventStore: store)
         ek.calendar = store.calendar(withIdentifier: event.calendarID) ?? store.defaultCalendarForNewEvents
         apply(event, to: ek)
-        try store.save(ek, span: .thisEvent, commit: true)
+        try Log.check(.store, "eventkit create", .id(event.id)) { try store.save(ek, span: .thisEvent, commit: true) }
         return convert(ek)
     }
 
@@ -314,11 +315,11 @@ final class EventKitStore: CalendarStore {
             shifted.start = master.startDate.addingTimeInterval(delta)
             shifted.end = shifted.start.addingTimeInterval(event.end.timeIntervalSince(event.start))
             apply(shifted, to: master)
-            try store.save(master, span: .futureEvents, commit: true)
+            try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             return convert(master)
         }
         apply(event, to: ek)
-        try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true)
+        try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true) }
         return convert(ek)
     }
 
@@ -326,7 +327,7 @@ final class EventKitStore: CalendarStore {
     func delete(_ event: CalendarEvent, span: EditSpan) throws {
         guard let ek = cache[event.id] else { return }
         guard let ident = ek.eventIdentifier, let start = ek.startDate, let end = ek.endDate else {
-            try store.remove(ek, span: .thisEvent, commit: true); cache[event.id] = nil; return
+            try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; cache[event.id] = nil; return
         }
         let token = UUID()
         var record = DeleteRecord(id: event.id, seriesID: event.seriesID, span: span, from: event.start, identifier: ident, events: [event])
@@ -484,8 +485,10 @@ private final class Writer: @unchecked Sendable {
                 if span == .all { try store.remove(first, span: .futureEvents, commit: true) }
                 else if let ev = occurrence(t) { try store.remove(ev, span: .futureEvents, commit: true) }
             }
+            Log.notice(.store, "eventkit delete ok", .id(t.identifier), .span(span))
             return true
         } catch {
+            Log.error(.store, "eventkit delete failed", .id(t.identifier), .span(span), .error(error))
             snapshots[token] = nil
             store.reset()
             return false
@@ -501,9 +504,11 @@ private final class Writer: @unchecked Sendable {
                 try store.save(first, span: .futureEvents, commit: true)
             } else if let e = snap.make(in: store) {
                 try store.save(e, span: .futureEvents, commit: true)
-            } else { return false }
+            } else { Log.error(.store, "eventkit undo delete: no calendar", .id(identifier)); return false }
+            Log.notice(.store, "eventkit undo delete ok", .id(identifier))
             return true
         } catch {
+            Log.error(.store, "eventkit undo delete failed", .id(identifier), .error(error))
             store.reset()
             return false
         }

@@ -37,6 +37,7 @@ final class GoogleStore: CalendarStore {
     private var refs: [String: (cal: String, gid: String)] = [:]
     private(set) var inFlight = 0
     private(set) var isSyncing = false
+    private var syncStarted = ContinuousClock.now
     private(set) var lastSync: Date?
     private(set) var lastError: String?
     /// The last round's errors per Google calendar id (the other calendars still synced).
@@ -132,6 +133,8 @@ final class GoogleStore: CalendarStore {
     func sync() {
         guard !isSyncing, !isClosed else { return }
         isSyncing = true
+        syncStarted = .now
+        Log.notice(.sync, "google round start", .id(accountID))
         writesDuringSync = []
         inFlight += 1
         let api = api, start = syncs, window = window()
@@ -150,6 +153,7 @@ final class GoogleStore: CalendarStore {
                             do {
                                 if s.apply(try await api.events(calendarID: c.id, request: r, window: r.isFull ? window : nil)) { break }
                             } catch GoogleCalendarAPI.APIError.gone {
+                                Log.notice(.sync, "google sync token expired, full sync", .id(c.id))
                                 s.gone()
                                 resets += 1
                                 if resets > 1 { throw GoogleCalendarAPI.APIError.gone }
@@ -159,6 +163,7 @@ final class GoogleStore: CalendarStore {
                     } catch GoogleCalendarAPI.APIError.needsReconnect {
                         throw GoogleCalendarAPI.APIError.needsReconnect
                     } catch {
+                        Log.error(.sync, "google calendar did not sync", .id(c.id), .error(error))
                         errors[c.id] = "\(error)"
                     }
                 }
@@ -175,6 +180,7 @@ final class GoogleStore: CalendarStore {
             guard !s.isClosed else { return }
             switch r {
             case .success(let res):
+                Log.notice(.sync, "google round done", .id(s.accountID), .n("calendars", res.calendars.count), .n("failed", res.errors.count), .ms(since: s.syncStarted))
                 s.calendars = res.calendars
                 // per calendar into the live state: a calendar that failed keeps its own; our writes since the round began win
                 var next: [String: GoogleCalendarSync] = [:]
@@ -202,6 +208,7 @@ final class GoogleStore: CalendarStore {
                 s.lastError = res.errors.isEmpty ? nil : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
                 s.rebuild(); s.saveCache(); s.onChange?()
             case .failure(let e):
+                Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
                 s.writesDuringSync = []
                 if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
                 s.lastError = "\(e)"
@@ -252,6 +259,7 @@ final class GoogleStore: CalendarStore {
         for (id, e) in shows { openWrites[id] = (token, e) }
         let log = api.log
         let before = log.count
+        let started = ContinuousClock.now, first = shows.keys.first ?? ""   // one of the events of a series write
         Task.detached {
             let r: Result<T, Error>
             do { r = .success(try await work()) } catch { r = .failure(error) }
@@ -267,8 +275,11 @@ final class GoogleStore: CalendarStore {
                 }
                 var why: String?
                 switch r {
-                case .success(let v): done(v)
+                case .success(let v):
+                    Log.notice(.google, shows.isEmpty ? "google read ok" : "google write ok", .id(first), .n("events", shows.count), .ms(since: started))
+                    done(v)
                 case .failure(let e):
+                    Log.error(.google, shows.isEmpty ? "google read failed" : "google write failed", .id(first), .n("events", shows.count), .error(e), .ms(since: started))
                     s.lastError = "\(e)"
                     if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
                     failed()
@@ -335,6 +346,7 @@ final class GoogleStore: CalendarStore {
         temp.id = eventID(cal, "local-" + UUID().uuidString)
         let tempID = temp.id
         pendingInserts.insert(tempID)
+        Log.notice(.store, "google create", .id(tempID), .flag("notify", notify))
         local(temp)
         let api = api
         if body.recurrence != nil { after(1) { [weak self] in self?.sync() } }
@@ -347,8 +359,10 @@ final class GoogleStore: CalendarStore {
                 self.rebuild()
                 // what happened to it while the insert was on the way
                 if let w = self.waiting.removeValue(forKey: tempID), let now = self.byID[tempID] {
-                    if let n = w.deleteNotify { try? self.delete(now, span: .this, notify: n) }
-                    else if let edit = w.edit { var e = edit.event; e.id = tempID; _ = try? self.write(e, span: .this, notify: edit.notify, base: nil, report: edit.report) }
+                    do {
+                        if let n = w.deleteNotify { try self.delete(now, span: .this, notify: n) }
+                        else if let edit = w.edit { var e = edit.event; e.id = tempID; _ = try self.write(e, span: .this, notify: edit.notify, base: nil, report: edit.report) }
+                    } catch { Log.error(.store, "google held write failed", .id(tempID), .error(error)) }
                 }
             },
             failed: { [weak self] in
@@ -393,6 +407,7 @@ final class GoogleStore: CalendarStore {
 
     /// `base`: what the change is compared with (nil: the event as it is here now). `report`: told how it went.
     private func write(_ event: CalendarEvent, span: EditSpan, notify: Bool, base: CalendarEvent?, report: Report?) throws -> CalendarEvent {
+        Log.notice(.store, "google update", .id(event.id), .span(span), .flag("notify", notify))
         if pendingInserts.contains(event.id) {
             // not at Google yet: kept here and sent once the insert has come back
             guard googleCalendar(event.calendarID) != nil else { throw NotGoogle() }
@@ -488,7 +503,9 @@ final class GoogleStore: CalendarStore {
                     // the old one surely did not end (so a second Send does not make a third series)
                     guard let now = try? await api.get(calendarID: cal, eventID: master) else { throw error }
                     if now.recurrence == ended { return g }
-                    if let id = g.id { try? await api.delete(calendarID: cal, eventID: id, notify: notify) }
+                    if let id = g.id {
+                        do { try await api.delete(calendarID: cal, eventID: id, notify: notify) } catch { Log.error(.google, "google undo of new series failed", .id(id), .error(error)) }
+                    }
                     throw error
                 }
                 return g
@@ -520,6 +537,7 @@ final class GoogleStore: CalendarStore {
     func delete(_ event: CalendarEvent, span: EditSpan) throws { try delete(event, span: span, notify: false) }
 
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
+        Log.notice(.store, "google delete", .id(event.id), .span(span), .flag("notify", notify))
         if pendingInserts.contains(event.id) {
             dropLocal(event.id)
             openWrites[event.id]?.event = nil
@@ -611,18 +629,24 @@ final class GoogleStore: CalendarStore {
     }
 
     private func loadCache() {
-        guard let u = cacheURL, let d = try? Data(contentsOf: u), let c = try? JSONDecoder().decode(Cache.self, from: d) else { return }
+        guard let u = cacheURL, let d = try? Data(contentsOf: u) else { return }
+        let c: Cache
+        do { c = try JSONDecoder().decode(Cache.self, from: d) } catch { Log.error(.store, "google cache unreadable", .id(accountID), .error(error)); return }
         calendars = c.calendars; syncs = c.syncs
         rebuild()
     }
 
     private func saveCache() {
-        guard !isClosed, let u = cacheURL, let d = try? JSONEncoder().encode(Cache(calendars: calendars, syncs: syncs)) else { return }
-        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? d.write(to: u, options: .atomic)
+        guard !isClosed, let u = cacheURL else { return }
+        do {
+            let d = try JSONEncoder().encode(Cache(calendars: calendars, syncs: syncs))
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try d.write(to: u, options: .atomic)
+        } catch { Log.error(.store, "google cache not saved", .id(accountID), .error(error)) }
     }
 
     func deleteCache() {
-        if let u = cacheURL { try? FileManager.default.removeItem(at: u) }
+        guard let u = cacheURL else { return }
+        do { try FileManager.default.removeItem(at: u) } catch CocoaError.fileNoSuchFile {} catch { Log.error(.store, "google cache not deleted", .id(accountID), .error(error)) }
     }
 }

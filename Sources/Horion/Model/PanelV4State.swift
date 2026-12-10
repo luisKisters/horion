@@ -221,6 +221,7 @@ extension AppModel {
                 if why == nil { self.showToast(notify ? "Update sent" : "Saved without sending") }
             }
         } catch {
+            Log.error(.ui, "send held change failed", .id(id), .span(span), .error(error))
             panelState.sending.remove(id)
             showToast("Could not save event. Your changes are kept.")
             return false
@@ -343,7 +344,7 @@ extension AppModel {
             commit(r.edited, span: .this, old: r.old)
         } else {
             // undo moves one occurrence back: not offered for a change to several
-            do { _ = try store.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { showToast("Could not save event"); storeChanged() }
+            do { _ = try store.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { Log.error(.ui, "save event failed", .id(id), .span(span), .error(error)); showToast("Could not save event"); storeChanged() }
         }
     }
 
@@ -387,7 +388,7 @@ extension AppModel {
             e.status = s
         }
         flushPendingEdit()
-        do { try store.update(e, span: .this) } catch { showToast("Could not save your reply") }
+        do { try store.update(e, span: .this) } catch { Log.error(.ui, "save reply failed", .id(e.id), .error(error)); showToast("Could not save your reply") }
         storeChanged()
     }
 

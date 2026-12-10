@@ -95,6 +95,7 @@ actor GoogleTokenProvider {
             let answer: (Data, Int)
             do { answer = try await http.send(r) } catch {
                 if attempt < 3 { try? await Task.sleep(nanoseconds: retryDelay); continue }
+                Log.error(.auth, "token refresh failed", .error(error), .n("attempts", attempt))
                 throw error
             }
             let (d, status) = answer
@@ -102,10 +103,12 @@ actor GoogleTokenProvider {
             if status == 200, let t = try? JSONDecoder().decode(GoogleOAuth.TokenResponse.self, from: d) {
                 access = (t.access_token, Date().addingTimeInterval(Double(t.expires_in ?? 3600) - 60))
                 if let rt = t.refresh_token, rt != refreshToken { refreshToken = rt; onRotate(rt) }
+                Log.notice(.auth, "token refresh ok", .n("attempts", attempt))
                 return t.access_token
             }
             let err = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["error"] as? String
-            if err == "invalid_grant" || status == 401 { throw GoogleCalendarAPI.APIError.needsReconnect }
+            if err == "invalid_grant" || status == 401 { Log.error(.auth, "token refresh refused, sign in again", .n("http", status)); throw GoogleCalendarAPI.APIError.needsReconnect }
+            Log.error(.auth, "token refresh failed", .n("http", status), .n("attempts", attempt))
             throw GoogleCalendarAPI.APIError.status(status, String(decoding: d.prefix(200), as: UTF8.self))
         }
     }
@@ -116,7 +119,8 @@ actor GoogleTokenProvider {
         r.httpMethod = "POST"
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         r.httpBody = GoogleOAuth.form(["token": refreshToken])
-        _ = try? await http.send(r)
+        do { let (_, status) = try await http.send(r); Log.notice(.auth, "token revoke", .n("http", status)) }
+        catch { Log.error(.auth, "token revoke failed", .error(error)) }
     }
 }
 

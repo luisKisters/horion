@@ -701,7 +701,7 @@ final class AppModel {
             eventsByID[saved.id] = saved
             if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
-        } catch { showToast("Could not save event"); storeChanged() }
+        } catch { Log.error(.ui, "save event failed", .id(e.id), .span(span), .error(error)); showToast("Could not save event"); storeChanged() }
     }
 
     func requestDeleteSelected() {
@@ -736,7 +736,7 @@ final class AppModel {
                 showToast("Deleted \(title)", undo: true)
             }
             return true
-        } catch { showToast("Could not delete event"); return false }
+        } catch { Log.error(.ui, "delete event failed", .id(e.id), .span(span), .error(error)); showToast("Could not delete event"); return false }
     }
 
     func undo() {
@@ -748,20 +748,24 @@ final class AppModel {
         case .created(let e):
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
             let cur = event(id: e.id) ?? e
-            do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { showToast("Could not undo") }
+            do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { Log.error(.ui, "undo create failed", .id(cur.id), .error(error)); showToast("Could not undo") }
             if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); selectedEventID = e.id
         case .deleted(let es):
             // each comes back as a single event: with its series' rule, a real store would make a second series
-            let made = es.compactMap { e -> CalendarEvent? in var single = e; single.recurrence = nil; return try? store.create(single) }
+            let made = es.compactMap { e -> CalendarEvent? in
+                var single = e; single.recurrence = nil
+                do { return try store.create(single) } catch { Log.error(.ui, "undo delete failed", .id(e.id), .error(error)); return nil }
+            }
             if made.count < es.count { showToast("Could not undo") }
             selectedEventID = made.first?.id ?? es.first?.id
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             var cur = event(id: new.id) ?? new
             cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
-            if let saved = try? store.update(cur, span: .this) { eventsByID[saved.id] = saved; selectedEventID = saved.id } else { showToast("Could not undo") }
+            do { let saved = try store.update(cur, span: .this); eventsByID[saved.id] = saved; selectedEventID = saved.id }
+            catch { Log.error(.ui, "undo move failed", .id(cur.id), .error(error)); showToast("Could not undo") }
         }
     }
 
