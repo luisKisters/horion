@@ -31,6 +31,17 @@ struct PanelFixTests {
         #expect(!inStore(m, e.id))
     }
 
+    @Test func undoOfANewRepeatingEventRemovesTheWholeSeries() {
+        let m = makeModel()
+        let e = draft(m)
+        m.updateSelected { $0.title = "Undo series check" }
+        m.setSelectedRecurrence(RepeatRules.rule(.weekly, start: e.start, math: m.math))
+        m.saveDraft()
+        #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Undo series check" }.count > 1)
+        m.undo()
+        #expect(m.store.searchCorpus(around: m.now).allSatisfy { $0.title != "Undo series check" })
+    }
+
     @Test func discardingNeverWrites() {
         let m = makeModel()
         let e = draft(m)

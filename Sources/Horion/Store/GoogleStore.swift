@@ -410,7 +410,7 @@ final class GoogleStore: CalendarStore {
         }
         guard let ref = refs[event.id] else { dropLocal(event.id); return }
         let api = api, cal = ref.cal
-        let removed = span == .this ? [event] : series(of: event).filter { span == .all || $0.start >= event.start }
+        let removed = span == .this ? [event] : series(of: byID[event.id] ?? event).filter { span == .all || $0.start >= event.start }
         for e in removed { dropLocal(e.id) }
         let restore: @MainActor () -> Void = { [weak self] in for e in removed { self?.local(e) } }
         let master = syncs[cal]?.items[ref.gid]?.recurringEventId ?? ref.gid

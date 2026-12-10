@@ -373,6 +373,20 @@ extension GoogleStoreTests {
         #expect(m.toast?.text.contains("cannot be undone") == true)
     }
 
+    @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {
+        let m = makeModelV4Composite()
+        let g = try #require(m.connectDemoGoogle())
+        let http = try #require(g.api.http as? FakeHTTPClient)
+        // an occurrence carries its series' rule (`loadRecurrence`)
+        var run = try #require(g.searchCorpus(around: m.now).first { $0.title == "Long run" })
+        run.seriesID = run.seriesID ?? "series"; run.recurrence = Recurrence(frequency: .weekly, weekdays: [1])
+        #expect(m.delete(run, span: .this, notify: false))
+        m.undo()
+        while !g.isIdleNow { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
+        #expect(post.json?["summary"] as? String == "Long run" && post.json?["recurrence"] == nil)
+    }
+
     @Test func compositeIsAuthorizedWithGoogleAlone() async {
         let c = CompositeStore(base: DemoStore(authorization: .denied))
         #expect(c.authorization == .denied)
