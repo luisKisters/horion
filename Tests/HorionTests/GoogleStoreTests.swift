@@ -79,6 +79,28 @@ struct GoogleStoreTests {
         #expect(event(s, "wg")?.attendees.contains { $0.email == "kim.lindqvist@example.org" && $0.name == "Kim Lindqvist" } == true)
     }
 
+    /// HORION-45: an email reminder shows no notification, and a change to the reminders keeps it at Google.
+    @Test func emailRemindersStayWhenTheRemindersChange() async throws {
+        let seeded = DemoGoogleServer()
+        let (s, http) = await store { sent in
+            // the event list, with an email reminder one day before Flat dinner
+            guard sent.method == "GET", sent.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(sent),
+                  var page = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
+            for i in (page.items ?? []).indices where page.items?[i].id == "wg" {
+                page.items?[i].reminders?.overrides?.append(GReminder(method: "email", minutes: 1440))
+            }
+            return ((try? JSONEncoder().encode(page)) ?? data, 200)
+        }
+        var e = try #require(event(s, "wg"))
+        #expect(!e.reminders.isEmpty && !e.reminders.contains(1440))
+        e.reminders = [5]
+        try s.update(e, span: .this, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { $0.method == "PATCH" })
+        let overrides = (p.json?["reminders"] as? [String: Any])?["overrides"] as? [[String: Any]]
+        #expect(overrides?.map { "\($0["method"] ?? "") \($0["minutes"] ?? "")" } == ["popup 5", "email 1440"])
+    }
+
     @Test func newMeetLinkUsesConferenceDataVersion1() async throws {
         let (s, http) = await store()
         var e = try #require(event(s, "g1"))     // Long run: no call
@@ -209,6 +231,30 @@ struct GoogleStoreTests {
         s.sync(); await s.idle()
         let offline = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: FakeHTTPClient { _ in (Data(), 503) }, token: { "t" }), zone: zone, cacheURL: url)
         #expect(offline.searchCorpus(around: .now).count == s.searchCorpus(around: .now).count && offline.accounts == s.accounts)
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// HORION-45: a cache from before still has the email default in the sync's minutes; the calendar list (with methods) wins.
+    @Test func anOldCacheShowsNoEmailDefault() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("horion-google-\(UUID().uuidString)")
+        let url = dir.appendingPathComponent("cache.json")
+        let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: DemoGoogleServer().client, token: { "t" }), zone: zone, cacheURL: url)
+        s.deliver = GoogleStore.taskDeliver
+        s.sync(); await s.idle()
+        // the cache as an older Horion wrote it: Flat dinner uses the defaults, 10 min popup and an email one day before
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var cals = try #require(json["calendars"] as? [[String: Any]])
+        for i in cals.indices { cals[i]["defaultReminders"] = [["method": "popup", "minutes": 10], ["method": "email", "minutes": 1440]] }
+        var syncs = try #require(json["syncs"] as? [String: [String: Any]])
+        for (k, var v) in syncs {
+            v["defaultReminders"] = [10, 1440]
+            if var items = v["items"] as? [String: [String: Any]], items["wg"] != nil { items["wg"]?["reminders"] = ["useDefault": true]; v["items"] = items }
+            syncs[k] = v
+        }
+        json["calendars"] = cals; json["syncs"] = syncs
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+        let offline = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: FakeHTTPClient { _ in (Data(), 503) }, token: { "t" }), zone: zone, cacheURL: url)
+        #expect(event(offline, "wg")?.reminders == [10])
         try? FileManager.default.removeItem(at: dir)
     }
 
@@ -408,6 +454,34 @@ extension GoogleStoreTests {
         let trim = try #require(http.sent.last { $0.method == "PATCH" && $0.path.hasSuffix("/events/g1") })
         let rule = try #require((trim.json?["recurrence"] as? [String])?.first.flatMap(RRule.parse))
         #expect(rule.until == old.start.addingTimeInterval(-1) && trim.query["sendUpdates"] == "none")
+    }
+
+    /// HORION-45: a series change keeps the main event's email reminder, not the opened occurrence's own one.
+    @Test func seriesChangesKeepTheMainEventsEmailReminders() async throws {
+        let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
+                            end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"),
+                            reminders: GReminders(useDefault: false, overrides: [GReminder(minutes: 10), GReminder(method: "email", minutes: 1440)]),
+                            recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU"])
+        let seeded = DemoGoogleServer()
+        for span in [EditSpan.all, .future] {
+            let (s, http) = await store { r in
+                if r.method == "GET" && r.path.hasSuffix("/events/g1") { return ((try? JSONEncoder().encode(master)) ?? Data(), 200) }
+                // the opened occurrence has its own email reminder one hour before
+                guard r.method == "GET", r.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(r),
+                      var page = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
+                for i in (page.items ?? []).indices where page.items?[i].id == "g1" {
+                    page.items?[i].reminders?.overrides?.append(GReminder(method: "email", minutes: 60))
+                }
+                return ((try? JSONEncoder().encode(page)) ?? data, 200)
+            }
+            var e = try #require(event(s, "g1"))
+            e.reminders = [5]
+            try s.update(e, span: span, notify: false)
+            await s.idle()
+            let sent = try #require(http.sent.last { span == .all ? $0.method == "PATCH" && $0.json?["reminders"] != nil : $0.method == "POST" })
+            let overrides = (sent.json?["reminders"] as? [String: Any])?["overrides"] as? [[String: Any]]
+            #expect(overrides?.map { "\($0["method"] ?? "") \($0["minutes"] ?? "")" } == ["popup 5", "email 1440"], "\(span)")
+        }
     }
 
     @Test func thisAndFollowingOfACountedSeriesRepeatsOnlyWhatIsLeft() async throws {

@@ -40,7 +40,7 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     /// Applies one page. Returns true when the round is done (the page had the next sync token).
     @discardableResult
     public mutating func apply(_ page: GEventsPage) -> Bool {
-        if let d = page.defaultReminders { defaultReminders = d.map(\.minutes) }
+        if let d = page.defaultReminders { defaultReminders = GoogleMapping.popupMinutes(d) }
         for e in page.items ?? [] {
             guard let id = e.id else { continue }
             if pending != nil {

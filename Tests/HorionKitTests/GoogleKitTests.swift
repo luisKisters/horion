@@ -45,7 +45,7 @@ struct GoogleMappingTests {
     @Test func conferenceDataRemindersAndColor() throws {
         let e = try #require(map(events()[0]))
         #expect(e.conferencing == "https://meet.google.com/cmv-hjhb-qgb" && CallLink.parse(e)?.kind == .meet)
-        #expect(e.reminders == [10, 30, 1440])
+        #expect(e.reminders == [10, 30], "the email reminder one day before is not a reminder that notifies")
         #expect(e.colorHex == EventColors.google.first { $0.name == "Sage" }?.hex)
         #expect(e.timeZoneID == "Europe/Berlin")
         #expect(e.start == RFC3339.date("2026-10-04T17:00:00Z"))
@@ -81,7 +81,7 @@ struct GoogleMappingTests {
         let body = GoogleMapping.body(e, zone: berlin, meetRequestID: "req-1")
         #expect(body.start?.dateTime == "2026-10-04T19:00:00+02:00" && body.start?.timeZone == "Europe/Berlin")
         #expect(body.conferenceData?.createRequest == GCreateRequest(requestId: "req-1", conferenceSolutionKey: GSolutionKey(type: "hangoutsMeet")))
-        #expect(body.colorId == "2" && body.reminders?.useDefault == false && body.reminders?.overrides?.map(\.minutes) == [10, 30, 1440])
+        #expect(body.colorId == "2" && body.reminders?.useDefault == false && body.reminders?.overrides?.map(\.minutes) == [10, 30])
         let back = try #require(GoogleMapping.event(body, id: e.id, calendarID: "cal", zone: berlin))
         #expect(back.start == e.start && back.end == e.end && back.title == e.title && back.attendees.map(\.email) == e.attendees.map(\.email))
         let allDay = try #require(map(events()[2]))
@@ -100,6 +100,27 @@ struct GoogleMappingTests {
         n = e; n.addGuest("kim.lindqvist@example.org")
         let g = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin))
         #expect(g.attendees?.count == 6 && g.summary == nil)
+    }
+
+    /// HORION-45: only popup reminders notify; a save that changes the reminders keeps the email ones.
+    @Test func emailRemindersDoNotNotifyAndStayOnSave() throws {
+        let g = try events()[0]
+        let e = try #require(map(g))
+        let start = e.start
+        #expect(MeetingAlerts.fireTimes(e, leadMinute: false) == [30, 10].map { start.addingTimeInterval(-Double($0) * 60) })
+        let kept = GoogleMapping.keptReminders(g.reminders, defaults: [])
+        #expect(kept == [GReminder(method: "email", minutes: 1440)])
+        var n = e
+        n.reminders = [10]
+        let p = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin, kept: kept))
+        #expect(p.reminders?.overrides == [GReminder(minutes: 10), GReminder(method: "email", minutes: 1440)])
+        // the calendar's defaults (`useDefault`): popup ones are reminders, email ones are kept
+        let defaults = [GReminder(minutes: 10), GReminder(method: "email", minutes: 60)]
+        #expect(GoogleMapping.popupMinutes(defaults) == [10])
+        #expect(GoogleMapping.keptReminders(GReminders(useDefault: true), defaults: defaults) == [GReminder(method: "email", minutes: 60)])
+        var sync = GoogleCalendarSync()
+        sync.apply(GEventsPage(nextSyncToken: "t", defaultReminders: defaults))
+        #expect(sync.defaultReminders == [10])
     }
 
     @Test func replyIsAPatchOfMyEntryOnly() throws {
