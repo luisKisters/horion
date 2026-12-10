@@ -160,6 +160,24 @@ struct GoogleMappingTests {
         #expect(g.guestsCanSeeOtherGuests == false && g.guestsCanInviteOthers == false && g.attachments?.first?.title == "Agenda")
         #expect(g.summary == "Board (moved)" && g.recurrence == ["RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=5"], "the 6th of 10: 5 left, not 10 more")
     }
+
+    // CodeRabbit on #71: COUNT as the first part, added and skipped dates, and the all-day day in the calendar's zone
+    @Test func theCountOfASplitSeries() throws {
+        #expect(RRule.hasCount(["RRULE:COUNT=10;FREQ=WEEKLY"]) && RRule.hasCount(["RRULE:FREQ=WEEKLY;COUNT=10"]) && !RRule.hasCount(["RRULE:FREQ=WEEKLY"]))
+        let cut = RFC3339.date("2027-01-03T10:00:00Z")!
+        // daily from 1 Jan 10:00 UTC: 1 and 2 Jan are the rule's places before 3 Jan
+        // an added date: Google lists 1 Jan 10:00, 1 Jan 15:00 and 2 Jan
+        #expect(RRule.positions(instances: 3, lines: ["RRULE:FREQ=DAILY;COUNT=5", "RDATE:20270101T150000Z"], before: cut, zone: berlin) == 2)
+        // a skipped date (one before the cut, one after): Google lists only 1 Jan
+        let skipped = ["RRULE:FREQ=DAILY;COUNT=5", "EXDATE;TZID=Europe/Berlin:20270102T110000,20270104T110000"]
+        #expect(RRule.positions(instances: 1, lines: skipped, before: cut, zone: berlin) == 2)
+        #expect(RRule.dates(["EXDATE;VALUE=DATE:20270102"], "EXDATE", zone: berlin) == [RFC3339.day("2027-01-02", zone: berlin)!])
+        #expect(RRule.dates(["RDATE;VALUE=PERIOD:20270101T150000Z/PT1H"], "RDATE", zone: berlin) == [RFC3339.date("2027-01-01T15:00:00Z")!])
+        // an all-day Monday read at UTC midnight splits at Berlin's midnight, so that day itself is not counted
+        let utc = TimeZone(identifier: "UTC")!
+        let day = CalendarEvent(calendarID: "c", title: "x", start: RFC3339.day("2026-11-16", zone: utc)!, end: RFC3339.day("2026-11-17", zone: utc)!, isAllDay: true)
+        #expect(GoogleMapping.cutoff(day, appZone: utc, calendarZone: berlin) == RFC3339.date("2026-11-15T23:00:00Z")!)
+    }
 }
 
 @Suite("Google OAuth and PKCE")

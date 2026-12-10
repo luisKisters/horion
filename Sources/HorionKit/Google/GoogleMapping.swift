@@ -169,6 +169,12 @@ public enum GoogleMapping {
         return g
     }
 
+    /// The instant that splits a series before the occurrence `e`: its start, or for an all-day event the midnight of its day in the
+    /// calendar's zone (Google compares all-day dates there; the app reads them at its own zone's midnight).
+    public static func cutoff(_ e: CalendarEvent, appZone: TimeZone, calendarZone: TimeZone) -> Date {
+        e.isAllDay ? RFC3339.day(RFC3339.dayString(e.start, zone: appZone), zone: calendarZone) ?? e.start : e.start
+    }
+
     /// My reply: a PATCH with my own attendee entry only (`attendeesOmitted`), so the rest of the guest list stays as Google has it.
     public static func rsvp(selfEmail: String, status: ResponseStatus) -> GEvent {
         GEvent(attendees: [GAttendee(email: selfEmail, responseStatus: responseStatus(status))], attendeesOmitted: true)
@@ -313,7 +319,30 @@ public enum RRule {
 
     /// True when a rule of the series ends after a number of times.
     public static func hasCount(_ lines: [String]) -> Bool {
-        lines.contains { $0.hasPrefix("RRULE:") && $0.split(separator: ";").contains { $0.hasPrefix("COUNT=") } }
+        lines.contains { $0.hasPrefix("RRULE:") && $0.dropFirst(6).split(separator: ";").contains { $0.hasPrefix("COUNT=") } }
+    }
+
+    /// How many places of a series' rule lie before `cut`, from Google's count of the occurrences before it: an added date (RDATE)
+    /// is not a place of the rule, a skipped one (EXDATE) is (Google does not list it).
+    public static func positions(instances: Int, lines: [String], before cut: Date, zone: TimeZone) -> Int {
+        let n = { (name: String) in dates(lines, name, zone: zone).filter { $0 < cut }.count }
+        return max(0, instances - n("RDATE") + n("EXDATE"))
+    }
+
+    /// The dates of a series' RDATE or EXDATE lines ("EXDATE;TZID=Europe/Berlin:20261012T100000,20261019T100000", "RDATE:...Z",
+    /// "EXDATE;VALUE=DATE:20261012"). Values without a zone are in `zone`.
+    public static func dates(_ lines: [String], _ name: String, zone: TimeZone) -> [Date] {
+        lines.flatMap { line -> [Date] in
+            guard line.hasPrefix(name + ":") || line.hasPrefix(name + ";"), let colon = line.firstIndex(of: ":") else { return [] }
+            let tz = line[..<colon].split(separator: ";").first { $0.hasPrefix("TZID=") }.flatMap { TimeZone(identifier: String($0.dropFirst(5))) } ?? zone
+            // a PERIOD value ("20270101T150000Z/PT1H") counts by its start
+            return line[line.index(after: colon)...].split(separator: ",").compactMap { $0.split(separator: "/").first }.compactMap { v in
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = v.hasSuffix("Z") ? TimeZone(identifier: "UTC") : tz
+                f.dateFormat = v.count == 8 ? "yyyyMMdd" : v.hasSuffix("Z") ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd'T'HHmmss"
+                return f.date(from: String(v))
+            }
+        }
     }
 
     static func stamp(_ d: Date) -> String {
