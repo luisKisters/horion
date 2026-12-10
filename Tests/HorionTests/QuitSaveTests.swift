@@ -65,6 +65,25 @@ struct QuitSaveTests {
         #expect(m.selectedEvent?.title == "Standup")
     }
 
+    @Test func aRefusedNewEventOpensAgainAsTheDraft() {
+        let (m, store) = model()
+        let e = draft(m)
+        m.updateSelected { $0.title = "Lunch" }
+        m.saveDraft(notify: false)
+        let saved = stored(store, e.id)!
+        m.restoreDraft(saved)                 // what Google's refusal does, after the draft was closed
+        #expect(m.isDraftOpen && m.draft?.title == "Lunch")
+        let other = draft(m)                  // another draft open: the refused one does not replace it
+        m.restoreDraft(saved)
+        #expect(m.draft?.id == other.id)
+    }
+
+    @Test func aRefusedWriteKeepsTheAppOpenAlsoAfterTheWait() {
+        #expect(!AppDelegate.mayQuit(refused: true, late: true, unsent: false))
+        #expect(!AppDelegate.mayQuit(refused: false, late: false, unsent: true))
+        #expect(AppDelegate.mayQuit(refused: false, late: true, unsent: true))
+    }
+
     @Test func aNewEventDoesNotReplaceADraftThatCouldNotBeSaved() {
         let (m, store) = model()
         let e = draft(m)

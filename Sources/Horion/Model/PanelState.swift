@@ -151,6 +151,17 @@ extension AppModel {
         selectedSlot = nil
     }
 
+    /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
+    /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
+    func restoreDraft(_ e: CalendarEvent) {
+        guard draft == nil else { return }
+        var d = e
+        if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
+        draft = d
+        if selectedEventID == nil { select(eventID: d.id) }
+        reload()
+    }
+
     /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
     func prepareForQuit() -> Bool {
         flushPendingEdit()

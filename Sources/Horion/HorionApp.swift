@@ -67,9 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let m = AppContext.model
+            let errors = m.services.google.writeErrors      // before anything is saved or a dialog waits
             if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
             let n = m.panelState.unsent.count
-            guard n > 0 else { return Self.afterWrites(m) }
+            guard n > 0 else { return Self.afterWrites(m, errors: errors) }
             let a = NSAlert()
             a.messageText = n == 1 ? "1 event has changes that are not sent" : "\(n) events have changes that are not sent"
             a.informativeText = "Send the update to the guests, save the changes without sending, or go back."
@@ -77,8 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             a.addButton(withTitle: "Save without sending")
             a.addButton(withTitle: "Cancel")
             switch a.runModal() {
-            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? Self.afterWrites(m) : Self.stay()
-            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? Self.afterWrites(m) : Self.stay()
+            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? Self.afterWrites(m, errors: errors) : Self.stay()
+            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? Self.afterWrites(m, errors: errors) : Self.stay()
             default: return .terminateCancel
             }
         }
@@ -101,18 +102,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A write to Google still on the way: the app waits for its answer, up to 10 s, then quits. A write that Google refused
-    /// meanwhile keeps the app open, so its toast can be seen.
-    @MainActor private static func afterWrites(_ m: AppModel) -> NSApplication.TerminateReply {
+    /// since ⌘Q keeps the app open, so its toast can be seen.
+    @MainActor private static func afterWrites(_ m: AppModel, errors: Int) -> NSApplication.TerminateReply {
         let google = m.services.google
-        guard google.isWriting else { return .terminateNow }
-        let errors = google.writeErrors, until = Date().addingTimeInterval(10)
+        let ok = { (late: Bool) in mayQuit(refused: google.writeErrors != errors, late: late, unsent: !m.panelState.unsent.isEmpty) }
+        guard google.isWriting else { return ok(false) ? .terminateNow : stay() }
+        let until = Date().addingTimeInterval(10)
         let t = Timer(timeInterval: 0.05, repeats: true) { t in
             MainActor.assumeIsolated {
                 let late = Date() >= until
                 guard late || !google.isWriting else { return }
                 t.invalidate()
-                // a held change (unsent) is kept when Google refuses it
-                let ok = late || (google.writeErrors == errors && m.panelState.unsent.isEmpty)
+                let ok = ok(late)
                 if !ok { MainWindow.show() }
                 NSApp.reply(toApplicationShouldTerminate: ok)
             }
@@ -120,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunLoop.main.add(t, forMode: .common)
         return .terminateLater
     }
+
+    /// A refused write keeps the app open, also after the 10 s. So does a held change that is not sent, unless the time is up.
+    static func mayQuit(refused: Bool, late: Bool, unsent: Bool) -> Bool { !refused && (late || !unsent) }
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { MenuBarHotKey.unregister() }

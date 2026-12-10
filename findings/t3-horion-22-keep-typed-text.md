@@ -9,3 +9,13 @@
 - 2026-12-10 | review | low | quit | `isWriting` also counts the read of a series rule, so quit can wait for it | no: short and bounded by 10 s
 - 2026-12-10 | review | low | quit | One counter of writes in `GoogleStore.run` would be smaller than the derived `isWriting` | no: `run` is changed by HORION-23 (PR #69); after it, `isWriting` can become `!openWrites.isEmpty`
 - 2026-12-10 | missed by check | high | quit | Quit lost typed text and new events: no test or tour presses ⌘Q, and the comment on `flushPendingEdit` said quit called it
+- 2026-12-10 | review | medium | quit | CodeRabbit: the count of refused writes was taken after the quit dialog, so a write refused while the dialog was open did not stop quit | fixed: yes, counted at the start of quit
+- 2026-12-10 | review | medium | quit | CodeRabbit: after the 10 s wait a refused write still let the app quit | fixed: yes, `mayQuit`, with a test
+- 2026-12-10 | review | high | Google sync | CodeRabbit: a new event that Google refuses is dropped after its draft was closed, also on quit | fixed: yes, it comes back as the draft, with edits made meanwhile; not when it was deleted or undone meanwhile
+- 2026-12-10 | review | low | new event | CodeRabbit: a click on a kept draft block did not open it again | fixed: yes, the click selects it
+- 2026-12-10 | review | high | Google sync | A refused new event is still lost when another draft is open at that moment, or when several inserts fail at once | no: needs a queue of refused events, follow-up
+- 2026-12-10 | review | medium | quit | After PR #69, a held change that Google refuses does not count as a refused write (`report` replaces `onError`), so after 10 s quit can still go | no: the code for it comes with #69; on rebase, count failures in `GoogleStore.run` or check `panelState.sending`
+- 2026-12-10 | review | medium | Google sync | With PR #69, a held send on a new event whose insert fails leaves a stale `unsent` entry, so the quit dialog cannot send it | no: part of #69's change, fix on rebase in `restoreDraft`
+- 2026-12-10 | review | low | undo | After a refused insert comes back as the draft, its `.created` entry stays on the undo stack and ⌘Z does nothing | no: needs a change to `UndoStack` in HorionKit
+- 2026-12-10 | review | low | new event | A restored draft on another week shows in the panel but not in the grid | no: rare, follow-up
+- 2026-12-10 | review | low | Google sync | When the account is removed while an insert is on the way, the typed event is lost without a message | no: rare, follow-up

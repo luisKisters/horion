@@ -145,6 +145,27 @@ struct GoogleStoreTests {
         #expect(event(s, "wg")?.title == "Flat dinner" && errors.count == 1)
     }
 
+    /// HORION-22: a new event that Google refuses comes back to the model with what was typed.
+    @Test func aRefusedInsertHandsTheEventBack() async throws {
+        let (s, _) = await store { r in r.method == "POST" ? (Data(), 403) : nil }
+        var back: CalendarEvent?
+        s.onInsertFailed = { back = $0 }
+        let start = DemoDataV4.now.addingTimeInterval(3600)
+        let draft = CalendarEvent(calendarID: "google:sam.rivera@example.com/v4.personal", title: "Planning", start: start,
+                                  end: start.addingTimeInterval(1800), notes: "Agenda")
+        var made = try s.create(draft, notify: false)
+        made.title = "Planning with Sam"           // edited while the insert is on the way
+        try s.update(made, span: .this, notify: false)
+        await s.idle()
+        #expect(back?.id == draft.id && back?.title == "Planning with Sam" && back?.notes == "Agenda")
+        #expect(s.searchCorpus(around: .now).first { $0.title.hasPrefix("Planning") } == nil)
+        // deleted (or undone) while on the way: it does not come back
+        back = nil
+        try s.delete(try s.create(draft, notify: false), span: .this, notify: false)
+        await s.idle()
+        #expect(back == nil)
+    }
+
     /// HORION-22: quit waits for a write on the way, not for a sync round or the People read.
     @Test func quitWaitsForWritesOnly() async throws {
         let (s, _) = await store()

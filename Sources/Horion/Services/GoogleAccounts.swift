@@ -37,6 +37,7 @@ final class GoogleAccounts {
     /// Called when Google contacts arrive for an account (Phase 8c).
     @ObservationIgnored var onConnected: ((GoogleStore) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
+    @ObservationIgnored var onInsertFailed: ((CalendarEvent) -> Void)?
     @ObservationIgnored var onRequest: ((String) -> Void)?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observer: NSObjectProtocol?
@@ -78,6 +79,7 @@ final class GoogleAccounts {
 
     private func add(_ s: GoogleStore) {
         s.onError = { [weak self] m in self?.writeErrors += 1; self?.onError?(m) }
+        s.onInsertFailed = { [weak self] e in self?.onInsertFailed?(e) }
         s.onRequest = { [weak self] line in self?.lastRequest = line; self?.onRequest?(line) }
         composite?.add(s)
         s.sync()
