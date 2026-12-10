@@ -27,11 +27,7 @@ enum WalkthroughClockChange {
         d.say("Sun 25 Oct: at 03:00 the clocks go back to 02:00")
         d.frame(hold: 1.5)
         d.drag(from: d.gridPoint(day: 6, minute: 60 + 2), to: d.gridPoint(day: 6, minute: 115))
-        let deadline = Date().addingTimeInterval(4)
-        while !(d.win.window.firstResponder is NSTextView) && Date() < deadline {
-            m.requestTitleFocus()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        }
+        d.focusTitle()
         d.say("A new event from 01:00 to 02:00", keys: ["\u{21A9}"])
         d.type("Night train")
         d.play(0.4) { d.special("return") }

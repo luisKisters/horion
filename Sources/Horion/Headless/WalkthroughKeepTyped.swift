@@ -9,13 +9,6 @@ import HorionKit
 enum WalkthroughKeepTyped {
     static func run(_ d: Driver, _ m: AppModel) {
         guard let demo = m.store as? DemoStore else { d.check(false, "the demo store"); return }
-        func focusTitle() {
-            let deadline = Date().addingTimeInterval(4)
-            while !(d.win.window.firstResponder is NSTextView) && Date() < deadline {
-                m.requestTitleFocus()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-            }
-        }
         func stored(_ id: String) -> CalendarEvent? {
             m.store.events(in: DateInterval(start: m.math.addDays(m.visibleDays[0], -7), end: m.math.addDays(m.visibleDays[0], 14))).first { $0.id == id }
         }
@@ -24,7 +17,7 @@ enum WalkthroughKeepTyped {
         d.say("C makes a new event", keys: ["C"])
         d.play(0.6) { d.key("c") }
         d.check(m.isDraftOpen, "a new event is open")
-        focusTitle()
+        d.focusTitle()
         d.type("Design review")
         d.hold(0.6)
         d.say("Simulated: the calendar now refuses every save")
@@ -42,7 +35,7 @@ enum WalkthroughKeepTyped {
         d.hold(2.0)
         d.say("The calendar takes saves again: Return saves it", keys: ["\u{21A9}"])
         demo.failWrites = false
-        focusTitle()
+        d.focusTitle()
         d.play(0.6) { d.special("return") }
         d.check(!m.isDraftOpen && stored(id)?.title == "Design review", "Design review is saved")
         d.hold(1.5)
@@ -52,7 +45,7 @@ enum WalkthroughKeepTyped {
         let e = m.layout.timed.flatMap { $0 }.first { $0.event.title == "Standup" }!.event
         d.say("Open Standup and type in its title")
         d.play(0.6) { m.select(eventID: e.id, focusTitle: true) }
-        focusTitle()
+        d.focusTitle()
         d.play(0.2) { d.special("right") }
         d.say("Type, then a simulated ⌘Q at once: quit saves the typed text first")
         var waiting = false
@@ -68,7 +61,7 @@ enum WalkthroughKeepTyped {
         d.section("A failed text save shows what is stored")
         d.say("Simulated: the calendar refuses the next save")
         demo.failWrites = true
-        focusTitle()
+        d.focusTitle()
         d.type("!", frames: true)
         d.say("The save fails: the grid shows the stored title again")
         d.play(0.6) { m.flushPendingEdit() }

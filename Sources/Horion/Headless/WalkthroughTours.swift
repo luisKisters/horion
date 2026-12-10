@@ -9,9 +9,6 @@ struct Tour {
     let run: @MainActor (Driver, AppModel) -> Void
     /// What the window shows instead of `RootView` (a tour that adds something on top of the app).
     var root: (@MainActor (AppModel) -> AnyView)? = nil
-    /// Only for a tour that fails because of a known bug in the app that has its own ticket: "HORION-<n>: <what fails>".
-    /// scripts/verify.sh still runs the tour, prints a loud KNOWN RED line and goes on. Remove it with the fix.
-    var knownRed: String? = nil
 
     static let all: [Tour] = [
         Tour(name: "e2e", run: Walkthrough.tour),
@@ -45,8 +42,6 @@ struct Tour {
 
     static func named(_ name: String?) -> Tour? { all.first { $0.name == (name ?? "e2e") } }
 
-    /// `--walkthrough --list`: one tour per line; a known red tour adds a tab and "known red: <reason>".
-    static func printList() {
-        for t in all { print(t.name + (t.knownRed.map { "\tknown red: \($0)" } ?? "")) }
-    }
+    /// `--walkthrough --list`: one tour per line.
+    static func printList() { all.forEach { print($0.name) } }
 }

@@ -7,7 +7,7 @@ import HorionKit
 enum WalkthroughRepeat {
     static func run(_ d: Driver, _ m: AppModel) {
         typealias W = WalkthroughV4
-        let demo = m.store as? DemoStore
+        guard let demo = m.store as? DemoStore else { d.check(false, "the demo store"); return }
         W.scrollGrid(d, m, to: SnapshotV4.defaultScroll + 4 * DemoDataV4.hourHeight)
         d.settle(4)
         func openRepeat() {
@@ -39,13 +39,13 @@ enum WalkthroughRepeat {
         d.hold(1.4)
 
         d.section("Return keeps them; guests hear only with Send update")
-        let notices = demo?.notices.count ?? 0
+        let notices = demo.notices.count
         d.say("Again: every 2 weeks, then Return", keys: ["\u{2192}", "\u{21A9}"])
         openRepeat()
         toCustomRow()
         d.play(0.3) { d.special("right") }
         d.play(0.4) { d.special("return") }
-        d.check(m.selectedUnsent?.edited.recurrence?.interval == 2 && (demo?.notices.count ?? 0) == notices,
+        d.check(m.selectedUnsent?.edited.recurrence?.interval == 2 && demo.notices.count == notices,
                 "the new rule waits with the other edits: Not sent yet, nobody told")
         d.say("Flat dinner has guests: the rule waits for Send update")
         d.hold(1.8)
@@ -54,7 +54,7 @@ enum WalkthroughRepeat {
             d.click(at: p) { HoverProbe.shared.target = nil; m.sendUnsent(notify: true) }
         }
         let saved = m.store.searchCorpus(around: m.now).first { $0.id == m.selectedEventID }
-        d.check(m.selectedUnsent == nil && saved?.recurrence?.interval == 2 && demo?.notices.last?.notify == true,
+        d.check(m.selectedUnsent == nil && saved?.recurrence?.interval == 2 && demo.notices.last?.notify == true,
                 "Send update writes the rule once and tells the guests")
         d.hold(1.4)
         d.play(0.3) { m.toast = nil }

@@ -31,12 +31,7 @@ enum WalkthroughAllDay {
         d.check(span(m.draft).map { $0 == (1, 4) } == true, "it runs Tuesday to Friday, 4 days (\(String(describing: span(m.draft))))")
         d.hold(0.8)
         d.say("Name it, Return saves", keys: ["\u{21A9}"])
-        // The offscreen window hands the title the field editor late: nudge until it has it.
-        let deadline = Date().addingTimeInterval(4)
-        while !(d.win.window.firstResponder is NSTextView) && Date() < deadline {
-            m.requestTitleFocus()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        }
+        d.focusTitle()
         d.type("Offsite")
         d.check(m.draft?.title == "Offsite", "title typed (\(m.draft?.title ?? "nil"))")
         d.play(0.4) { d.special("return") }

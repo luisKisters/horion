@@ -118,21 +118,18 @@ PY
   rm -f artifacts/tmp-videoinfo.txt
 
   step "unrecorded runs: every tour in the app's one list (Horion --walkthrough --list), checks only"
-  # A new tour goes into Tour.all (Sources/Horion/Headless/WalkthroughTours.swift) only. Every tour runs, also after a red one.
-  # A tour that is marked known red there (a known app bug with its own ticket) still runs; red, it prints a loud line and does not fail.
+  # A new tour goes into Tour.all (Sources/Horion/Headless/WalkthroughTours.swift) only. Every tour runs, also after a red one;
+  # a tour that hangs is stopped after 5 minutes.
   LIST="$("$BIN" --walkthrough --list)"
-  [ "$(grep -c . <<<"$LIST")" -ge 20 ] || { echo "the tour list is short or empty:"; echo "$LIST"; exit 1; }
-  red=(); known=()
-  while IFS=$'\t' read -r tour note; do
-    if out=$("$BIN" --walkthrough "$tour" 2>&1 | tail -12); then
-      echo "$tour: $(grep '^walkthrough:' <<<"$out" | sed 's/^walkthrough: //')${note:+ ($note, but green now: remove the mark)}"
-    elif [ -n "$note" ]; then
-      known+=("$tour"); printf '\033[1;33mKNOWN RED: %s (%s), not fixed yet:\033[0m\n' "$tour" "${note#known red: }"; grep '^ - ' <<<"$out" || echo "$out"
+  [ -n "$LIST" ] || { echo "Horion --walkthrough --list printed no tours"; exit 1; }
+  red=()
+  while read -r tour; do
+    if out=$(perl -e 'alarm shift; exec @ARGV' 300 "$BIN" --walkthrough "$tour" </dev/null 2>&1 | tail -12); then
+      echo "$tour: $(grep '^walkthrough:' <<<"$out" | sed 's/^walkthrough: //')"
     else
       red+=("$tour"); printf '\033[1;31m%s failed:\033[0m\n' "$tour"; echo "$out"
     fi
   done <<<"$LIST"
-  [ ${#known[@]} -eq 0 ] || printf '\033[1;33mKNOWN RED TOURS (each has its ticket in Tour.all): %s\033[0m\n' "${known[*]}"
   [ ${#red[@]} -eq 0 ] || { printf '\033[1;31mred tours: %s\033[0m\n' "${red[*]}"; exit 1; }
 
   step "performance (week and month navigation p50/p95 with animations off, week with animations on, cold launch)"

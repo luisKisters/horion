@@ -15,11 +15,7 @@ enum WalkthroughUndoRepeat {
         d.say("Drag to create an event")
         d.drag(from: d.gridPoint(day: 2, minute: 16 * 60), to: d.gridPoint(day: 2, minute: 17 * 60))
         d.check(m.isDraftOpen, "drag opens a draft")
-        let deadline = Date().addingTimeInterval(4)
-        while !(d.win.window.firstResponder is NSTextView) && Date() < deadline {
-            m.requestTitleFocus()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        }
+        d.focusTitle()
         d.type(title)
         d.check(m.draft?.title == title, "title typed (\(m.draft?.title ?? "nil"))")
         d.say("Repeat: Weekly")

@@ -40,12 +40,7 @@ enum Walkthrough {
         d.section("Tab through the new event")
         d.drag(from: d.gridPoint(day: 3, minute: 14 * 60 + 30), to: d.gridPoint(day: 3, minute: 15 * 60 + 30))
         d.check(m.isDraftOpen, "drag opens a new event")
-        // The offscreen window hands the title the field editor late: nudge until it has it.
-        let deadline = Date().addingTimeInterval(4)
-        while !(d.win.window.firstResponder is NSTextView) && Date() < deadline {
-            m.requestTitleFocus()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        }
+        d.focusTitle()
         d.type("Standup", frames: false)
         d.check(m.draft?.title == "Standup", "title typed (\(m.draft?.title ?? "nil"))")
 
@@ -63,17 +58,19 @@ enum Walkthrough {
         d.check(Array(stops.prefix(4)) == [.title, .date, .start, .end] && stops.contains(.notes), "title, date, start, end first; notes in the list")
         guard stops.count > 4 else { return }
 
-        var forward: [PanelStop] = []
+        // each press lands on the next stop; a text stop has its own field with the keyboard, any other stop has none
+        var texts: [String] = []
         for k in 1...stops.count {
             let s = press("tab")
-            forward.append(s ?? .title)
             let want = stops[k % stops.count]
-            guard s == want, !want.isText || field() != nil else {
+            guard s == want, want.isText == (field() != nil) else {
                 d.check(false, "Tab \(k) lands on \(want) (on \(s.map { "\($0)" } ?? "nothing"), text field has the keyboard: \(field() != nil))"); return
             }
+            if want.isText { texts.append(field()?.string ?? "") }
         }
         d.check(true, "Tab visits all \(stops.count) stops in order")
-        d.check(forward.last == .title && field()?.string == "Standup", "Tab wraps back to the title")
+        d.check(texts.prefix(3) == ["Thu 1 Oct", "14:30", "15:30"], "date, start and end fields have the keyboard in turn (\(texts.prefix(3)))")
+        d.check(m.panelMenus.stop == .title && field()?.string == "Standup", "Tab wraps back to the title")
 
         var backward: [PanelStop] = []
         for _ in 0..<stops.count { if let s = press("backtab") { backward.append(s) } }
@@ -148,6 +145,7 @@ enum Walkthrough {
         d.settle(6)
         d.say("Type a title")
         d.moveCursor(to: CGPoint(x: 1240, y: 110))
+        d.focusTitle()
         d.type("Coffee with Mara")
         d.check(m.draft?.title == "Coffee with Mara", "title typed into the draft (\(m.draft?.title ?? "nil"))")
         d.hold(0.4)

@@ -294,6 +294,16 @@ final class Driver {
     }
 
     /// Types into whatever text field is focused, one real key event per character, capturing frames along the way.
+    /// The offscreen window hands a text field the keyboard late: ask for the title field until a text field has it (at most 4 s).
+    /// Call it before typing into a new or opened event, or the first letters can be lost.
+    func focusTitle() {
+        let deadline = Date().addingTimeInterval(4)
+        while !(win.window.firstResponder is NSTextView) && Date() < deadline {
+            model.requestTitleFocus()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        }
+    }
+
     func type(_ text: String, frames: Bool = true) {
         // Wait for a text field to take focus: SwiftUI hands it the field editor a few run loop turns later, and a new event's title is
         // nudged into focus for 0.25 s (`requestTitleFocus`). Recording already spends that long on frames; unrecorded, wait it out.
