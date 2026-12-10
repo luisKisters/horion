@@ -21,6 +21,8 @@ final class GoogleStore: CalendarStore {
     var onChange: (() -> Void)?
     /// A write failed: the local copy is restored and the model says so.
     var onError: ((String) -> Void)?
+    /// A request failed, also one whose `report` says why in place of `onError` (a held send): quit stays open for it.
+    var onRefused: (() -> Void)?
     /// Google refused a new event: the model opens it again as a draft (`restoreDraft`), with what was typed. Also gets the
     /// temporary id the app knew the event by.
     var onInsertFailed: ((CalendarEvent, String) -> Void)?
@@ -241,6 +243,9 @@ final class GoogleStore: CalendarStore {
     // MARK: Writes
 
     struct NotGoogle: Error {}
+    struct TooManyReminders: LocalizedError {
+        var errorDescription: String? { "Google keeps at most \(GoogleMapping.maxReminders) reminders, email reminders included" }
+    }
 
     /// Runs one request in the background; `done` gets the answer on the main actor, `failed` restores the local copy.
     /// `shows`: the local copies of this write, kept over rebuilds until its answer. `report`: told how it went, instead of `onError`.
@@ -272,6 +277,7 @@ final class GoogleStore: CalendarStore {
                     s.lastError = "\(e)"
                     if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
                     failed()
+                    s.onRefused?()
                     why = s.needsReconnect ? "Google signed \(s.email) out. Connect it again in Settings." : Self.reason(e)
                     if report == nil { s.onError?(why!) }
                 }
@@ -329,6 +335,7 @@ final class GoogleStore: CalendarStore {
 
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent {
         guard let cal = googleCalendar(event.calendarID) else { throw NotGoogle() }
+        if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
         let meet = event.conferencing == GoogleMapping.newMeetLink
         let body = GoogleMapping.body(event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil)
         var temp = event
@@ -396,6 +403,7 @@ final class GoogleStore: CalendarStore {
         if pendingInserts.contains(event.id) {
             // not at Google yet: kept here and sent once the insert has come back
             guard googleCalendar(event.calendarID) != nil else { throw NotGoogle() }
+            if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
             local(event)
             openWrites[event.id]?.event = event
             waiting[event.id, default: Waiting()].edit = (event, notify, report ?? waiting[event.id]?.edit?.report)
@@ -409,6 +417,8 @@ final class GoogleStore: CalendarStore {
         let resources = syncs[cal]?.items[ref.gid]?.attendees ?? []
         let defaults = calendars.first { $0.id == cal }?.defaultReminders ?? []
         let kept = GoogleMapping.keptReminders(syncs[cal]?.items[ref.gid]?.reminders, defaults: defaults)
+        // Google refuses more: nothing is sent (no calendar move either, which would be half of the change)
+        if old.reminders != event.reminders && event.reminders.count + kept.count > GoogleMapping.maxReminders { throw TooManyReminders() }
         if target != cal {
             // another calendar of this account: `events.move` keeps the id, the guests and the Meet link; the other changes follow as a patch
             var o = old
@@ -433,9 +443,11 @@ final class GoogleStore: CalendarStore {
         }
         local(event)
         var restore: @MainActor () -> Void = { [weak self] in self?.local(current) }
+        /// Google took a rule change: the rule is read again (a read made while the write was on the way may have brought the old one).
+        var ruleTaken: @MainActor () -> Void = {}
         let shows: [String: CalendarEvent?] = [event.id: event]
-        let store: @MainActor (GEvent) -> Void = { [weak self] g in self?.upsert(cal, g) }
         if GoogleMapping.onlyReplyChanged(old: old, new: event) {
+            let store: @MainActor (GEvent) -> Void = { [weak self] g in self?.upsert(cal, g) }
             // my reply: my own attendee entry only, nothing else of the guest list
             let me = event.attendees.first { $0.isMe }?.email ?? email
             let body = GoogleMapping.rsvp(selfEmail: me, status: event.status)
@@ -450,6 +462,7 @@ final class GoogleStore: CalendarStore {
             seriesRules[key] = span == .future ? nil : .some(event.recurrence)
             ruleVersions[key, default: 0] += 1
             let version = ruleVersions[key]
+            ruleTaken = { [weak self] in self?.readRule(key, cal: cal, master: master) }
             // Google did not take it: the rule shown is the one before, unless a later change or read set it since
             restore = { [weak self] in
                 if self?.ruleVersions[key] == version { self?.seriesRules[key] = was }
@@ -460,14 +473,18 @@ final class GoogleStore: CalendarStore {
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept) else { report?(nil); return event }
         if span == .this || old.seriesID == nil {
             let patch = body
-            run({ try await api.patch(calendarID: cal, eventID: ref.gid, patch, notify: notify, conference: meet) }, shows: shows, report: report, done: store, failed: restore)
+            run({ try await api.patch(calendarID: cal, eventID: ref.gid, patch, notify: notify, conference: meet) }, shows: shows, report: report,
+                done: { [weak self] g in self?.upsert(cal, g); ruleTaken() }, failed: restore)
             // a new rule: the next round brings the occurrences
             if body.recurrence != nil { scheduleResync() }
         } else if span == .future {
             // this and following: a new series from this occurrence with the change, then the old one ends the second before it
             let master = syncs[cal]?.items[ref.gid]?.recurringEventId ?? ref.gid
             let calZone = calendars.first { $0.id == cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
-            let cut = GoogleMapping.cutoff(old, appZone: zone, calendarZone: calZone)
+            // a moved occurrence splits at its place in the series: the count and UNTIL go by places, not by moved starts
+            var placed = old
+            if let o = syncs[cal]?.items[ref.gid]?.originalStartTime.flatMap({ GoogleMapping.date($0, zone: zone) }) { placed.start = o }
+            let cut = GoogleMapping.cutoff(placed, appZone: zone, calendarZone: calZone)
             let (start, end) = GoogleMapping.times(event, zone: zone), until = cut.addingTimeInterval(-1), change = body
             run({
                 let m = try await api.get(calendarID: cal, eventID: master)
@@ -476,7 +493,7 @@ final class GoogleStore: CalendarStore {
                 if change.recurrence == nil && RRule.hasCount(lines) {
                     // dates without a zone are in the series' zone
                     let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? calZone
-                    past = RRule.positions(instances: try await api.instanceCount(calendarID: cal, eventID: master, before: cut), lines: lines, before: cut, zone: rz)
+                    past = RRule.positions(instances: try await api.instanceCount(calendarID: cal, eventID: master, before: cut, zone: rz), lines: lines, before: cut, zone: rz)
                 }
                 let made = GoogleMapping.following(m, change: GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), start: start, end: end, past: past)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
@@ -487,12 +504,12 @@ final class GoogleStore: CalendarStore {
                     // the answer may be lost although the old series ended: read it again, and delete the new series only when
                     // the old one surely did not end (so a second Send does not make a third series)
                     guard let now = try? await api.get(calendarID: cal, eventID: master) else { throw error }
-                    if now.recurrence == ended { return g }
+                    guard now.recurrence == m.recurrence else { return g }
                     if let id = g.id { try? await api.delete(calendarID: cal, eventID: id, notify: notify) }
                     throw error
                 }
                 return g
-            }, shows: shows, report: report, done: { [weak self] _ in self?.scheduleResync() }, failed: restore)
+            }, shows: shows, report: report, done: { [weak self] _ in ruleTaken(); self?.scheduleResync() }, failed: restore)
         } else {
             // the whole series: the main event, with the time shifted by as much as this occurrence moved
             let master = syncs[cal]?.items[ref.gid]?.recurringEventId ?? ref.gid
@@ -512,7 +529,7 @@ final class GoogleStore: CalendarStore {
                     }
                 }
                 return try await api.patch(calendarID: cal, eventID: master, p, notify: notify, conference: meet)
-            }, shows: shows, report: report, done: { [weak self] _ in self?.scheduleResync() }, failed: restore)
+            }, shows: shows, report: report, done: { [weak self] _ in ruleTaken(); self?.scheduleResync() }, failed: restore)
         }
         return event
     }

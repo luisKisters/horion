@@ -138,7 +138,8 @@ struct GoogleWriteResultTests {
     }
 
     /// CodeRabbit: the old series ended but the answer was lost: the new series stays, and the send counts as done.
-    @Test func aLostAnswerAfterTheSplitKeepsTheNewSeries() async throws {
+    /// `reordered`: Google keeps the ended rule with its parts in another order; it still ended, so nothing is deleted (HORION-59).
+    @Test(arguments: [false, true]) func aLostAnswerAfterTheSplitKeepsTheNewSeries(reordered: Bool) async throws {
         let master = GEvent(id: "g1", summary: "Long run", start: GDateTime(dateTime: "2026-09-06T09:45:00+02:00", timeZone: "Europe/Berlin"),
                             end: GDateTime(dateTime: "2026-09-06T11:30:00+02:00", timeZone: "Europe/Berlin"), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=SU"])
         let server = DemoGoogleServer()
@@ -151,7 +152,9 @@ struct GoogleWriteResultTests {
             }
             if r.method == "PATCH" && r.path.hasSuffix("/events/g1") {
                 // Google applies it, the answer is lost
-                if let rule = (r.json?["recurrence"] as? [String])?.first { ended.set(rule) }
+                if let rule = (r.json?["recurrence"] as? [String])?.first {
+                    ended.set(reordered ? rule.replacingOccurrences(of: "BYDAY=SU;", with: "") + ";BYDAY=SU" : rule)
+                }
                 return (Data(), 503)
             }
             return server.handle(r)

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HorionKit
 
 /// The event panel by keyboard (design/mockup-v20 round 1, "Flat Tab"): Tab and Shift-Tab go through every field, switch, button
@@ -65,6 +65,8 @@ extension AppModel {
                                  going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
                                  canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
         c.ruleEditable = ruleEditable(e)
+        // the same case as `PanelDetailView.repeats`
+        c.editOnWeb = !(canEdit && c.ruleEditable) && e.recurrence?.isHeld == false && e.webLink != nil
         return c
     }
 
@@ -152,6 +154,7 @@ extension AppModel {
         case .allDay: setSelectedAllDay(!e.isAllDay)
         case .timeZone: openZonePicker(byKeyboard: true)
         case .repeats: openRepeatMenu(byKeyboard: true)
+        case .editOnWeb: if let url = e.webLink { NSWorkspace.shared.open(url) }
         case .guestsCard: openAccountsForGuests()
         case .join: joinCall(e)
         case .addCall: openPanelMenuByKeyboard(.call)

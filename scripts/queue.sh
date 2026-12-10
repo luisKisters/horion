@@ -59,10 +59,20 @@ queue_run() {
 }
 
 # Stops a process and all its descendants: TERM first, KILL after 5 seconds for any that are left.
+# The tree is frozen (STOP) and listed again until the list stays the same: a stopped process cannot start a new one, so a
+# test run that starts while the list is made is on it too.
+# Every process that was stopped gets the signals, also one whose parent ended while the list was made.
 queue_kill_tree() {
-  local pids
-  pids="$(queue_tree "$1")"
+  local pids="" last list _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    last="$list"
+    list="$(queue_tree "$1" | sort -n)"
+    kill -STOP $list 2>/dev/null
+    pids="$(printf '%s\n' $pids $list | sort -nu)"
+    [ "$list" = "$last" ] && break
+  done
   kill -TERM $pids 2>/dev/null
+  kill -CONT $pids 2>/dev/null
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     kill -0 $pids 2>/dev/null || return 0   # true while any one of them is alive
     sleep 0.5

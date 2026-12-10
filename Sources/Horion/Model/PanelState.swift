@@ -125,7 +125,10 @@ extension AppModel {
         if panelState.newMeet.contains(d.id) { d.conferencing = newMeetLink(d) }
         // saved first, closed second: a failed save keeps the draft with all that was typed, to try again
         let saved: CalendarEvent
-        do { saved = try store.create(d, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); return }
+        do { saved = try store.create(d, notify: notify) } catch {
+            showToast("\((error as? LocalizedError)?.errorDescription ?? "Could not save event"). Your changes are kept.")
+            return
+        }
         closeDraft()
         undoStack.push(.created(saved))
         storeChanged()      // the saved event shows at once, before the store's change notification

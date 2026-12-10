@@ -26,6 +26,16 @@ struct PanelTabOrderTests {
                                              .calendar, .busy, .visibility, .addReminder])
     }
 
+    @Test func aRuleOnlyTheWebsiteCanChangeKeepsTheRepeatRowAStop() {
+        var c = ctx(call: .none, reminders: [])
+        c.ruleEditable = false
+        #expect(!PanelTabOrder.stops(c).contains(.repeats))
+        c.editOnWeb = true
+        #expect(PanelTabOrder.stops(c) == [.title, .date, .start, .end, .allDay, .editOnWeb, .guest, .place, .notes,
+                                          .calendar, .busy, .visibility, .addReminder])
+        #expect(PanelTabOrder.jump("r", in: PanelTabOrder.stops(c)) == .editOnWeb)
+    }
+
     @Test func tabWrapsAndStartsAtTheEnds() {
         let l: [PanelStop] = [.title, .allDay, .calendar]
         #expect(PanelTabOrder.step(from: .calendar, in: l, by: 1) == .title)
