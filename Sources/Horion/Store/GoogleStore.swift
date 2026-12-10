@@ -21,6 +21,9 @@ final class GoogleStore: CalendarStore {
     var onChange: (() -> Void)?
     /// A write failed: the local copy is restored and the model says so.
     var onError: ((String) -> Void)?
+    /// Google refused a new event: the model opens it again as a draft (`restoreDraft`), with what was typed. Also gets the
+    /// temporary id the app knew the event by.
+    var onInsertFailed: ((CalendarEvent, String) -> Void)?
     /// Every finished request, as "PATCH /calendars/…/events/…?sendUpdates=all" (newest last).
     private(set) var requestLog: [String] = []
     var onRequest: ((String) -> Void)?
@@ -327,9 +330,13 @@ final class GoogleStore: CalendarStore {
                 }
             },
             failed: { [weak self] in
+                // what was typed, with edits made while the insert was on the way; nothing when it was deleted meanwhile (also undo)
+                var back = self?.waiting[tempID]?.edit?.event ?? self?.byID[tempID] ?? event; back.id = event.id   // a sync round drops byID
+                let deleted = self?.waiting[tempID]?.deleteNotify != nil
                 self?.pendingInserts.remove(tempID)
                 self?.waiting.removeValue(forKey: tempID)?.edit?.report?("Google did not take the new event")
                 self?.dropLocal(tempID)
+                if !deleted { self?.onInsertFailed?(back, tempID) }
             })
         return temp
     }
@@ -536,7 +543,11 @@ final class GoogleStore: CalendarStore {
     }
 
     /// Work outside the store that the tests and tours wait for (the People API read).
-    func track(_ d: Int) { inFlight += d }
+    func track(_ d: Int) { inFlight += d; tracked += d }
+    private var tracked = 0
+
+    /// Our own requests still on the way (writes), not a sync round or the People read: quit waits for them.
+    var isWriting: Bool { inFlight > tracked + (isSyncing ? 1 : 0) }
 
     var isIdleNow: Bool { inFlight == 0 }
 

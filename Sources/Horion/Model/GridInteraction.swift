@@ -101,7 +101,7 @@ extension AppModel {
         let now = ProcessInfo.processInfo.systemUptime
         switch hit {
         case .event(let id, _, let s, _, _):
-            if id == draftEventID { requestTitleFocus(); return }      // the block under construction hands the keyboard back to its field
+            if id == draftEventID { select(eventID: id, focusTitle: true); return }      // the block under construction hands the keyboard back to its field
             press = GridPress(hit: hit, origin: p, grabMinutes: gridGeometry.minute(atY: p.y) - Double(s), clickCount: clickCount)
         case .empty:
             if draftEventID != nil && now - gridState.draftMadeAt < 0.5 { requestTitleFocus(); return }

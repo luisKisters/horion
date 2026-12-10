@@ -599,6 +599,7 @@ final class AppModel {
     @discardableResult
     func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
         settleDraft()
+        if let d = draft { select(eventID: d.id); return nil }      // its save failed: it stays, the new one waits
         let cal = settings.defaultCalendarID.flatMap { store.calendar($0) }?.id ?? store.defaultCalendarID
             ?? store.allCalendars.first(where: { $0.isWritable })?.id ?? ""
         let e = CalendarEvent(calendarID: cal, title: "", start: start, end: end, isAllDay: allDay, reminderMinutes: 10, timeZoneID: math.timeZone.identifier)
@@ -666,13 +667,22 @@ final class AppModel {
         commit(p.event, span: p.span, old: nil)
     }
 
+    /// The coalesced edit of event `id`, taken back unsaved (a new event that the store refused becomes a draft again).
+    func takePendingEdit(_ id: String) -> CalendarEvent? {
+        guard let p = pendingEdit, p.event.id == id else { return nil }
+        editTimer?.invalidate(); editTimer = nil
+        pendingEdit = nil
+        return p.event
+    }
+
+    /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
     func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
         do {
             let saved = try store.update(e, span: span)
             eventsByID[saved.id] = saved
             if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
-        } catch { showToast("Could not save event") }
+        } catch { showToast("Could not save event"); storeChanged() }
     }
 
     func requestDeleteSelected() {

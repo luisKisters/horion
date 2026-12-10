@@ -37,6 +37,7 @@ final class GoogleAccounts {
     /// Called when Google contacts arrive for an account (Phase 8c).
     @ObservationIgnored var onConnected: ((GoogleStore) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
+    @ObservationIgnored var onInsertFailed: ((CalendarEvent, String) -> Void)?
     @ObservationIgnored var onRequest: ((String) -> Void)?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observer: NSObjectProtocol?
@@ -77,7 +78,8 @@ final class GoogleAccounts {
     }
 
     private func add(_ s: GoogleStore) {
-        s.onError = { [weak self] m in self?.onError?(m) }
+        s.onError = { [weak self] m in self?.writeErrors += 1; self?.onError?(m) }
+        s.onInsertFailed = { [weak self] e, temp in self?.onInsertFailed?(e, temp) }
         s.onRequest = { [weak self] line in self?.lastRequest = line; self?.onRequest?(line) }
         composite?.add(s)
         s.sync()
@@ -177,6 +179,10 @@ final class GoogleAccounts {
 
     /// Tests and tours: every request has come back.
     var isIdle: Bool { stores.allSatisfy { $0.inFlight == 0 } }
+    /// A write to Google is still on the way (quit waits for it).
+    var isWriting: Bool { stores.contains { $0.isWriting } }
+    /// Writes Google refused so far: quit stays when one is refused while it waits.
+    @ObservationIgnored private(set) var writeErrors = 0
 
     /// Every 60 s and whenever the app becomes active (⌘R goes through `CalendarStore.refresh`).
     func startPolling() {

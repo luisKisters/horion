@@ -145,6 +145,61 @@ struct GoogleStoreTests {
         #expect(event(s, "wg")?.title == "Flat dinner" && errors.count == 1)
     }
 
+    /// HORION-22: a new event that Google refuses comes back to the model with what was typed.
+    @Test func aRefusedInsertHandsTheEventBack() async throws {
+        let (s, _) = await store { r in r.method == "POST" ? (Data(), 403) : nil }
+        var back: CalendarEvent?
+        s.onInsertFailed = { e, _ in back = e }
+        let start = DemoDataV4.now.addingTimeInterval(3600)
+        let draft = CalendarEvent(calendarID: "google:sam.rivera@example.com/v4.personal", title: "Planning", start: start,
+                                  end: start.addingTimeInterval(1800), notes: "Agenda")
+        var made = try s.create(draft, notify: false)
+        made.title = "Planning with Sam"           // edited while the insert is on the way
+        try s.update(made, span: .this, notify: false)
+        await s.idle()
+        #expect(back?.id == draft.id && back?.title == "Planning with Sam" && back?.notes == "Agenda")
+        #expect(s.searchCorpus(around: .now).first { $0.title.hasPrefix("Planning") } == nil)
+        // deleted (or undone) while on the way: it does not come back
+        back = nil
+        try s.delete(try s.create(draft, notify: false), span: .this, notify: false)
+        await s.idle()
+        #expect(back == nil)
+    }
+
+    /// HORION-22: an edit made while the insert is on the way comes back also when a sync round ran in between.
+    @Test func aRefusedInsertKeepsItsEditOverASyncRound() async throws {
+        let (s, _) = await store { r in
+            guard r.method == "POST" else { return nil }
+            Thread.sleep(forTimeInterval: 0.5)          // the refusal comes after the sync round below
+            return (Data(), 403)
+        }
+        var back: CalendarEvent?
+        s.onInsertFailed = { e, _ in back = e }
+        let start = DemoDataV4.now.addingTimeInterval(3600)
+        var made = try s.create(CalendarEvent(calendarID: "google:sam.rivera@example.com/v4.personal", title: "Planning", start: start,
+                                              end: start.addingTimeInterval(1800)), notify: false)
+        made.title = "Renamed"
+        try s.update(made, span: .this, notify: false)
+        s.sync()
+        await s.idle()
+        #expect(back?.title == "Renamed")
+    }
+
+    /// HORION-22: quit waits for a write on the way, not for a sync round or the People read.
+    @Test func quitWaitsForWritesOnly() async throws {
+        let (s, _) = await store()
+        s.sync()
+        s.track(1)
+        #expect(!s.isWriting && !s.isIdleNow)
+        s.track(-1)
+        var e = try #require(event(s, "wg"))
+        e.title = "Flat dinner and games"
+        try s.update(e, span: .this, notify: false)
+        #expect(s.isWriting)
+        await s.idle()
+        #expect(!s.isWriting)
+    }
+
     @Test func diskCacheShowsEventsBeforeTheFirstSync() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("horion-google-\(UUID().uuidString)")
         let url = dir.appendingPathComponent("cache.json")
