@@ -57,7 +57,7 @@ Luis reads only the PR. It must make sense without the thread.
 
 - Use the PR template. Use plain words and short sentences. Each block has at most 5 lines.
 - Something Luis can see changed: put a screenshot before and after into the PR text. Upload the pictures with `gh pr comment --attach <file>` and use their links in the PR text.
-- When motion matters (a drag, an animation, a row of key presses): add a video. `scripts/pr-video.sh <tour>` records the tour, posts the video on the PR and prints its link. Put the link on a line of its own under "Before and after". If no tour shows your change, add one.
+- When motion matters (a drag, an animation, a row of key presses): add a video. `scripts/pr-video.sh <tour>` records the tour, posts the video on the PR and prints its link. Put the link on a line of its own under "Before and after". If no tour shows your change, add one to `Tour.all` in `Sources/Horion/Headless/WalkthroughTours.swift`: the full check runs every tour in that list.
 - Do not commit screenshots or videos to the repo.
 - Say under "How it was checked" what you did not test.
 - Luis asks for changes in a new thread. After the change, rewrite the PR body so that it describes the PR as it is now.

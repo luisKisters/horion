@@ -11,37 +11,19 @@ import HorionKit
 @MainActor
 enum Walkthrough {
     static func run(_ o: LaunchOptions) -> Int32 {
+        if o.listTours { Tour.printList(); return 0 }
+        guard let t = Tour.named(o.tour) else {
+            print("unknown tour \(o.tour ?? "") (tours: \(Tour.all.map(\.name).joined(separator: ", ")))"); return 2
+        }
         Motion.forcedInstant = false          // the video shows the real animations
         let model = HeadlessRunner.makeModel(o)
         let rec = o.record.flatMap { VideoRecorder(url: URL(fileURLWithPath: $0), width: Int(o.size.width * 2), height: Int(o.size.height * 2), fps: 60) }
         if o.record != nil && rec == nil { print("could not open recorder"); return 2 }
-        let d = Driver(model: model, size: o.size, recorder: rec, root: o.tour == "meeting-alerts" ? WalkthroughMeetingAlerts.root(model) : nil)
+        let d = Driver(model: model, size: o.size, recorder: rec, root: t.root?(model))
         d.drawCursor = o.drawCursor
         let started = Date()
         if rec != nil { Motion.timeScale = Driver.recordingTimeScale }
-        switch o.tour {
-        case nil, "e2e": tour(d, model)
-        case "v4-a": WalkthroughV4.a(d, model)
-        case "v4-b": WalkthroughV4.b(d, model)
-        case "v4-c-1": WalkthroughV4.c1(d, model)
-        case "v4-c-2": WalkthroughV4.c2(d, model)
-        case "v4-c-3": WalkthroughV4.c3(d, model)
-        case "v4-c-4": WalkthroughV4.c4(d, model)
-        case "v4-d-1": WalkthroughV4.d1(d, model)
-        case "v4-d-2": WalkthroughV4.d2(d, model)
-        case "v4-d-3": WalkthroughV4.d3(d, model)
-        case "v4-d-4": WalkthroughV4.d4(d, model)
-        case "v4-d-5": WalkthroughV4.d5(d, model)
-        case "v4-d-6": WalkthroughV4.d6(d, model)
-        case "v4-e-1": WalkthroughV4.e1(d, model)
-        case "v4-e-2": WalkthroughV4.e2(d, model)
-        case "v4-e-3": WalkthroughV4.e3(d, model)
-        case "v4-e-4": WalkthroughV4.e4(d, model)
-        case "tab": tabTour(d, model)
-        case "all-day-drag": WalkthroughAllDay.run(d, model)
-        case "meeting-alerts": WalkthroughMeetingAlerts.run(d, model)
-        case let t?: print("unknown tour \(t) (tours: e2e (the default), v4-a, v4-b, v4-c-1 ... v4-c-4, v4-d-1 ... v4-d-6, v4-e-1 ... v4-e-4, tab, all-day-drag, meeting-alerts)"); return 2
-        }
+        t.run(d, model)
         rec?.finish()
         if let path = o.record { d.writeTelemetry(to: path) }
         let secs = rec.map { String(format: "%.1f", $0.seconds) } ?? "-"
@@ -51,8 +33,9 @@ enum Walkthrough {
         return d.failures.isEmpty ? 0 : 1
     }
 
-    /// `--walkthrough tab`: Tab and Shift-Tab through the new-event editor. Every press lands on a field, the fields come in column
-    /// order (top to bottom) and wrap, notes take typing, and the app keeps running (Tab into the notes used to hang SwiftUI).
+    /// `--walkthrough tab`: Tab and Shift-Tab through the new-event editor. Tab visits every row of the panel in the order
+    /// `PanelTabOrder` gives (text fields, the All day switch, the menus), each text stop has the keyboard, Tab wraps, Shift-Tab walks
+    /// the same stops back, notes take typing, and the app keeps running (Tab into the notes used to hang SwiftUI).
     static func tabTour(_ d: Driver, _ m: AppModel) {
         d.section("Tab through the new event")
         d.drag(from: d.gridPoint(day: 3, minute: 14 * 60 + 30), to: d.gridPoint(day: 3, minute: 15 * 60 + 30))
@@ -66,47 +49,44 @@ enum Walkthrough {
         d.type("Standup", frames: false)
         d.check(m.draft?.title == "Standup", "title typed (\(m.draft?.title ?? "nil"))")
 
-        /// The focused field: its top in window points (top-left origin) and its text.
-        func field() -> (y: Int, text: String)? {
-            guard let t = d.win.window.firstResponder as? NSTextView else { return nil }
-            let r = t.convert(t.bounds, to: nil)
-            return (Int((d.win.window.frame.height - r.maxY).rounded()), t.string)
-        }
-        func press(_ key: String) -> (y: Int, text: String)? {
+        /// The text field with the keyboard, or nil.
+        func field() -> NSTextView? { d.win.window.firstResponder as? NSTextView }
+        /// One press; the stop it lands on.
+        func press(_ key: String) -> PanelStop? {
             d.special(key)
             RunLoop.main.run(until: Date().addingTimeInterval(0.08))
-            return field()
+            return m.panelMenus.stop
         }
-        guard let first = field() else { d.check(false, "the title has the keyboard"); return }
-        var forward: [(y: Int, text: String)] = [first]
-        for _ in 0..<12 {
-            guard let f = press("tab") else { d.check(false, "Tab \(forward.count) lands on a field"); return }
-            if f.y == first.y && f.text == first.text { break }
-            forward.append(f)
-        }
-        print("tab order: " + forward.map { "\($0.y):\($0.text.isEmpty ? "-" : $0.text)" }.joined(separator: " "))
-        // the editor's fields top to bottom, then the column's search field above them, then the title again
-        let editor = Array(forward.prefix { $0.y >= first.y })
-        d.check(editor.count == 7, "Tab visits title, date, start, end, guests, location and notes (\(editor.count) editor stops)")
-        d.check(forward.count == editor.count + 1 && forward.last.map { $0.y < first.y } == true, "then the column's search field")
-        d.check(field()?.text == "Standup", "Tab wraps back to the title")
-        d.check(zip(editor, editor.dropFirst()).allSatisfy { $0.y <= $1.y }, "Tab goes down the column")
-        d.check(editor.map(\.text).prefix(4) == ["Standup", "Thu 1 Oct", "14:30", "15:30"], "title, date, start, end first")
+        let stops = m.panelStops
+        print("stops: " + stops.map { "\($0)" }.joined(separator: " "))
+        d.check(m.panelMenus.stop == .title && field()?.string == "Standup", "the title has the keyboard")
+        d.check(Array(stops.prefix(4)) == [.title, .date, .start, .end] && stops.contains(.notes), "title, date, start, end first; notes in the list")
+        guard stops.count > 4 else { return }
 
-        var backward: [(y: Int, text: String)] = []
-        for _ in 0..<forward.count {
-            guard let f = press("backtab") else { d.check(false, "Shift-Tab \(backward.count + 1) lands on a field"); return }
-            backward.append(f)
+        var forward: [PanelStop] = []
+        for k in 1...stops.count {
+            let s = press("tab")
+            forward.append(s ?? .title)
+            let want = stops[k % stops.count]
+            guard s == want, !want.isText || field() != nil else {
+                d.check(false, "Tab \(k) lands on \(want) (on \(s.map { "\($0)" } ?? "nothing"), text field has the keyboard: \(field() != nil))"); return
+            }
         }
-        print("shift-tab order: " + backward.map { "\($0.y):\($0.text.isEmpty ? "-" : $0.text)" }.joined(separator: " "))
-        d.check(backward.map(\.y) == forward.reversed().map(\.y), "Shift-Tab walks the same fields back")
+        d.check(true, "Tab visits all \(stops.count) stops in order")
+        d.check(forward.last == .title && field()?.string == "Standup", "Tab wraps back to the title")
 
-        // the last editor stop is the notes: it takes typing, and its text shows when Tab leaves it
-        for _ in 0..<(editor.count - 1) { _ = press("tab") }
+        var backward: [PanelStop] = []
+        for _ in 0..<stops.count { if let s = press("backtab") { backward.append(s) } }
+        d.check(backward == Array(stops.reversed()),
+                "Shift-Tab walks the same stops back (\(backward.map { "\($0)" }.joined(separator: " ")))")
+
+        // notes take typing, and Tab leaves them to the next stop
+        guard let notes = stops.firstIndex(of: .notes) else { return }
+        for _ in 0..<notes { _ = press("tab") }
+        d.check(m.panelMenus.stop == .notes && field() != nil, "Tab reaches the notes")
         d.type("Agenda", frames: false)
         d.check(m.draft?.notes == "Agenda", "notes reached by Tab take typing (\(m.draft?.notes ?? "nil"))")
-        _ = press("tab"); _ = press("tab")
-        d.check(field()?.text == "Standup", "Tab from the notes goes round to the title")
+        d.check(press("tab") == stops[(notes + 1) % stops.count], "Tab leaves the notes to the next stop")
         d.check(m.isDraftOpen && m.draft?.title == "Standup", "the new event is still open")
     }
 

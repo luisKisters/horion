@@ -81,16 +81,8 @@ struct GoogleStoreTests {
 
     /// HORION-45: an email reminder shows no notification, and a change to the reminders keeps it at Google.
     @Test func emailRemindersStayWhenTheRemindersChange() async throws {
-        let seeded = DemoGoogleServer()
-        let (s, http) = await store { sent in
-            // the event list, with an email reminder one day before Flat dinner
-            guard sent.method == "GET", sent.path.hasSuffix("/events"), case let (data, 200) = seeded.handle(sent),
-                  var page = try? JSONDecoder().decode(GEventsPage.self, from: data) else { return nil }
-            for i in (page.items ?? []).indices where page.items?[i].id == "wg" {
-                page.items?[i].reminders?.overrides?.append(GReminder(method: "email", minutes: 1440))
-            }
-            return ((try? JSONEncoder().encode(page)) ?? data, 200)
-        }
+        // the demo server gives Flat dinner a 10 min popup and an email reminder one day before
+        let (s, http) = await store()
         var e = try #require(event(s, "wg"))
         #expect(!e.reminders.isEmpty && !e.reminders.contains(1440))
         e.reminders = [5]

@@ -4,7 +4,7 @@
 # the files stay in artifacts/tmp/ (ignored) and GitHub hosts the video.
 #
 # Usage: scripts/pr-video.sh <tour> [<pr number>] [--skip-build] [--no-post]
-#   <tour>        a tour name from `Horion --walkthrough <tour>` (e2e, tab, all-day-drag, v4-d-3, ...)
+#   <tour>        a tour name; `scripts/app.sh --walkthrough --list` prints them all (e2e, tab, all-day-drag, v4-d-3, ...)
 #   <pr number>   default: the pull request of the current branch
 #   --skip-build  use the app that is already in build/
 #   --no-post     make the video, do not post it

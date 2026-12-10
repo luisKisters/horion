@@ -41,6 +41,8 @@ final class DemoGoogleServer: @unchecked Sendable {
                                                    conferenceSolution: GConferenceSolution(key: GSolutionKey(type: "hangoutsMeet"), name: "Google Meet"))
                 g.hangoutLink = e.conferencing
             }
+            // Flat dinner also has an email reminder 1 day before: Horion must not show it as a notification (tour v4-e-email)
+            if gid == "wg" { g.reminders?.overrides?.append(GReminder(method: "email", minutes: 1440)) }
             // Flat dinner books the kitchen: a resource, not a guest; it must stay on the event when the guest list changes
             if gid == "wg" { g.attendees?.append(GAttendee(email: Self.room, displayName: "Kitchen", resource: true, responseStatus: "accepted")) }
             evs[e.calendarID, default: [:]][gid] = g
