@@ -1,0 +1,14 @@
+- 2026-12-10 | health check | medium | CI | Ticket claim R3 is partly out of date: main no longer skips design/, but it still skipped Markdown-only PRs, and `ReadmeTests` reads README.md | yes: `verify` now runs on every PR that is not a draft
+- 2026-12-10 | health check | medium | CI | Tests read README.md, design/mockup-v4/index.html and design/states.json from the source tree | yes: no path skips `verify` now
+- 2026-12-10 | health check | low | rules | AGENTS.md says to start from `design/current/`, but that folder does not exist on main | no: HORION-36 owns this rule
+- 2026-12-10 | health check | low | rules | AGENTS.md says to update `design/LOCKED.md`, but that file calls itself superseded since 20 Nov; no recent PR touched it | no: HORION-36 owns this rule
+- 2026-12-10 | health check | low | rules | "Never rm" and 12 `rm` lines in 5 scripts disagree; all remove what the script made (build/, dist/, artifacts/, temp files) | yes: AGENTS.md names this exception
+- 2026-12-10 | health check | low | code size | Seven files are over 500 lines today (the ticket said five): AppModel 857, GoogleStore 628, Theme 621, PanelV4State 606, MenuBarViews 596, MenuBarStatusItem 537, EventKitStore 511 | yes: verify.sh caps them, no new file may join; splitting them is not in this ticket
+- 2026-12-10 | review | medium | CI | Media rule failed every new picture, also mockup assets and the icon in design/ (about 160 tracked pictures there) | yes: design/ is allowed
+- 2026-12-10 | review | medium | CI | Media rule looked only at added files: a picture that came in by rename, or over an old picture, passed | yes: every change to a picture outside design/ fails, except a delete
+- 2026-12-10 | review | low | CI | Length rule matched the file name as a substring: naming GoogleStore.swift let Store.swift pass | yes: whole name only
+- 2026-12-10 | review | low | CI | `PR_BODY` won over `--body-file` | yes: the flag wins
+- 2026-12-10 | review | low | CI | pr-check tests used the global git config: a commit hook or gpg signing on a Mac could fail them | yes: the test repo turns both off
+- 2026-12-10 | review | low | CI | A PR opened with a merge conflict gets no `pull_request` run until the next push, so `verify` stays "Expected" | no: GitHub behaviour; it blocks the merge, it never lets a PR through
+- 2026-12-10 | review | low | CI | Smaller: the test step in pr-check.yml repeated verify.sh, the draft condition in ci.yml was longer than needed, the copy case in the diff parser never happens | yes: all three removed
+- 2026-12-10 | review | low | CI | The pin comments said v4; the SHAs are v4.4.0 and v4.6.2 | yes

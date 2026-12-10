@@ -61,10 +61,11 @@ Luis reads only the PR. It must make sense without the thread.
 - Do not commit screenshots or videos to the repo.
 - Say under "How it was checked" what you did not test.
 - Luis asks for changes in a new thread. After the change, rewrite the PR body so that it describes the PR as it is now.
+- The check `PR rules` checks the ticket line, the findings file, new pictures or videos and the 500-line rule. Run it before you open the PR: `scripts/pr-check.py --body-file <your PR text>`.
 - A PR can merge when the check `verify` passes. CodeRabbit reviews the PR, but it does not block a merge. Do not wait for it. Its open comments go into a follow-up PR.
 
 ## Code
 
 - The rules that a machine checks are in `scripts/verify.sh`. Do not weaken a check to make it pass.
-- If your change makes a file longer than 500 lines, split the file or give the reason in the PR.
-- Never delete files with `rm`. Use `trash <path>`.
+- If your change makes a file longer than 500 lines, split the file or give the reason in the PR. `scripts/verify.sh` has the list of the files that are longer today.
+- Never delete files with `rm`. Use `trash <path>`. Only a script may `rm` what it made itself (build output, temp files).
