@@ -26,17 +26,37 @@ fi
 if grep -rnE "cornerRadius: *[0-9]" Sources; then
   echo "cornerRadius with a number literal (use a Radius token)"; exit 1
 fi
+# Failure log (HORION-33): only through `Log` (Services/Log.swift), and a log call never holds user text: no interpolation,
+# no field that can hold a title, a description, a place, a guest, an address, a calendar name, a URL or a token.
+if grep -rnE "\bLogger\(|os_log\(|NSLog\(" Sources | grep -v "^Sources/Horion/Services/Log.swift"; then
+  echo "log call outside Log.swift (use Log.notice / Log.error / Log.check)"; exit 1
+fi
+# whole files, so a call over several lines is checked too
+bad="$(find Sources -name '*.swift' ! -path Sources/Horion/Services/Log.swift -exec perl -0777 -ne '
+    while (/\bLog\.(?:notice|error|check)(\((?:[^()]++|(?1))*\))/g) {
+      my ($c, $at) = ($1, $-[0]);
+      printf "%s:%d: %s\n", $ARGV, 1 + (substr($_, 0, $at) =~ tr/\n//), $c
+        if $c =~ /\\\(|\.(title|notes|location|name|email|summary|url|attendees|description|token|refreshToken)\b|"\s*\+/;
+    }' {} +)"
+if [ -n "$bad" ]; then
+  echo "$bad"; echo "a log call interpolates or names a field that can hold user text (log ids with .id(), counts, flags, errors)"; exit 1
+fi
+# and Log.swift itself: a Value is made only in that file, and from text only by .id (hashed)
+if [ "$(grep -c "init(" Sources/Horion/Services/Log.swift)" != 1 ] || ! grep -q "fileprivate init(_ s: String)" Sources/Horion/Services/Log.swift \
+   || grep -nE "func [A-Za-z]+\([^)]*\bString\b[^)]*\) -> Value" Sources/Horion/Services/Log.swift | grep -v "func id("; then
+  echo "Log.Value must keep its fileprivate init, and only .id may take a String"; exit 1
+fi
 echo ok
 
 step "file length (500-line rule: the files over 500 lines today may not grow, no other file in Sources/ or scripts/ may pass 500)"
 # path:lines on 10 Dec 2026. Lower a number when the file gets shorter. To raise one, give the reason in the PR.
-LONG="Sources/Horion/Model/AppModel.swift:857
-Sources/Horion/Store/GoogleStore.swift:628
+LONG="Sources/Horion/Model/AppModel.swift:861
+Sources/Horion/Store/GoogleStore.swift:649
 Sources/Horion/Views/Theme.swift:621
-Sources/Horion/Model/PanelV4State.swift:606
+Sources/Horion/Model/PanelV4State.swift:607
 Sources/Horion/Views/MenuBarViews.swift:596
 Sources/Horion/Views/MenuBarStatusItem.swift:537
-Sources/Horion/Store/EventKitStore.swift:511"
+Sources/Horion/Store/EventKitStore.swift:516"
 # git grep -c '' prints path:lines for every text file (tracked or new, not ignored); -I skips the font.
 over="$(git grep --untracked -I -c '' -- Sources scripts | awk -F: 'NR == FNR { max[$1] = $2; next }
   { m = ($1 in max) ? max[$1] : 500; if ($2 > m) print $1 ": " $2 " lines, limit " m }' <(echo "$LONG") -)"

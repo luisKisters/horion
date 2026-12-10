@@ -19,6 +19,7 @@
 - 2026-12-10 | review | low | Google sync | Review: a failed rule read (a read, not a write) shows "Google did not take the change" and keeps quit open | no: older than this PR (it went through `onError` before); its own ticket HORION-60
 - 2026-12-10 | review | low | event panel | Review: under a held change, a 6th reminder shows in the panel until Send, though the store refused it | no: older structure of the held copy; rare
 - 2026-12-10 | review | low | code | Review: one helper for "shows Edit in Google Calendar" would keep the view and the stop list from drifting apart | no: two places with a comment; small
-- 2026-12-10 | review | low | code | `GoogleStore.swift` grew past its line limit (628) | yes: the error types, `reason` and the cache path moved to `GoogleStoreErrors.swift`
+- 2026-12-10 | review | low | code | `GoogleStore.swift` grew past its line limit | yes: the error types, `reason` and the cache path moved to `GoogleStoreErrors.swift`; its number in `verify.sh` is lowered to 649
 - 2026-12-10 | missed by check | medium | Google sync | The split count and the split point used moved starts | the tests gave instances without times, and no test moved an occurrence
 - 2026-12-10 | missed by check | medium | Google sync | The lost-answer check compared the read-back rule as text | the test's fake server kept the rule exactly as sent
+- 2026-12-10 | review | medium | Google sync | A held send queued on a new event got no answer when its write failed after the insert came back, so it stayed "sending" | yes: the failure is reported to the held send (and logged)

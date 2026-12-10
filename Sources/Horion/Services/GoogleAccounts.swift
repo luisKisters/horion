@@ -67,7 +67,7 @@ final class GoogleAccounts {
     private func provider(clientID: String, email: String, refreshToken: String, initial: GoogleOAuth.TokenResponse? = nil) -> GoogleTokenProvider {
         let tokens = UncheckedBox(tokens)
         return GoogleTokenProvider(clientID: clientID, refreshToken: refreshToken, http: http, initial: initial) { rt in
-            Task { @MainActor in tokens.value.save(refreshToken: rt, for: email) }
+            Task { @MainActor in if !tokens.value.save(refreshToken: rt, for: email) { Log.error(.auth, "rotated token not saved", .id(email)) } }
         }
     }
 
@@ -101,7 +101,8 @@ final class GoogleAccounts {
         let email = s.email
         s.track(+1)
         Task.detached {
-            let r = try? await api.people()
+            let r: [Teammate]?
+            do { r = try await api.people() } catch { Log.error(.google, "people read failed", .id(email), .error(error)); r = nil }
             s.deliver { [weak self] in
                 s.track(-1)
                 guard let self, let r else { return }
@@ -127,12 +128,15 @@ final class GoogleAccounts {
             defer { connecting = false }
             do {
                 let (email, t) = try await auth.signIn()
-                guard let rt = t.refresh_token, let id = config.clientID else { onError?("Google sent no refresh token"); return }
-                guard tokens.save(refreshToken: rt, for: email) else { onError?("Could not keep the Google sign-in in the Keychain"); return }
+                guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); onError?("Google sent no refresh token"); return }
+                guard tokens.save(refreshToken: rt, for: email) else { Log.error(.auth, "sign-in: token not saved", .id(email)); onError?("Could not keep the Google sign-in in the Keychain"); return }
+                Log.notice(.auth, "sign-in ok", .id(email))
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: GoogleStore.cacheURL(for: email)))
             } catch GoogleAuth.AuthError.cancelled {
-            } catch GoogleAuth.AuthError.noBrowser { onError?("Could not open the browser for the Google sign-in")
-            } catch { onError?("Could not connect Google: \(error)") }
+                Log.notice(.auth, "sign-in cancelled")
+            } catch GoogleAuth.AuthError.noBrowser {
+                Log.error(.auth, "sign-in: browser did not open"); onError?("Could not open the browser for the Google sign-in")
+            } catch { Log.error(.auth, "sign-in failed", .error(error)); onError?("Could not connect Google: \(error)") }
         }
     }
 

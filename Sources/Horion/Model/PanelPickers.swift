@@ -320,7 +320,7 @@ extension AppModel {
                 let same = store.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
                 selectedEventID = same?.id ?? saved.id
             }
-        } catch { showToast("Could not save the repeat rule") }
+        } catch { Log.error(.ui, "save repeat rule failed", .id(e.id), .span(span), .error(error)); showToast("Could not save the repeat rule") }
     }
 
     /// The custom rows' texts: "Every 2", "weeks", "No end" / "Until 26 Feb 2027".

@@ -126,6 +126,7 @@ extension AppModel {
         // saved first, closed second: a failed save keeps the draft with all that was typed, to try again
         let saved: CalendarEvent
         do { saved = try store.create(d, notify: notify) } catch {
+            Log.error(.ui, "save new event failed", .id(d.id), .error(error))
             showToast("\((error as? LocalizedError)?.errorDescription ?? "Could not save event"). Your changes are kept.")
             return
         }

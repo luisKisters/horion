@@ -74,10 +74,10 @@ struct AppSettings: Codable, Equatable {
 
     static let key = "horion.settings.v2"
     static func load() -> AppSettings {
-        guard let d = UserDefaults.standard.data(forKey: key), let s = try? JSONDecoder().decode(AppSettings.self, from: d) else { return AppSettings() }
-        return s
+        guard let d = UserDefaults.standard.data(forKey: key) else { return AppSettings() }
+        do { return try JSONDecoder().decode(AppSettings.self, from: d) } catch { Log.error(.settings, "settings unreadable, defaults used", .error(error)); return AppSettings() }
     }
     func save() {
-        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key) }
+        do { UserDefaults.standard.set(try JSONEncoder().encode(self), forKey: Self.key) } catch { Log.error(.settings, "settings not saved", .error(error)) }
     }
 }
