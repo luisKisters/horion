@@ -127,24 +127,26 @@ actor GoogleTokenProvider {
 final class GoogleAuth {
     let config: GoogleConfig
     let http: HTTPClient
-    /// Opens the sign-in page. The real app: the default browser. False when nothing could open it.
-    let openURL: (URL) -> Bool
+    /// Opens the sign-in page. The real app: the default browser.
+    let openURL: (URL) -> Void
 
-    init(config: GoogleConfig, http: HTTPClient, openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+    init(config: GoogleConfig, http: HTTPClient, openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         self.config = config; self.http = http; self.openURL = openURL
     }
 
-    enum AuthError: Error, Equatable { case noClientID, cancelled, noCode, tokenExchange(Int), noEmail, noBrowser }
+    enum AuthError: Error, Equatable { case noClientID, cancelled, noCode, tokenExchange(Int), noEmail }
 
-    /// The one sign-in that waits for Google's redirect. The browser cannot tell Horion that the user closed the tab, so a new
-    /// sign-in ends the waiting one as cancelled.
-    private static var waiting: (scheme: String, state: String, cont: CheckedContinuation<URL, Error>)?
+    /// The one sign-in that waits for Google's redirect.
+    private static var waiting: (state: String, reopen: () -> Void, cont: CheckedContinuation<URL, Error>)?
 
-    /// A URL that macOS opened Horion with. True when it is the redirect the waiting sign-in expects: its scheme and its state.
-    /// Other URLs are ignored and the sign-in keeps waiting.
-    @discardableResult
+    /// "Connect" pressed again while a sign-in waits: the browser cannot tell Horion that the tab was closed. Opens the same page
+    /// again, so the old tab and the new one both finish the same sign-in.
+    static func reopenWaiting() { waiting?.reopen() }
+
+    /// A URL that macOS opened Horion with. True when it is the redirect the waiting sign-in expects (its state). Other URLs are
+    /// ignored and the sign-in keeps waiting.
     static func handleRedirect(_ url: URL) -> Bool {
-        guard let w = waiting, url.scheme?.lowercased() == w.scheme.lowercased(),
+        guard let w = waiting,
               URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "state" })?.value == w.state
         else { return false }
         waiting = nil
@@ -153,14 +155,15 @@ final class GoogleAuth {
     }
 
     func signIn() async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
-        guard let clientID = config.clientID, let scheme = config.callbackScheme else { throw AuthError.noClientID }
+        guard let clientID = config.clientID else { throw AuthError.noClientID }
         let verifier = PKCE.verifier()
         let state = PKCE.verifier()
         guard let url = GoogleOAuth.authorizationURL(clientID: clientID, challenge: PKCE.challenge(for: verifier), state: state) else { throw AuthError.noClientID }
         let redirect: URL = try await withCheckedThrowingContinuation { cont in
+            // never two waiting sign-ins (`GoogleAccounts` reopens the waiting one instead)
             Self.waiting?.cont.resume(throwing: AuthError.cancelled)
-            Self.waiting = (scheme, state, cont)
-            guard openURL(url) else { Self.waiting = nil; cont.resume(throwing: AuthError.noBrowser); return }
+            Self.waiting = (state, { [openURL] in openURL(url) }, cont)
+            openURL(url)
         }
         guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw AuthError.noCode }
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)

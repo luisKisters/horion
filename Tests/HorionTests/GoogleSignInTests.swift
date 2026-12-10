@@ -35,14 +35,13 @@ struct GoogleSignInTests {
             opened.append(url)
             let state = self.query(url)["state"] ?? ""
             Task { @MainActor in
-                // another scheme, then a wrong state (a forged redirect): both are ignored and the sign-in keeps waiting
-                ignored.append(GoogleAuth.handleRedirect(URL(string: "https://example.com/?code=X&state=\(state)")!))
+                // no state, then a wrong state (a forged redirect): both are ignored and the sign-in keeps waiting
+                ignored.append(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=X")!))
                 ignored.append(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=X&state=other")!))
                 #expect(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C1&state=\(state)")!))
                 // the sign-in got its answer: a second copy of the redirect is not taken
                 ignored.append(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C1&state=\(state)")!))
             }
-            return true
         }
         let (email, tokens) = try await auth.signIn()
         #expect(email == "sam@example.com" && tokens.refresh_token == "R1")
@@ -59,23 +58,30 @@ struct GoogleSignInTests {
         #expect(PKCE.challenge(for: f["code_verifier"] ?? "") == q["code_challenge"])
     }
 
-    /// The browser cannot say that the tab was closed: pressing Connect again starts a new sign-in and ends the waiting one.
-    @Test func aNewSignInCancelsTheWaitingOne() async throws {
+    /// The browser cannot say that the tab was closed: "Connect" pressed again opens the same page, and its redirect finishes it.
+    @Test func connectAgainOpensTheWaitingSignInAgain() async throws {
+        var opened: [URL] = []
+        let auth = GoogleAuth(config: config, http: server()) { opened.append($0) }
+        let signIn = Task { try await auth.signIn() }
+        while opened.isEmpty { await Task.yield() }
+        GoogleAuth.reopenWaiting()
+        #expect(opened.count == 2 && opened[0] == opened[1])
+        #expect(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(query(opened[0])["state"] ?? "")")!))
+        #expect(try await signIn.value.email == "sam@example.com")
+        GoogleAuth.reopenWaiting()
+        #expect(opened.count == 2)
+    }
+
+    /// A continuation is never left behind: a second sign-in ends the waiting one as cancelled, and only its own redirect counts.
+    @Test func aSecondSignInCancelsTheWaitingOne() async throws {
         var states: [String] = []
-        let auth = GoogleAuth(config: config, http: server()) { url in states.append(self.query(url)["state"] ?? ""); return true }
+        let auth = GoogleAuth(config: config, http: server()) { states.append(self.query($0)["state"] ?? "") }
         let first = Task { try await auth.signIn() }
         while states.isEmpty { await Task.yield() }
         let second = Task { try await auth.signIn() }
         await #expect(throws: GoogleAuth.AuthError.cancelled) { try await first.value }
-        // the first sign-in's redirect is no longer taken; the second one's is
         #expect(!GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(states[0])")!))
         #expect(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(states[1])")!))
         #expect(try await second.value.email == "sam@example.com")
-    }
-
-    @Test func noBrowserMeansNoWaitingSignIn() async {
-        let auth = GoogleAuth(config: config, http: server()) { _ in false }
-        await #expect(throws: GoogleAuth.AuthError.noBrowser) { try await auth.signIn() }
-        #expect(!GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=x")!))
     }
 }
