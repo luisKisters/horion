@@ -165,10 +165,15 @@ extension AppModel {
         guard held != nil || (buffersUpdates(e) && EditorRows.sharedChanged(before, e)) else { return false }
         let base = held?.base ?? before
         let mine = EditorRows.personal(of: e, onto: base)
-        panelState.unsent[e.id] = EditorRows.sharedChanged(base, e) ? UnsentEdit(base: mine, edited: e) : nil
+        // while a send is on the way, even an edit back to the base stays held: it must win over what was sent
+        let keep = EditorRows.sharedChanged(base, e) || panelState.sending.contains(e.id)
+        panelState.unsent[e.id] = keep ? UnsentEdit(base: mine, edited: e) : nil
         if mine != base {
             flushPendingEdit()
-            commit(mine, span: .this, old: nil)
+            // onto the store's copy: its shared fields may be newer than the base (a send on the way, a change from Google)
+            let times = [base.start, base.end, e.start, e.end]
+            let near = DateInterval(start: times.min()!.addingTimeInterval(-86400), end: times.max()!.addingTimeInterval(86400))
+            commit(EditorRows.personal(of: e, onto: store.events(in: near).first { $0.id == e.id } ?? base), span: .this, old: nil)
         } else {
             reload()
         }
@@ -180,25 +185,43 @@ extension AppModel {
         guard let id = selectedEventID else { return }
         closePanelMenu()
         if let u = panelState.unsent[id], askSpan(base: u.base, edited: u.edited, old: nil, notify: notify) { return }
-        if sendUnsent(id, notify: notify) { showToast(notify ? "Update sent" : "Saved without sending") }
+        sendUnsent(id, notify: notify)
     }
 
-    /// Writes one held change. The hold is cleared only once the store took it: a failed write keeps the edits (and says so).
+    /// Writes one held change. The hold is cleared, and "Update sent" shown, only once the store took it (Google: once Google
+    /// answered). A failed write keeps the edits and says why. Returns false when the write could not start.
     @discardableResult
-    func sendUnsent(_ id: String, notify: Bool) -> Bool {
+    func sendUnsent(_ id: String, span: EditSpan = .this, notify: Bool) -> Bool {
         guard let u = panelState.unsent[id] else { return false }
+        if panelState.sending.contains(id) { return true }       // on the way: its answer comes
+        panelState.sending.insert(id)
         do {
-            try store.update(u.edited, span: .this, notify: notify)
+            try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
+                guard let self else { return }
+                self.panelState.sending.remove(id)
+                if let why {
+                    self.showToast("\(why.hasSuffix(".") ? String(why.dropLast()) : why). Your changes are kept.")
+                    if let now = self.panelState.unsent[id], !EditorRows.sharedChanged(now.base, now.edited) { self.panelState.unsent[id] = nil }
+                } else if let now = self.panelState.unsent[id], now.edited != u.edited {
+                    // edited again while it was on the way: what was sent is the new base
+                    let sent = EditorRows.personal(of: now.base, onto: u.edited)
+                    self.panelState.unsent[id] = EditorRows.sharedChanged(sent, now.edited) ? UnsentEdit(base: sent, edited: now.edited) : nil
+                } else {
+                    self.panelState.unsent[id] = nil
+                }
+                self.storeChanged()
+                if why == nil { self.showToast(notify ? "Update sent" : "Saved without sending") }
+            }
         } catch {
+            panelState.sending.remove(id)
             showToast("Could not save event. Your changes are kept.")
             return false
         }
-        panelState.unsent[id] = nil
-        storeChanged()
         return true
     }
 
-    /// Every held change, for the quit dialog. Returns false when one of them could not be written.
+    /// Every held change, for the quit dialog. Returns false when one of them could not be started. Quit does not wait for
+    /// Google's answer (HORION-22).
     @discardableResult
     func sendAllUnsent(notify: Bool) -> Bool {
         Array(panelState.unsent.keys).sorted().reduce(true) { ok, id in sendUnsent(id, notify: notify) && ok }
@@ -229,7 +252,7 @@ extension AppModel {
     func deleteWithGuests(_ id: String, notify: Bool) {
         closePanelMenu()
         guard let e = event(id: id) else { overlay = nil; return }
-        if delete(e, span: .this, notify: notify) { panelState.unsent[id] = nil }
+        if delete(e, span: .this, notify: notify) { panelState.unsent[id] = nil; panelState.sending.remove(id) }
     }
 
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
@@ -307,10 +330,7 @@ extension AppModel {
         }
         if r.rule { saveRecurrence(r.edited, before: r.base, span: span); return }
         if let notify = r.notify {
-            do { try store.update(r.edited, span: span, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); storeChanged(); return }
-            panelState.unsent[id] = nil
-            storeChanged()
-            showToast(notify ? "Update sent" : "Saved without sending")
+            sendUnsent(id, span: span, notify: notify)
         } else if span == .this {
             commit(r.edited, span: .this, old: r.old)
         } else {
