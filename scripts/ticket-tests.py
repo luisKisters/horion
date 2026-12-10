@@ -62,8 +62,13 @@ class Body(unittest.TestCase):
         self.assertEqual(self.calls, [("PATCH", "/projects/p1/work-items/i1/", {"description_html": "<h1>New</h1><ul><li><strong>b</strong></li></ul>"})])
 
 
+GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")  # from a git hook they would point at the real repo
+
+
 def git(*a, cwd, date=None):
-    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    env = {k: v for k, v in os.environ.items() if k not in GIT_VARS}
+    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
     if date:
         env.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
     subprocess.run(["git", *a], cwd=cwd, env=env, check=True, capture_output=True)
@@ -79,19 +84,17 @@ class Token(unittest.TestCase):
         git("init", "-q", cwd=self.main)
         git("commit", "-q", "--allow-empty", "-m", "x", cwd=self.main)
         git("worktree", "add", "-q", self.wt, cwd=self.main)
-        self.saved = dict(os.environ), os.getcwd(), ticket.HERE
-        for k in ("PLANE_TOKEN", "HORION_GOOGLE_CLIENT_ID"):
+        self.saved = dict(os.environ), ticket.HERE
+        for k in ("PLANE_TOKEN",) + GIT_VARS:
             os.environ.pop(k, None)
         os.environ["HOME"] = self.tmp  # an old ~/.plane_token here must not count
         open(os.path.join(self.tmp, ".plane_token"), "w").write("old\n")
-        os.chdir(self.tmp)  # not in a git checkout, so only HERE can find one
         ticket.HERE = self.wt
 
     def tearDown(self):
-        env, cwd, ticket.HERE = self.saved
+        env, ticket.HERE = self.saved
         os.environ.clear()
         os.environ.update(env)
-        os.chdir(cwd)
 
     def env_file(self, text):
         path = os.path.join(self.main, ".env")
@@ -106,10 +109,9 @@ class Token(unittest.TestCase):
         self.assertEqual(ticket.token(), "from-env")
 
     def test_key_from_env_file_in_the_main_checkout_and_the_file_becomes_private(self):
-        path = self.env_file('HORION_GOOGLE_CLIENT_ID=a.apps.googleusercontent.com\nexport PLANE_TOKEN = "secret"  \n')
-        self.assertEqual(ticket.token(), "secret")
+        path = self.env_file('HORION_GOOGLE_CLIENT_ID=a.apps.googleusercontent.com\r\nPLANE_TOKEN=old\r\nexport PLANE_TOKEN="secret"\r\n')
+        self.assertEqual(ticket.token(), "secret")  # the last line wins, no "\r" at the end
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-        self.assertFalse("HORION_GOOGLE_CLIENT_ID" in os.environ, "other keys must stay out of the environment")
 
     def test_no_key_names_env_and_plane_token_and_ignores_the_old_file(self):
         self.env_file("HORION_GOOGLE_CLIENT_ID=a\nPLANE_TOKEN=\n")

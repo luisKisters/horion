@@ -87,11 +87,11 @@ def digest(week, today):
 
 def read_week(today):
     """The findings lines that reached origin/main in days(today), by the day they merged, not their date."""
-    first, _ = days(today)
+    first, last = days(today)
     git = ["git", "-C", REPO]
     subprocess.run(git + ["fetch", "-q", "origin", "main"], check=True)  # the job fetches too, for git archive
     return added(subprocess.run(git + ["log", "origin/main", "--first-parent", "--diff-merges=first-parent", "-p",
-                                       "--format=", f"--since={first} 00:00:00", f"--until={today} 00:00:00", "--", ":(top)findings/"],
+                                       "--format=", f"--since={first} 00:00:00", f"--until={last} 23:59:59", "--", ":(top)findings/"],
                                 check=True, capture_output=True, text=True).stdout)
 
 
@@ -146,6 +146,7 @@ def main(a):
         return print(f"{title}\n\n{text}")
     sys.path.insert(0, HERE)
     import ticket
+    ticket.HERE = REPO  # the LaunchAgent runs a copy from a temp folder: .env is found from the checkout
     pid = ticket.project_id()
     for i in ticket.rows(f"/projects/{pid}/work-items/?per_page=100"):
         if i["name"] == title:

@@ -22,34 +22,26 @@ PATHS = {"fix": "fix", "visual": "visual change", "project": "project"}
 COPIES = os.path.expanduser("~/.horion/ticket-copies")  # old text before each `body`; restore with `body <key> <copy>.txt`
 
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def main_checkout():
-    """The main checkout, where .env is. Worktrees share its .git. The weekly digest runs a copy from a temp folder
-    with the main checkout as its working folder, so that is the second place to look."""
-    for d in (HERE, "."):
-        r = subprocess.run(["git", "-C", d, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                           capture_output=True, text=True)
-        if r.returncode == 0:
-            return os.path.dirname(r.stdout.strip())
-    return None
+HERE = os.path.dirname(os.path.realpath(__file__))  # findings-digest.py sets it when it runs a copy of this file
 
 
 def token():
     t = os.environ.get("PLANE_TOKEN", "").strip()
     if t:
         return t
-    repo = main_checkout()
-    path, text = os.path.join(repo or "", ".env"), ""
-    if repo and os.path.isfile(path):
+    # .env is in the main checkout only. Worktrees share its .git, so --git-common-dir finds it from either.
+    r = subprocess.run(["git", "-C", HERE, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True)
+    path, text = os.path.join(os.path.dirname(r.stdout.strip()), ".env"), ""
+    if r.returncode == 0 and os.path.isfile(path):
         with open(path) as f:
             text = f.read()
-    found = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?PLANE_TOKEN[ \t]*=[ \t]*(.*?)[ \t]*$", text)
-    t = found[-1].strip("'\"") if found else ""  # the last line wins, as when a shell reads the file
+    # Only the shell form (build-app.sh runs the file as shell code). The last line wins, as in a shell.
+    found = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?PLANE_TOKEN=(.*)$", text)
+    t = found[-1].strip().strip("'\"") if found else ""
     if not t:
         sys.exit(f"No Plane key: set PLANE_TOKEN, or add a line PLANE_TOKEN=<key> to "
-                 f"{path if repo else '.env in the main checkout'}.")
+                 f"{path if r.returncode == 0 else '.env in the main checkout'}.")
     if os.stat(path).st_mode & 0o077:
         os.chmod(path, 0o600)
     return t
@@ -196,10 +188,12 @@ def main(a):
                 copy = f"{base}-{n}"
             with open(copy + ".html", "w") as f:
                 f.write(old)  # all of it, also what to_text drops (links, code, pictures)
-            if to_text(old):
+            text = to_text(old)
+            if text:
                 with open(copy + ".txt", "w") as f:
-                    f.write(to_text(old) + "\n")
-            print(f"{a[0]}  {i['name']}: old text saved to {copy}.{'txt' if to_text(old) else 'html'}")
+                    f.write(text + "\n")
+            print(f"{a[0]}  {i['name']}: old text saved to " +
+                  (f"{copy}.txt" if text else f"{copy}.html (no text in it: restore it by hand)"))
         call("PATCH", f"/projects/{pid}/work-items/{i['id']}/", {"description_html": new})
         print(f"{a[0]}  {i['name']}: text replaced")
     elif cmd == "start" and len(a) == 1:
