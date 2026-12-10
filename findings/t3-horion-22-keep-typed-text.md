@@ -1,0 +1,11 @@
+- 2026-12-10 | review | high | quit | The quit wait answered "quit" even when Google refused a write during the wait, so the edit was lost without a word | fixed: yes, quit stays open when a write is refused while it waits
+- 2026-12-10 | review | high | new event | After a failed draft save, making a new event overwrote the kept draft | fixed: yes, `createEvent` goes back to the kept draft
+- 2026-12-10 | review | high | quit | A draft that can never be saved blocked ⌘Q every time, with only a toast | fixed: yes, an alert offers Go back or Quit without saving
+- 2026-12-10 | review | medium | quit | A stopped quit with the window closed showed nothing | fixed: yes, the window comes forward
+- 2026-12-10 | review | medium | quit | Stopping quit after a failed text save kept nothing, as the text was already read back from the store | fixed: yes, quit no longer stops for it (the Bool returns are gone)
+- 2026-12-10 | review | medium | new event | After a failed draft save while selecting another event, the draft stays but is no longer the selected event; each later click tries the save again | no: rare (a failed save), the draft stays reachable in the grid
+- 2026-12-10 | review | medium | quit | Text in a time, date or video link field (`PanelCommitField`) and an open custom Repeat menu are not saved on ⌘Q | no: other fields than the ticket names, new ticket
+- 2026-12-10 | review | low | quit | Typing or a second ⌘Q during the 10 s wait is not handled (a guess, not checked) | no: not shown to happen
+- 2026-12-10 | review | low | quit | `isWriting` also counts the read of a series rule, so quit can wait for it | no: short and bounded by 10 s
+- 2026-12-10 | review | low | quit | One counter of writes in `GoogleStore.run` would be smaller than the derived `isWriting` | no: `run` is changed by HORION-23 (PR #69); after it, `isWriting` can become `!openWrites.isEmpty`
+- 2026-12-10 | missed by check | high | quit | Quit lost typed text and new events: no test or tour presses ⌘Q, and the comment on `flushPendingEdit` said quit called it

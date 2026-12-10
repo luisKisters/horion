@@ -63,12 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     /// Changes to events with guests that were not sent yet are never dropped silently: send them, save them without sending,
-    /// or stay.
+    /// or stay. The last typed text and a new event are saved first (`prepareForQuit`).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let m = AppContext.model
+            if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
             let n = m.panelState.unsent.count
-            guard n > 0 else { return .terminateNow }
+            guard n > 0 else { return Self.afterWrites(m) }
             let a = NSAlert()
             a.messageText = n == 1 ? "1 event has changes that are not sent" : "\(n) events have changes that are not sent"
             a.informativeText = "Send the update to the guests, save the changes without sending, or go back."
@@ -76,11 +77,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             a.addButton(withTitle: "Save without sending")
             a.addButton(withTitle: "Cancel")
             switch a.runModal() {
-            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? .terminateNow : .terminateCancel
-            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? .terminateNow : .terminateCancel
+            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? Self.afterWrites(m) : Self.stay()
+            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? Self.afterWrites(m) : Self.stay()
             default: return .terminateCancel
             }
         }
+    }
+
+    /// The new event could not be saved: go back to it, or quit and lose it.
+    @MainActor private static func quitWithoutDraft() -> Bool {
+        let a = NSAlert()
+        a.messageText = "The new event could not be saved"
+        a.informativeText = "Go back to keep it and try again, or quit without it."
+        a.addButton(withTitle: "Go back")
+        a.addButton(withTitle: "Quit without saving")
+        return a.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Quit stops: the window comes forward, so the toast that says why can be seen (also when the window was closed).
+    @MainActor private static func stay() -> NSApplication.TerminateReply {
+        MainWindow.show()
+        return .terminateCancel
+    }
+
+    /// A write to Google still on the way: the app waits for its answer, up to 10 s, then quits. A write that Google refused
+    /// meanwhile keeps the app open, so its toast can be seen.
+    @MainActor private static func afterWrites(_ m: AppModel) -> NSApplication.TerminateReply {
+        let google = m.services.google
+        guard google.isWriting else { return .terminateNow }
+        let errors = google.writeErrors, until = Date().addingTimeInterval(10)
+        let t = Timer(timeInterval: 0.05, repeats: true) { t in
+            MainActor.assumeIsolated {
+                let late = Date() >= until
+                guard late || !google.isWriting else { return }
+                t.invalidate()
+                // a held change (unsent) is kept when Google refuses it
+                let ok = late || (google.writeErrors == errors && m.panelState.unsent.isEmpty)
+                if !ok { MainWindow.show() }
+                NSApp.reply(toApplicationShouldTerminate: ok)
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

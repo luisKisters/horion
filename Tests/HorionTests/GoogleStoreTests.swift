@@ -145,6 +145,21 @@ struct GoogleStoreTests {
         #expect(event(s, "wg")?.title == "Flat dinner" && errors.count == 1)
     }
 
+    /// HORION-22: quit waits for a write on the way, not for a sync round or the People read.
+    @Test func quitWaitsForWritesOnly() async throws {
+        let (s, _) = await store()
+        s.sync()
+        s.track(1)
+        #expect(!s.isWriting && !s.isIdleNow)
+        s.track(-1)
+        var e = try #require(event(s, "wg"))
+        e.title = "Flat dinner and games"
+        try s.update(e, span: .this, notify: false)
+        #expect(s.isWriting)
+        await s.idle()
+        #expect(!s.isWriting)
+    }
+
     @Test func diskCacheShowsEventsBeforeTheFirstSync() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("horion-google-\(UUID().uuidString)")
         let url = dir.appendingPathComponent("cache.json")

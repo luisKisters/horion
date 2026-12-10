@@ -119,11 +119,11 @@ extension AppModel {
         d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if d.title.isEmpty { d.title = "New event" }
         if panelState.newMeet.contains(d.id) { d.conferencing = newMeetLink(d) }
+        // saved first, closed second: a failed save keeps the draft with all that was typed, to try again
+        let saved: CalendarEvent
+        do { saved = try store.create(d, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); return }
         closeDraft()
-        do {
-            let saved = try store.create(d, notify: notify)
-            undoStack.push(.created(saved))
-        } catch { showToast("Could not save event") }
+        undoStack.push(.created(saved))
         storeChanged()      // the saved event shows at once, before the store's change notification
     }
 
@@ -149,6 +149,13 @@ extension AppModel {
         titleFocusPending = false
         if selectedEventID == d.id { selectedEventID = nil }
         selectedSlot = nil
+    }
+
+    /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
+    func prepareForQuit() -> Bool {
+        flushPendingEdit()
+        settleDraft()
+        return draft == nil
     }
 
     /// Close × of the panel.

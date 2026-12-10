@@ -457,7 +457,11 @@ final class GoogleStore: CalendarStore {
     }
 
     /// Work outside the store that the tests and tours wait for (the People API read).
-    func track(_ d: Int) { inFlight += d }
+    func track(_ d: Int) { inFlight += d; tracked += d }
+    private var tracked = 0
+
+    /// Our own requests still on the way (writes), not a sync round or the People read: quit waits for them.
+    var isWriting: Bool { inFlight > tracked + (isSyncing ? 1 : 0) }
 
     var isIdleNow: Bool { inFlight == 0 }
 
