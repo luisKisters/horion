@@ -87,7 +87,9 @@ final class CompositeStore: CalendarStore {
         let uids = googleUIDs
         return list.filter { !hidden.contains($0.calendarID) && !($0.externalID.map(uids.contains) ?? false) }
     }
-    private var googleUIDs: Set<String> { Set(google.flatMap { $0.externalIDs }) }
+    private var googleUIDs: Set<String> { Set(google.flatMap { $0.externalIDs(hiding: hiddenCalendarIDs) }) }
+    /// The calendars the user hid (`AppModel`): their Google events do not hide the EventKit copies.
+    var hiddenCalendarIDs: Set<String> = []
 
     func events(in range: DateInterval) -> [CalendarEvent] {
         let b = visible(base.events(in: range))

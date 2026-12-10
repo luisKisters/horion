@@ -29,7 +29,7 @@ final class GoogleStore: CalendarStore {
     private var syncs: [String: GoogleCalendarSync] = [:]
     private var events: [CalendarEvent] = []
     private var byID: [String: CalendarEvent] = [:]
-    private var uidCache: Set<String> = []
+    private var uidCache: [String: Set<String>] = [:]
     /// Event id to (Google calendar id, Google event id).
     private var refs: [String: (cal: String, gid: String)] = [:]
     private(set) var inFlight = 0
@@ -105,8 +105,8 @@ final class GoogleStore: CalendarStore {
     }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
     func searchCorpus(around date: Date) -> [CalendarEvent] { events }
-    /// Every event's iCalUID (the composite store hides EventKit's CalDAV copies of them).
-    var externalIDs: Set<String> { uidCache }
+    /// Every event's iCalUID outside the `hidden` calendars (the composite store hides EventKit's CalDAV copies of them).
+    func externalIDs(hiding hidden: Set<String>) -> Set<String> { Set(uidCache.filter { !hidden.contains($0.key) }.values.joined()) }
     func series(of event: CalendarEvent) -> [CalendarEvent] {
         guard let s = event.seriesID else { return [event] }
         return events.filter { $0.seriesID == s && $0.calendarID == event.calendarID }
@@ -208,7 +208,8 @@ final class GoogleStore: CalendarStore {
         }
         events = out.sorted { $0.start != $1.start ? $0.start < $1.start : $0.id < $1.id }
         byID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        uidCache = Set(events.compactMap(\.externalID))
+        uidCache = [:]
+        for e in events { if let u = e.externalID { uidCache[e.calendarID, default: []].insert(u) } }
     }
 
     // MARK: Writes

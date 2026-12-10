@@ -57,7 +57,7 @@ final class AppModel {
     var leftAligned = false
 
     // MARK: Visibility
-    var hiddenCalendars: Set<String>
+    private(set) var hiddenCalendars: Set<String> = []
     var shownTeammates: [Teammate] = []
     /// Sidebar groups (accounts) folded by a click on their header (v8 decision D); their calendars stay as they are.
     var collapsedGroups: Set<String> = []
@@ -190,11 +190,11 @@ final class AppModel {
         anchor = m.startOfDay(n)
         visibleStart = m.startOfWeek(n)
         miniMonth = m.startOfMonth(n)
-        hiddenCalendars = Set(store.allCalendars.filter { !$0.isVisibleByDefault }.map(\.id))
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
         store.onChange = { [weak self] in self?.storeChanged() }
         panelMenus.onClose = { [weak self] m in if m == .repeats { self?.writeHeldRule() } }
+        updateHiddenCalendars()
         wireServices()
         reload()
         refreshUpcoming()
@@ -257,6 +257,7 @@ final class AppModel {
         corpusGeneration += 1
         storeVersion += 1
         services.google.refreshInfo()
+        updateHiddenCalendars()
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }
@@ -530,10 +531,16 @@ final class AppModel {
     }
     /// Mini calendar month chevrons: moves the anchor by whole months.
     func stepMiniMonth(_ d: Int) { miniMonth = math.addMonths(miniMonth, d) }
+    /// Saved in the settings. Reloads like a store change: a hidden Google calendar no longer hides EventKit copies of its events.
     func toggleCalendar(_ id: String) {
-        if hiddenCalendars.contains(id) { hiddenCalendars.remove(id) } else { hiddenCalendars.insert(id) }
-        reload()
-        refreshUpcoming()
+        settings.calendarShown[id] = hiddenCalendars.contains(id)
+        storeChanged()
+    }
+    /// Calendars appear late (Google accounts attach after launch), so the hidden set follows every store change.
+    private func updateHiddenCalendars() {
+        let hidden = settings.hiddenCalendars(in: store.allCalendars)
+        if hidden != hiddenCalendars { hiddenCalendars = hidden }
+        (store as? CompositeStore)?.hiddenCalendarIDs = hidden
     }
     /// A sidebar group header: folds or unfolds that account's calendar rows.
     func toggleGroup(_ id: String) {

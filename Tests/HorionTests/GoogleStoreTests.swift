@@ -393,6 +393,10 @@ extension GoogleStoreTests {
         let week = DateInterval(start: DemoDataV4.weekStart, duration: 7 * 86400)
         #expect(!c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
         #expect(base.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
+        // the Google calendar hidden in the sidebar: the copy shows
+        let flat = try #require(g.searchCorpus(around: .now).first { $0.externalID == "wg@google.com" })
+        c.hiddenCalendarIDs = [flat.calendarID]
+        #expect(c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
     }
 }
 
