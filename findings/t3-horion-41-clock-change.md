@@ -10,3 +10,4 @@
 - 2026-12-10 | review | low | go to date | Comparing whole `DateComponents` to refuse week 53 was fragile | yes: checks only the week number
 - 2026-12-10 | review | low | clean-up | `isoWeek` is now a one-line pass-through to `math.weekNumber` | no: keeping it leaves `SidebarView` untouched and the diff smaller
 - 2026-12-10 | review | low | time grid | CodeRabbit: `CalendarMath.shift` dropped the seconds of an imported event (09:00:45 moved to 09:00:00) | yes: the seconds are added back; one test
+- 2026-12-10 | review | low | time grid | CodeRabbit: the seconds were taken from UTC, so a zone with an old offset in seconds (Monrovia 1971) kept the wrong seconds | yes: the seconds are taken from the local minute

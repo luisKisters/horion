@@ -83,7 +83,7 @@ public struct CalendarMath: Sendable {
     /// 01:00 plus 120 minutes is 03:00, not the 02:00 that elapsed time gives.
     public func shift(_ d: Date, days: Int, minutes: Int) -> Date {
         guard days != 0 || minutes != 0 else { return d }
-        let t = d.timeIntervalSinceReferenceDate, seconds = t - (t / 60).rounded(.down) * 60   // an imported 09:00:45 keeps its 45 s
+        let seconds = d.timeIntervalSince(calendar.dateInterval(of: .minute, for: d)?.start ?? d)   // an imported 09:00:45 keeps its 45 s
         return date(on: addDays(startOfDay(d), days), minutes: minutesSinceMidnight(d) + minutes).addingTimeInterval(seconds)
     }
 
