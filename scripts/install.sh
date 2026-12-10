@@ -27,12 +27,12 @@ esac
 
 # quit the installed Horion only, politely first. A tour in a worktree has the same bundle id, so match the path.
 osascript -l JavaScript -e "ObjC.import('AppKit'); ObjC.unwrap(\$.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.luiskisters.horion'))
-  .forEach(a => { if (ObjC.unwrap(a.bundleURL.path) === '$APP') a.terminate })" >/dev/null 2>&1 || true
+  .forEach(a => { if (ObjC.unwrap(a.bundleURL.path) === '$APP') a.terminate })" >/dev/null || true
 RUNNING="^$APP/Contents/MacOS/Horion( |\$)"
 for _ in $(seq 20); do pgrep -f "$RUNNING" >/dev/null || break; sleep 0.25; done
 pkill -f "$RUNNING" 2>/dev/null || true
 
 if [ -d "$APP" ]; then trash "$APP"; fi
 cp -R "$SRC/build/Horion.app" "$APP"
-open "$APP"
+open -n "$APP"   # -n: a Horion of a worktree with the same bundle id must not take its place
 echo "Installed and started $APP"
