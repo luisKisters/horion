@@ -12,3 +12,7 @@ One file per branch: `findings/<branch-name>.md`. One line per finding:
 - area: the part of the app, for example `time grid`, `menu bar`, `Google sync`
 
 Use `missed by check` when a bug got past an earlier check. Write why the check missed it.
+
+When a finding is not fixed because it needs its own ticket, make the ticket (`scripts/ticket.py new`) and name it: `no: its own ticket HORION-<n>`.
+
+`scripts/findings-digest.py` groups the last 7 days of `main` into one Plane ticket, by area, and lists "own ticket" lines without a number. `--dry-run` prints it. `--install` runs it every Monday on this Mac.

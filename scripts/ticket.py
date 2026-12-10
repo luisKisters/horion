@@ -5,25 +5,30 @@
   scripts/ticket.py show HORION-12                     title, state, path, text
   scripts/ticket.py new "<title>" [--path fix|visual|project] [--parent HORION-3] [--body "<text>"]
   scripts/ticket.py body HORION-12 <file>              replace the text with the file's contents
+                                                       (the old text is saved first, see COPIES)
   scripts/ticket.py start HORION-12                    state: In Progress
   scripts/ticket.py done HORION-12                     state: Done (after the PR is merged)
 
-The API token comes from $PLANE_TOKEN or ~/.plane_token. It is never printed.
-Text: one paragraph per line; lines that start with "- " become a list.
+The API token comes from $PLANE_TOKEN or ~/.plane_token (made readable only by you). It is never printed.
+Text: one paragraph per line; lines that start with "- " become a list, "# " to "### " a heading, **x** bold.
 """
-import html, json, os, re, sys, urllib.error, urllib.request
+import html, json, os, re, sys, time, urllib.error, urllib.request
 
 WORKSPACE, PROJECT = "luis-projects", "HORION"
 API = f"https://api.plane.so/api/v1/workspaces/{WORKSPACE}"
 WEB = f"https://app.plane.so/{WORKSPACE}"
 PATHS = {"fix": "fix", "visual": "visual change", "project": "project"}
+COPIES = os.path.expanduser("~/.horion/ticket-copies")  # old text before each `body`; restore with `body <key> <copy>`
 
 
 def token():
     t = os.environ.get("PLANE_TOKEN", "").strip()
     if not t:
+        path = os.path.expanduser("~/.plane_token")
         try:
-            t = open(os.path.expanduser("~/.plane_token")).read().strip()
+            if os.stat(path).st_mode & 0o077:
+                os.chmod(path, 0o600)
+            t = open(path).read().strip()
         except OSError:
             sys.exit("No Plane token: put it in ~/.plane_token or set PLANE_TOKEN.")
     return t
@@ -73,24 +78,34 @@ def item(key):
     return call("GET", f"/work-items/{key}/?expand=state,labels")
 
 
+def inline(s):
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(s))
+
+
 def to_html(text):
     out, in_list = [], False
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("- "):
-            out.append(("" if in_list else "<ul>") + f"<li>{html.escape(line[2:])}</li>")
+            out.append(("" if in_list else "<ul>") + f"<li>{inline(line[2:])}</li>")
             in_list = True
             continue
         if in_list:
             out.append("</ul>")
             in_list = False
-        if line:
-            out.append(f"<p>{html.escape(line)}</p>")
+        head = re.match(r"(#{1,3}) +(.+)", line)
+        if head:
+            n = len(head.group(1))
+            out.append(f"<h{n}>{inline(head.group(2))}</h{n}>")
+        elif line:
+            out.append(f"<p>{inline(line)}</p>")
     return "".join(out) + ("</ul>" if in_list else "")
 
 
 def to_text(h):
     h = re.sub(r"<li[^>]*>", "- ", h or "")
+    h = re.sub(r"<h(\d)[^>]*>", lambda m: "#" * int(m.group(1)) + " ", h)
+    h = re.sub(r"</?(strong|b)>", "**", h)
     h = re.sub(r"</(p|li|h\d|div)>|<br ?/?>", "\n", h)
     return re.sub(r"\n{2,}", "\n", html.unescape(re.sub(r"<[^>]+>", "", h))).strip()
 
@@ -146,9 +161,18 @@ def main(a):
         key = f"{PROJECT}-{i['sequence_id']}"
         print(f"{key}  {WEB}/browse/{key}/")
     elif cmd == "body" and len(a) == 2:
-        pid = project_id()
-        call("PATCH", f"/projects/{pid}/work-items/{item(a[0])['id']}/", {"description_html": to_html(open(a[1]).read())})
-        print(f"{a[0]}: text replaced")
+        new = to_html(open(a[1]).read())
+        if not new:
+            sys.exit(f"{a[1]} is empty: the text of {a[0]} stays as it is.")
+        pid, i = project_id(), item(a[0])
+        old = to_text(i.get("description_html"))
+        if old:
+            os.makedirs(COPIES, exist_ok=True)
+            copy = os.path.join(COPIES, f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}.txt")
+            open(copy, "w").write(old + "\n")
+        call("PATCH", f"/projects/{pid}/work-items/{i['id']}/", {"description_html": new})
+        print(f"{a[0]}  {i['name']}: text replaced")
+        print(f"Old text: {copy}" if old else "It had no text before.")
     elif cmd == "start" and len(a) == 1:
         set_state(a[0], "In Progress")
     elif cmd == "done" and len(a) == 1:
