@@ -83,9 +83,9 @@ extension AppModel {
 
     /// Headless runs: connects the demo Google account (fake server) and waits until its first sync is in.
     @discardableResult
-    func connectDemoGoogle() -> GoogleStore? {
+    func connectDemoGoogle(server: DemoGoogleServer = DemoGoogleServer()) -> GoogleStore? {
         guard store is CompositeStore else { return nil }
-        let s = services.google.connectDemo()
+        let s = services.google.connectDemo(server: server)
         let until = Date().addingTimeInterval(5)
         while !services.google.isIdle && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
         storeChanged()

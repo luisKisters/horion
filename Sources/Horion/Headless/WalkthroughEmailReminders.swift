@@ -2,14 +2,16 @@ import AppKit
 import SwiftUI
 import HorionKit
 
-/// `--walkthrough v4-e-email` (HORION-45): the demo Google account, where Flat dinner (Sun 19:00, Meet) has a 10 min popup
-/// reminder and an email reminder one day before. Only the popup reminder shows a notification.
+/// `--walkthrough v4-e-email` (HORION-45): the demo Google account; the tour gives Flat dinner (Sun 19:00, Meet, a 10 min popup
+/// reminder) an email reminder one day before. Only the popup reminder shows a notification.
 @MainActor
 enum WalkthroughEmailReminders {
     static func run(_ d: Driver, _ m: AppModel) {
         d.section("Email reminders")
         d.say("Google account: Flat dinner has a Meet call, a 10 min reminder and an email reminder 1 day before")
-        m.connectDemoGoogle()
+        let server = DemoGoogleServer()
+        server.addReminder(GReminder(method: "email", minutes: 1440), toEvent: "wg")
+        m.connectDemoGoogle(server: server)
         WalkthroughV4.scrollGrid(d, m, to: SnapshotV4.defaultScroll + 9 * DemoDataV4.hourHeight)
         d.settle(4)
         guard let e = m.store.searchCorpus(around: m.now).first(where: { $0.title == "Flat dinner" && $0.id.hasPrefix("google:") }) else {
