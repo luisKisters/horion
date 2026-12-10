@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""A weekly digest of the findings log (findings/*.md on origin/main) as one Plane ticket.
+"""A weekly digest of the findings log as one Plane ticket: the lines that reached main in the last 7 days.
 
-  scripts/findings-digest.py --dry-run     print the digest of the last 7 days, change nothing
+  scripts/findings-digest.py --dry-run     print the digest, change nothing
   scripts/findings-digest.py               make the ticket "Findings digest, <first day> to <today>"
                                            (nothing happens when that ticket is already there)
   scripts/findings-digest.py --install     run it every Monday at 09:00 on this Mac (a LaunchAgent)
@@ -11,7 +11,7 @@ The digest groups the week's lines by area, most findings first, and lists every
 The LaunchAgent takes this script and ticket.py fresh from origin/main each week,
 so it does not depend on the branch a checkout is on. Its output: ~/.horion/findings-digest.log
 """
-import datetime, os, re, subprocess, sys, tempfile
+import datetime, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("HORION_REPO", HERE)  # the LaunchAgent runs a copy from a temp folder and sets this
@@ -44,10 +44,21 @@ def no_ticket(f):
     return not_fixed(f) and "own ticket" in f["fixed"].lower() and not re.search(r"HORION-\d+", f["fixed"])
 
 
-def digest(findings, today):
-    """(title, text) for the 7 days up to today, or None when the week has no findings."""
+def added(diff):
+    """The findings lines that a `git log -p` of findings/ adds, per file."""
+    files, name = {}, None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            m = re.fullmatch(r"\+\+\+ b/findings/(.+)\.md", line)
+            name = m.group(1) if m and m.group(1) != "README" else None
+        elif name and line.startswith("+"):
+            files[name] = files.get(name, "") + line[1:] + "\n"
+    return [f for n, text in files.items() for f in parse(n, text)]
+
+
+def digest(week, today):
+    """(title, text) for the findings that reached main in the 7 days up to today, or None when there are none."""
     first = (today - datetime.timedelta(days=6)).isoformat()
-    week = [f for f in findings if first <= f["date"] <= today.isoformat()]
     if not week:
         return None
     areas = {}
@@ -55,7 +66,7 @@ def digest(findings, today):
         areas.setdefault(f["area"], []).append(f)
     open_ = [f for f in week if not_fixed(f)]
     high = [f for f in open_ if f["severity"] == "high"]
-    lines = [f"{len(week)} findings from {first} to {today.isoformat()} in {len({f['branch'] for f in week})} branches. "
+    lines = [f"{len(week)} findings reached main from {first} to {today.isoformat()}, from {len({f['branch'] for f in week})} branches. "
              f"Not fixed: {len(open_)}, of them high: {len(high)}.",
              "Repeated findings in one area can become a machine check in scripts/verify.sh. You decide."]
     missing = [f for f in week if no_ticket(f)]
@@ -69,18 +80,13 @@ def digest(findings, today):
     return f"Findings digest, {first} to {today.isoformat()}", "\n".join(lines)
 
 
-def read_main():
-    """Every findings file on origin/main, fetched fresh."""
+def read_week():
+    """The findings lines that reached origin/main in the last 7 days, by the day they merged, not their date."""
     git = ["git", "-C", REPO]
-    subprocess.run(git + ["fetch", "-q", "origin", "main"], check=True)
-    names = subprocess.run(git + ["ls-tree", "--full-tree", "--name-only", "origin/main:findings"],
-                           check=True, capture_output=True, text=True).stdout.splitlines()
-    out = []
-    for n in names:
-        if n.endswith(".md") and n != "README.md":
-            text = subprocess.run(git + ["show", f"origin/main:findings/{n}"], check=True, capture_output=True, text=True).stdout
-            out += parse(n[:-3], text)
-    return out
+    subprocess.run(git + ["fetch", "-q", "origin", "main"], check=True)  # the job fetches too, for git archive
+    return added(subprocess.run(git + ["log", "origin/main", "--first-parent", "--diff-merges=first-parent", "-p",
+                                       "--format=", "--since=7.days.ago", "--", ":(top)findings/"],
+                                check=True, capture_output=True, text=True).stdout)
 
 
 def plist(repo):
@@ -112,6 +118,7 @@ def install():
     repo = os.path.dirname(common)  # the main checkout, which outlives the worktrees
     path = os.path.expanduser(f"~/Library/LaunchAgents/{LABEL}.plist")
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, "w").write(plist(repo))
     domain = f"gui/{os.getuid()}"
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
@@ -124,7 +131,7 @@ def main(a):
         sys.exit(__doc__)
     if a == ["--install"]:
         return install()
-    d = digest(read_main(), datetime.date.today())
+    d = digest(read_week(), datetime.date.today())
     if not d:
         return print("No findings in the last 7 days: no ticket.")
     title, text = d

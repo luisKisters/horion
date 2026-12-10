@@ -37,8 +37,9 @@ class Body(unittest.TestCase):
 
     def test_old_text_is_saved_and_can_be_written_back(self):
         ticket.main(["body", "HORION-1", self.write("# New\n- **b**")])
-        (copy,) = os.listdir(ticket.COPIES)
+        (copy,) = [n for n in os.listdir(ticket.COPIES) if n.endswith(".txt")]
         old = open(os.path.join(ticket.COPIES, copy)).read()
+        self.assertTrue(open(os.path.join(ticket.COPIES, copy[:-4] + ".html")).read().startswith("<h2>Plan</h2>"))
         self.assertEqual(old, "## Plan\nKeep **this**\n- a\n")
         self.assertEqual(ticket.to_html(old), "<h2>Plan</h2><p>Keep <strong>this</strong></p><ul><li>a</li></ul>")
         self.assertEqual(self.calls, [("PATCH", "/projects/p1/work-items/i1/", {"description_html": "<h1>New</h1><ul><li><strong>b</strong></li></ul>"})])
@@ -63,33 +64,45 @@ class Token(unittest.TestCase):
 
 LOG = """# t3/x
 
-- 2026-12-01 | review | low | panel | too old | no: small
-- 2026-12-04 | review | high | Google sync | a | b | no: its own ticket
+- 2026-11-01 | review | high | Google sync | a | b | no: its own ticket
 - 2026-12-05 | review | low | google-sync | fixed one | fixed: yes
 - 2026-12-06 | review | medium | panel | named | no: its own ticket HORION-7
 - 2026-12-10 | review | low | panel | gone | no longer applies
 not a finding | x | y | z | w | v
 """
 
+DIFF = """diff --git a/findings/README.md b/findings/README.md
++++ b/findings/README.md
++- 2026-12-05 | review | low | docs | not a finding, the README | no: x
+diff --git a/findings/t3-x.md b/findings/t3-x.md
++++ b/findings/t3-x.md
+@@ -1,2 +1,3 @@
+ - 2026-12-01 | review | low | panel | already on main | no: small
++- 2026-12-06 | review | low | panel | new | yes
+-- 2026-12-02 | review | low | panel | removed | no: small
+"""
+
 
 class Digest(unittest.TestCase):
     def test_parse_keeps_pipes_in_the_text(self):
         f = digest.parse("t3-x", LOG)
-        self.assertEqual(len(f), 5)
-        self.assertEqual(f[1]["what"], "a | b")
-        self.assertEqual(f[2]["fixed"], "yes")
+        self.assertEqual(len(f), 4)
+        self.assertEqual(f[0]["what"], "a | b")
+        self.assertEqual(f[1]["fixed"], "yes")
+
+    def test_only_lines_added_to_main_count_and_not_the_readme(self):
+        self.assertEqual([(f["branch"], f["what"]) for f in digest.added(DIFF)], [("t3-x", "new")])
 
     def test_week_groups_by_area_and_flags_missing_ticket_numbers(self):
         title, text = digest.digest(digest.parse("t3-x", LOG), datetime.date(2026, 12, 10))
         self.assertEqual(title, "Findings digest, 2026-12-04 to 2026-12-10")
-        self.assertNotIn("too old", text)
-        self.assertIn("4 findings from 2026-12-04 to 2026-12-10 in 1 branches. Not fixed: 2, of them high: 1.", text)
+        self.assertIn("4 findings reached main from 2026-12-04 to 2026-12-10, from 1 branches. Not fixed: 2, of them high: 1.", text)
         missing = text.split("## Own ticket, but no ticket number\n")[1].split("\n## ")[0]
         self.assertEqual(missing, "- t3-x: a | b")
         self.assertLess(text.index("### google sync (2, not fixed 1)"), text.index("### panel (2, not fixed 1)"))
 
     def test_empty_week_makes_no_ticket(self):
-        self.assertIsNone(digest.digest(digest.parse("t3-x", LOG), datetime.date(2026, 12, 30)))
+        self.assertIsNone(digest.digest([], datetime.date(2026, 12, 30)))
 
     def test_launch_agent_is_a_valid_plist(self):
         import plistlib

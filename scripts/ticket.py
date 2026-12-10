@@ -18,7 +18,7 @@ WORKSPACE, PROJECT = "luis-projects", "HORION"
 API = f"https://api.plane.so/api/v1/workspaces/{WORKSPACE}"
 WEB = f"https://app.plane.so/{WORKSPACE}"
 PATHS = {"fix": "fix", "visual": "visual change", "project": "project"}
-COPIES = os.path.expanduser("~/.horion/ticket-copies")  # old text before each `body`; restore with `body <key> <copy>`
+COPIES = os.path.expanduser("~/.horion/ticket-copies")  # old text before each `body`; restore with `body <key> <copy>.txt`
 
 
 def token():
@@ -26,11 +26,11 @@ def token():
     if not t:
         path = os.path.expanduser("~/.plane_token")
         try:
-            if os.stat(path).st_mode & 0o077:
-                os.chmod(path, 0o600)
             t = open(path).read().strip()
         except OSError:
             sys.exit("No Plane token: put it in ~/.plane_token or set PLANE_TOKEN.")
+        if os.stat(path).st_mode & 0o077:
+            os.chmod(path, 0o600)
     return t
 
 
@@ -165,14 +165,15 @@ def main(a):
         if not new:
             sys.exit(f"{a[1]} is empty: the text of {a[0]} stays as it is.")
         pid, i = project_id(), item(a[0])
-        old = to_text(i.get("description_html"))
-        if old:
+        old = i.get("description_html") or ""
+        if to_text(old):
             os.makedirs(COPIES, exist_ok=True)
-            copy = os.path.join(COPIES, f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}.txt")
-            open(copy, "w").write(old + "\n")
+            copy = os.path.join(COPIES, f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}")
+            open(copy + ".html", "w").write(old)  # all of it, also what to_text drops (links, code)
+            open(copy + ".txt", "w").write(to_text(old) + "\n")
+            print(f"{a[0]}  {i['name']}: old text saved to {copy}.txt")
         call("PATCH", f"/projects/{pid}/work-items/{i['id']}/", {"description_html": new})
         print(f"{a[0]}  {i['name']}: text replaced")
-        print(f"Old text: {copy}" if old else "It had no text before.")
     elif cmd == "start" and len(a) == 1:
         set_state(a[0], "In Progress")
     elif cmd == "done" and len(a) == 1:
