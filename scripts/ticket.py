@@ -9,10 +9,11 @@
   scripts/ticket.py start HORION-12                    state: In Progress
   scripts/ticket.py done HORION-12                     state: Done (after the PR is merged)
 
-The API token comes from $PLANE_TOKEN or ~/.plane_token (made readable only by you). It is never printed.
+The Plane key comes from $PLANE_TOKEN, or from a line PLANE_TOKEN=<key> in .env in the main checkout
+(worktrees share it; the file is made readable only by you). It is never printed.
 Text: one paragraph per line; lines that start with "- " become a list, "# " to "### " a heading, **x** bold.
 """
-import html, json, os, re, sys, time, urllib.error, urllib.request
+import html, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 
 WORKSPACE, PROJECT = "luis-projects", "HORION"
 API = f"https://api.plane.so/api/v1/workspaces/{WORKSPACE}"
@@ -21,16 +22,36 @@ PATHS = {"fix": "fix", "visual": "visual change", "project": "project"}
 COPIES = os.path.expanduser("~/.horion/ticket-copies")  # old text before each `body`; restore with `body <key> <copy>.txt`
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main_checkout():
+    """The main checkout, where .env is. Worktrees share its .git. The weekly digest runs a copy from a temp folder
+    with the main checkout as its working folder, so that is the second place to look."""
+    for d in (HERE, "."):
+        r = subprocess.run(["git", "-C", d, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return os.path.dirname(r.stdout.strip())
+    return None
+
+
 def token():
     t = os.environ.get("PLANE_TOKEN", "").strip()
+    if t:
+        return t
+    repo = main_checkout()
+    path, text = os.path.join(repo or "", ".env"), ""
+    if repo and os.path.isfile(path):
+        with open(path) as f:
+            text = f.read()
+    found = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?PLANE_TOKEN[ \t]*=[ \t]*(.*?)[ \t]*$", text)
+    t = found[-1].strip("'\"") if found else ""  # the last line wins, as when a shell reads the file
     if not t:
-        path = os.path.expanduser("~/.plane_token")
-        try:
-            t = open(path).read().strip()
-        except OSError:
-            sys.exit("No Plane token: put it in ~/.plane_token or set PLANE_TOKEN.")
-        if os.stat(path).st_mode & 0o077:
-            os.chmod(path, 0o600)
+        sys.exit(f"No Plane key: set PLANE_TOKEN, or add a line PLANE_TOKEN=<key> to "
+                 f"{path if repo else '.env in the main checkout'}.")
+    if os.stat(path).st_mode & 0o077:
+        os.chmod(path, 0o600)
     return t
 
 
@@ -126,7 +147,7 @@ def set_state(key, name):
 
 
 def main(a):
-    if not a or a[0] in ("-h", "--help"):
+    if not a or "-h" in a or "--help" in a:
         sys.exit(__doc__)
     cmd, a = a[0], a[1:]
     if cmd == "list":
@@ -145,7 +166,7 @@ def main(a):
             print("\n" + text)
     elif cmd == "new" and a:
         title, opts = a[0], dict(zip(a[1::2], a[2::2]))
-        if len(a) % 2 == 0 or set(opts) - {"--path", "--parent", "--body"}:
+        if title.startswith("--") or len(a) % 2 == 0 or set(opts) - {"--path", "--parent", "--body"}:
             sys.exit(__doc__)
         pid = project_id()
         body = {"name": title}
@@ -166,12 +187,19 @@ def main(a):
             sys.exit(f"{a[1]} is empty: the text of {a[0]} stays as it is.")
         pid, i = project_id(), item(a[0])
         old = i.get("description_html") or ""
-        if to_text(old):
+        if old.strip():
             os.makedirs(COPIES, exist_ok=True)
-            copy = os.path.join(COPIES, f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}")
-            open(copy + ".html", "w").write(old)  # all of it, also what to_text drops (links, code)
-            open(copy + ".txt", "w").write(to_text(old) + "\n")
-            print(f"{a[0]}  {i['name']}: old text saved to {copy}.txt")
+            copy = base = os.path.join(COPIES, f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}")
+            n = 1
+            while os.path.exists(copy + ".html"):  # two replacements in one second keep both copies
+                n += 1
+                copy = f"{base}-{n}"
+            with open(copy + ".html", "w") as f:
+                f.write(old)  # all of it, also what to_text drops (links, code, pictures)
+            if to_text(old):
+                with open(copy + ".txt", "w") as f:
+                    f.write(to_text(old) + "\n")
+            print(f"{a[0]}  {i['name']}: old text saved to {copy}.{'txt' if to_text(old) else 'html'}")
         call("PATCH", f"/projects/{pid}/work-items/{i['id']}/", {"description_html": new})
         print(f"{a[0]}  {i['name']}: text replaced")
     elif cmd == "start" and len(a) == 1:
