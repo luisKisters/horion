@@ -4,7 +4,7 @@
 Open it from disk: `open design/current/index.html`. It reads the app's own font from `Sources/Horion/Resources/Fonts/`.
 
 - Scenes: week, event panel, calendar menu, month, delete and edit a recurring event, menu bar menu, meeting notification, Settings. Dark and Paper.
-- The data is the app's `--demo` week (Sun 4 Oct 2026, 15:10). All names and addresses are made up.
+- The data is the app's `--demo` week (Sun 4 Oct 2026, 15:10). The meeting notification uses the three calls of the app's `meeting-alerts` snapshot. All names and addresses are made up.
 - Colours, sizes and the overlap and text rules are copied from the Swift code (`Theme.swift`, `OverlapV11`, `BlockText`).
 - Last checked against the app: 10 Dec 2026 (HORION-36). Known differences: the "Last checked" list at the end of this file.
 
@@ -23,7 +23,6 @@ keep their format.
 
 - `design/design-system/`: the rules and tokens (colours, type, sizes, components).
 - `design/mockup-*/DECISIONS.md`, `design/call-link/DECISIONS.md`, `design/menubar-v2/DECISIONS.md`: what each round decided.
-- `design/RULES.md`: the owner's own UI rules (ticket HORION-54; it may not be on `main` yet).
 - `design/history/`: old design docs, for history only.
 
 ## Last checked: what still differs from the app

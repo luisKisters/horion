@@ -6,7 +6,7 @@ The design system for Horion, the native macOS calendar client (SwiftUI + CoreGr
 - This folder: the rules and tokens. `README.md` (this file), `foundations.md`, `components.md`.
 - The `DECISIONS.md` of each round in `design/mockup-*/`, `design/call-link/` and `design/menubar-v2/`: what was picked, and why.
 
-The v11 colours: `Tests/HorionTests/PaletteV5Tests.swift` holds them. `node scripts/v5-tokens.js --swift` prints them again from the three v11 mockup files in `Tests/Fixtures/v11-colours/`.
+The v11 colours: `Tests/HorionTests/PaletteV5Tests.swift` holds them, as the v11 mockup computed them (plus the later fitted states).
 Old design docs are in `design/history/`. The old mockups are in git history (removed on 10 Dec 2026).
 
 ## Principles

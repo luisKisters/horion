@@ -47,8 +47,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(run(files=[FINDINGS, ("R", "notes.txt", "demo.mov")]), {("media", "fail")})
         self.assertEqual(run(files=[FINDINGS, ("M", "artifacts/a.png", "artifacts/a.png")]), {("media", "fail")})
 
-    def test_a_deleted_picture_an_svg_and_the_icon_are_fine(self):
-        files = [FINDINGS, ("D", "c.gif", "c.gif"), ("A", "d/icon.svg", "d/icon.svg"), ("A", "design/icon/a.png", "design/icon/a.png")]
+    def test_a_deleted_picture_and_an_svg_are_fine(self):
+        files = [FINDINGS, ("D", "c.gif", "c.gif"), ("A", "d/icon.svg", "d/icon.svg")]
         self.assertEqual(run(files=files), set())
 
     def test_a_picture_in_a_mockup_folder_fails(self):

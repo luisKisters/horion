@@ -3,7 +3,7 @@ import AppKit
 
 // Values come from the locked v11 design (design/design-system/, mockup-v11 look R, preset R10 · Mine, round h 2026-11-20):
 // Dark is locked, Paper is derived from the Dark rules (event colours "Clear tint"). Tests/HorionTests/PaletteV5Tests.swift compares
-// every value here with the mockup's own output (scripts/v5-tokens.js).
+// every value here with the values the v11 mockup computed (the mockup is in git history, removed 10 Dec 2026).
 
 extension Color {
     init(hex: String) {

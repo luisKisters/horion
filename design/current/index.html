@@ -633,10 +633,18 @@ function menubarMenu() {
   return h + `<div class="msep"></div>${it('Open Horion')}${it('Settings…', '⌘,')}<div class="msep"></div>${it('Quit Horion', '⌘Q')}</div>`;
 }
 function meetingAlert() {
-  return `<div class="pop" style="left:1080px;top:12px;width:340px;padding:14px 14px 14px 16px">
-    <div style="display:flex;gap:12px;align-items:flex-start">${meetLogo(22)}<div style="flex:1;min-width:0">
-      <div style="font-weight:600">Flat dinner</div><div class="fg2" style="font-size:11px">Starts in 1 min · 19:00–20:00</div></div><span class="fg2">${ic('x', 14)}</span></div>
-    <div style="display:flex;gap:8px;margin-top:12px"><div class="join" style="flex:1">${meetLogo(14)}Join <span class="cap">⌘</span><span class="cap">J</span></div><div class="btn sec">Copy link</div></div></div>`;
+  // MeetingAlertPanel: one card per call, 438 wide, stacked at the top right of the screen (the app's meeting-alerts snapshot).
+  const zoom = `<svg class="ic" width="18" height="18" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#2D8CFF"/><path fill="#fff" d="M3.5 5.5h5.2c.7 0 1.3.6 1.3 1.3v3.7H4.8c-.7 0-1.3-.6-1.3-1.3zM10.5 7.2l2-1.5v4.6l-2-1.5z"/></svg>`;
+  const card = (bar, title, when, rest, join) => `<div class="pop" style="position:relative;width:438px;height:55px;margin-bottom:9px;padding:0 12px 0 26px;display:flex;align-items:center;gap:12px">
+    <div style="position:absolute;left:11px;top:14px;bottom:14px;width:3px;border-radius:1.5px;background:${bar}"></div>
+    <div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden"><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis">${title}</div>
+      <div style="overflow:hidden;text-overflow:ellipsis"><span style="color:${when[1] ? 'var(--live)' : 'var(--fg2)'}">${when[0]}</span><span class="fg2"> · ${rest}</span></div></div>
+    ${join || ''}<span class="fg2" style="margin-left:4px">${ic('x', 14)}</span></div>`;
+  const join = (logo, t, keys) => `<div class="join" style="padding:0 12px;gap:8px;height:26px;font-weight:500">${logo}${t}${keys ? '<span class="cap">⌃⌘J</span>' : ''}</div>`;
+  return `<div class="abs" style="left:${1440 - 438 - 16}px;top:8px">
+    ${card(REC[THEME]['#F2884B'][3], 'Design review with the platform team', ['started 4 min ago', 1], '15:06–15:36 · not answered', join(zoom, 'Join Zoom', true))}
+    ${card(REC[THEME]['#5B8DEF'][3], 'Weekly sync', ['in 1 min', 1], '15:10–15:40', join(meetLogo(16), 'Join Google Meet'))}
+    ${card(REC[THEME]['#B9B9B9'][3], 'Quarterly planning', ['in 15 min', 0], '15:25–15:55 · Teams')}</div>`;
 }
 
 // ================================================================ scenes

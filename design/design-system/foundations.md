@@ -139,7 +139,7 @@ The calendar colour goes in as an OKLCH hue H, with its own chroma C₀ as the u
 
 Samples (fill / title / time): Personal `#5B8DEF` gives Dark `#162A50` / `#FFFFFF` / `#C9DCFE`. Swatches in Paper (fill / bar): Blueberry `#D1E1FE` / `#3970E0`, Lavender `#E2E2FE` / `#715EE0`, Grape `#DFD5F2` / `#9049E1`, Graphite `#E1E1E1` / `#959595`, Banana `#F6E6C3` / `#BB8D01`, Tomato `#F6D2CC` / `#DB1E1D`.
 
-Paper visibility (round h polish): every calendar fill sits at ΔE_OK 7.7–10.6 from the canvas (target ≥ 7.5; before 3.8–8.4). The closest two swatches are Basil and Sage at 1.7 (before 0.1, Blueberry and Slate). ΔE_OK is the OKLab distance × 100; about 2 is just visible side by side. Paper options in the mockup: Clear tint (locked), Rich tint (ΔE ≥ 13), Tint + stronger bar (ΔE ≥ 6.5, 5 px bar L .50). The "Paper fill strength" slider runs 50–150 %.
+Paper visibility (round h polish): every calendar fill sits at ΔE_OK 7.7–10.6 from the canvas (target ≥ 7.5; before 3.8–8.4). The closest two swatches are Basil and Sage at 1.7 (before 0.1, Blueberry and Slate). ΔE_OK is the OKLab distance × 100; about 2 is just visible side by side. Paper uses Clear tint (locked).
 
 ## Typography
 Face: Geist, bundled under SIL OFL (`Sources/Horion/Resources/Fonts/Geist[wght].ttf`). Use tabular figures for every time, date and count.
@@ -155,7 +155,6 @@ Face: Geist, bundled under SIL OFL (`Sources/Horion/Resources/Fonts/Geist[wght].
 | `small` | 11 / 14 | 400 | `fg2` / `fg3` | Event time (line 14), hour labels, mini-month days, all-day label | `TypeSize.small` |
 
 - Sizes in use: 15, 12, 11. Weights in use: 400, 500, 600. 600 appears only on the month title, today's date and the right-column lead.
-- The roles map to the sliders as Title 15, Heading 12, Body 12, Label 12, Secondary 11.
 
 ## Layout
 | Group | Values | Swift |

@@ -4,12 +4,14 @@ Tested GitHub's latest release, [v1.1.0](https://github.com/luisKisters/horion/r
 
 The release's 189 existing tests pass. Its mounted binary passes all 48 walkthrough checks and renders 29 UI states: week/day/month, light/dark, event detail, creation, search/date/command/teammate palettes, teammate overlay, settings, shortcuts, recurring delete, read-only/permission/empty states, all-day overflow, zoom, sidebar, week numbers, guests, toast and menu-bar variants. See the `release-*.txt` logs.
 
-| Bug and reproduction | Before | After |
-| --- | --- | --- |
-| Create a 09:00 slot on 25 October (Berlin's clock change): it becomes 08:00. Spring transitions shift the opposite way; 24:00 misses midnight. | ![DST before](dst-before.png) | ![DST after](dst-after.png) |
-| Toggle a 22:00–midnight studio session to all-day and back: it becomes 09:00–10:00. Also affects overnight spans. | ![All-day before](midnight-before.gif) | ![All-day after](midnight-after.gif) |
-| At 23:45, request the next free hour with C: a draft appears at 09:00 that morning. | ![Full day before](full-day-before.png) | ![Full day after](full-day-after.png) |
-| With a 22:00–06:00 on-call shift, request a free slot at 00:30: a draft overlaps it at 01:00. | ![Overnight before](overnight-before.png) | ![Overnight after](overnight-after.png) |
+The before and after pictures left the tree on 10 Dec 2026 (HORION-36). Commit b6614cf still has them.
+
+| Bug and reproduction |
+| --- |
+| Create a 09:00 slot on 25 October (Berlin's clock change): it becomes 08:00. Spring transitions shift the opposite way; 24:00 misses midnight. |
+| Toggle a 22:00–midnight studio session to all-day and back: it becomes 09:00–10:00. Also affects overnight spans. |
+| At 23:45, request the next free hour with C: a draft appears at 09:00 that morning. |
+| With a 22:00–06:00 on-call shift, request a free slot at 00:30: a draft overlaps it at 01:00. |
 
 Evidence is rendered by the native SwiftUI/AppKit offscreen renderer. The GIFs are labeled sequences of the three native snapshots (original → all-day on → off), not live screen recordings or animation-performance evidence. `SnapshotAudit` invokes the UI's model actions. Before captures use an otherwise unchanged release source build with only these evidence states added; after captures use the fixed build. The affected production files were identical in the downloaded release source and the original local checkout. The focused regression tests failed with 17 expectations before the fixes (`regressions-before.txt`).
 
