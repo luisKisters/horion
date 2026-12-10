@@ -74,6 +74,9 @@ public struct PanelStopContext: Equatable, Sendable {
 }
 
 public enum PanelTabOrder {
+    /// The time zone field is hidden for now (HORION-25); its code stays for the time zone project.
+    public static let showsTimeZone = false
+
     /// The stops in the order the panel shows them (`EditorRows.rows`).
     public static func stops(_ c: PanelStopContext) -> [PanelStop] {
         var s: [PanelStop] = []
@@ -81,7 +84,7 @@ public enum PanelTabOrder {
         if c.dateEditable { s.append(.date) }
         if c.canEdit && !c.isAllDay { s += [.start, .end] }
         if c.canEdit { s.append(.allDay) }
-        if c.canEdit && !c.isAllDay { s.append(.timeZone) }
+        if c.canEdit && !c.isAllDay && showsTimeZone { s.append(.timeZone) }
         if c.canEdit { s.append(.repeats) }
         if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
         if c.going { s.append(.going) }

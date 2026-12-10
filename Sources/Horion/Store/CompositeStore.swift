@@ -109,7 +109,7 @@ final class CompositeStore: CalendarStore {
     func series(of event: CalendarEvent) -> [CalendarEvent] { route(event).series(of: event) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }
-    func hasOccurrencesAround(_ event: CalendarEvent) -> Bool { route(event).hasOccurrencesAround(event) }
+    func hasOccurrencesAround(_ event: CalendarEvent, after: Bool) -> Bool { route(event).hasOccurrencesAround(event, after: after) }
     func restoresDeletedSeries(calendarID: String) -> Bool { owner(calendarID).restoresDeletedSeries(calendarID: calendarID) }
     func restoreDeletedSeries(_ event: CalendarEvent) { route(event).restoreDeletedSeries(event) }
 

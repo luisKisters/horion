@@ -213,7 +213,7 @@ final class EventKitStore: CalendarStore {
     }
 
     /// Looks only a couple of rule periods either side, on the event's own calendar, before falling back to a year.
-    func hasOccurrencesAround(_ event: CalendarEvent) -> Bool {
+    func hasOccurrencesAround(_ event: CalendarEvent, after afterToo: Bool) -> Bool {
         guard let sid = event.seriesID, authorization == .authorized, let ek = cache[event.id],
               let rule = ek.recurrenceRules?.first else { return false }
         let cals = store.calendar(withIdentifier: event.calendarID).map { [$0] }
@@ -227,7 +227,7 @@ final class EventKitStore: CalendarStore {
         let s = ek.startDate ?? event.start
         let ruleEnd = rule.recurrenceEnd?.endDate ?? .distantFuture
         let before = found(s.addingTimeInterval(-near), s) || found(s.addingTimeInterval(-365 * 86_400), s.addingTimeInterval(-near))
-        guard before else { return false }
+        guard before, afterToo else { return before }
         let after = s.addingTimeInterval(1)
         return found(after, min(s.addingTimeInterval(near), ruleEnd.addingTimeInterval(86_400)))
             || (ruleEnd > s.addingTimeInterval(near) && found(s.addingTimeInterval(near), min(s.addingTimeInterval(365 * 86_400), ruleEnd.addingTimeInterval(86_400))))

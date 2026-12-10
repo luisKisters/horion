@@ -115,6 +115,7 @@ extension AppModel {
     /// Return or Save: write the event (untitled becomes "New event"), close it, back to Today.
     /// `notify`: guests get the invitation (Send invite), or not yet (Save without sending invite).
     func saveDraft(notify: Bool = true) {
+        closePanelMenu()        // the Repeat menu's held steps go into the draft first
         guard var d = draft else { return }
         d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if d.title.isEmpty { d.title = "New event" }

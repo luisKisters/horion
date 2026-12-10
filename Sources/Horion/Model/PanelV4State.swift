@@ -137,6 +137,11 @@ extension AppModel {
         panelMenus.highlight = nil
     }
     func closePanelMenu() { panelMenus.open = nil }
+    /// Esc: as `closePanelMenu`, but the Repeat menu's held custom steps are dropped, not written.
+    func cancelPanelMenu() {
+        if panelMenus.open == .repeats { heldRule = nil }
+        closePanelMenu()
+    }
 
     /// Another event (or none) is selected: menus, the expanded row, typed queries and suggestions belong to the old one.
     func resetEditorTransients() {
@@ -179,7 +184,8 @@ extension AppModel {
     func sendUnsent(notify: Bool) {
         guard let id = selectedEventID else { return }
         closePanelMenu()
-        if let u = panelState.unsent[id], askSpan(base: u.base, edited: u.edited, old: nil, notify: notify) { return }
+        if let u = panelState.unsent[id], u.base.recurrence != u.edited.recurrence
+            ? askRuleSpan(base: u.base, edited: u.edited, notify: notify) : askSpan(base: u.base, edited: u.edited, old: nil, notify: notify) { return }
         if sendUnsent(id, notify: notify) { showToast(notify ? "Update sent" : "Saved without sending") }
     }
 
@@ -187,6 +193,8 @@ extension AppModel {
     @discardableResult
     func sendUnsent(_ id: String, notify: Bool) -> Bool {
         guard let u = panelState.unsent[id] else { return false }
+        // a new rule goes to the whole series
+        if u.base.recurrence != u.edited.recurrence { return saveRecurrence(u.edited, before: u.base, span: u.base.seriesID != nil ? .all : .this, notify: notify) }
         do {
             try store.update(u.edited, span: .this, notify: notify)
         } catch {
@@ -235,7 +243,7 @@ extension AppModel {
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
     /// is "All events") and one after it (else it is "This event").
     func deleteOffersFollowing(_ e: CalendarEvent) -> Bool {
-        store.hasOccurrencesAround(e)
+        store.hasOccurrencesAround(e, after: true)
     }
 
     /// The recurring-delete and recurring-edit dialogs' buttons, left to right ("This and following" only where it is offered).
@@ -305,7 +313,10 @@ extension AppModel {
         case .future: span = .future
         case .this: span = .this
         }
-        if r.rule { saveRecurrence(r.edited, before: r.base, span: span); return }
+        if r.rule {
+            if saveRecurrence(r.edited, before: r.base, span: span, notify: r.notify), let n = r.notify { showToast(n ? "Update sent" : "Saved without sending") }
+            return
+        }
         if let notify = r.notify {
             do { try store.update(r.edited, span: span, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); storeChanged(); return }
             panelState.unsent[id] = nil

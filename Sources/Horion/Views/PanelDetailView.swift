@@ -85,7 +85,7 @@ struct PanelDetailView: View {
                         HStack(spacing: 20) {
                             PanelSwitch(label: "All day", isOn: e.isAllDay, focused: model.panelMenus.stop == .allDay) { model.setSelectedAllDay(!e.isAllDay) }
                                 .panelStop(.allDay, drawsRing: false)
-                            if !e.isAllDay { zoneButton() }
+                            if !e.isAllDay && PanelTabOrder.showsTimeZone { zoneButton() }
                         }
                         .frame(height: 20).padding(.top, 6).padding(.bottom, 4)
                     }

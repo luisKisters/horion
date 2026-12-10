@@ -225,7 +225,7 @@ extension AppModel {
                 pickPanelMenuChoice(choices, i)
                 return true
             case R.keyEscape:
-                closePanelMenu()
+                cancelPanelMenu()
                 return true
             case R.keyTab:
                 closePanelMenu()

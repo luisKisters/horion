@@ -90,7 +90,8 @@ final class AppModel {
     /// A change to a repeating event that waits for the recurring-edit dialog: drawn on the grid until it is chosen or cancelled.
     var recurringEdit: RecurringEdit?
     /// The custom repeat rows' rule while the Repeat menu is open: written once when the menu closes, so guests hear about it once.
-    var heldRule: (base: CalendarEvent, edited: CalendarEvent)?
+    /// Only the rule is held: it is written onto the event as it is then.
+    var heldRule: (id: String, rule: Recurrence?)?
     var overlay: Overlay? {
         didSet {
             if overlay != oldValue { spanChoicesCache = nil }
@@ -322,7 +323,10 @@ final class AppModel {
             for e in windowEvents { eventsByID[e.id] = e }
         }
         // Unsent edits (events with guests) show on the grid as the editor holds them.
-        for (id, u) in panelState.unsent {
+        for (id, held) in panelState.unsent {
+            var u = held
+            // Google read the series' rule after the change was held: the held copies get it, so the Repeat menu opens
+            if ruleNotLoaded(u.base), let r = eventsByID[id]?.recurrence { u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u }
             if let i = windowEvents.firstIndex(where: { $0.id == id }) { windowEvents[i] = u.edited }
             eventsByID[id] = u.edited
         }
@@ -487,10 +491,13 @@ final class AppModel {
     // MARK: Lookup
 
     func event(id: String?) -> CalendarEvent? {
-        guard let id else { return nil }
+        guard let id, var e = eventWithoutHeldRule(id) else { return nil }
+        if let h = heldRule, h.id == id { e.recurrence = h.rule }
+        return e
+    }
+    private func eventWithoutHeldRule(_ id: String) -> CalendarEvent? {
         if let d = draft, d.id == id { return d }
         if let r = recurringEdit, r.edited.id == id { return r.edited }
-        if let h = heldRule, h.edited.id == id { return h.edited }
         if let u = panelState.unsent[id] { return u.edited }
         return eventsByID[id]
     }

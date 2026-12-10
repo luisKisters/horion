@@ -52,6 +52,8 @@ final class GoogleStore: CalendarStore {
     private var writesDuringSync: [(cal: String, gid: String, event: GEvent?)] = []
     /// The rules of series whose main event was read (`loadRecurrence`), by "<calendar>/<main event id>": instances do not carry it.
     private var seriesRules: [String: Recurrence?] = [:]
+    /// Counts the local rule changes per series: a read of the main event that started before one does not overwrite it.
+    private var ruleEdits: [String: Int] = [:]
     /// The full-sync window around "now".
     var window: () -> DateInterval = { DateInterval(start: Date().addingTimeInterval(-400 * 86400), end: Date().addingTimeInterval(800 * 86400)) }
 
@@ -172,7 +174,20 @@ final class GoogleStore: CalendarStore {
                     if let g = w.event { next[w.cal, default: GoogleCalendarSync()].upsert(g) } else { next[w.cal]?.remove(w.gid) }
                 }
                 s.writesDuringSync = []
+                var changedSeries: Set<String> = []
+                for (cal, sync) in next {
+                    let old = s.syncs[cal]?.items ?? [:]
+                    for (gid, g) in sync.items where old[gid] != g { if let m = g.recurringEventId { changedSeries.insert("\(cal)/\(m)") } }
+                    // our insert of a series answered with its main event; now that the round brought its occurrences, they replace it
+                    let expanded = Set(sync.items.values.compactMap(\.recurringEventId))
+                    for (gid, g) in sync.items where g.recurrence != nil && g.recurringEventId == nil && expanded.contains(gid) { next[cal]?.remove(gid) }
+                }
                 s.syncs = next
+                // a series whose occurrences changed may have a new rule (changed elsewhere): its main event is read again
+                for key in changedSeries where s.seriesRules[key] != nil {
+                    let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+                    s.readRule(key, cal: parts[0], master: parts[1])
+                }
                 s.calendarErrors = res.errors
                 s.lastSync = Date(); s.needsReconnect = false
                 s.lastError = res.errors.isEmpty ? nil : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
@@ -342,7 +357,7 @@ final class GoogleStore: CalendarStore {
             return event
         }
         local(event)
-        let restore: @MainActor () -> Void = { [weak self] in self?.local(old) }
+        var restore: @MainActor () -> Void = { [weak self] in self?.local(old) }
         let store: @MainActor (GEvent) -> Void = { [weak self] g in self?.upsert(cal, g) }
         if GoogleMapping.onlyReplyChanged(old: old, new: event) {
             // my reply: my own attendee entry only, nothing else of the guest list
@@ -355,7 +370,11 @@ final class GoogleStore: CalendarStore {
         }
         if old.recurrence != event.recurrence, let master = syncs[cal]?.items[ref.gid]?.recurringEventId {
             // this and following ends the old series (its rule gains an end): read it again instead of keeping the new rule
-            seriesRules["\(cal)/\(master)"] = span == .future ? nil : .some(event.recurrence)
+            let key = "\(cal)/\(master)", was = seriesRules[key]
+            seriesRules[key] = span == .future ? nil : .some(event.recurrence)
+            ruleEdits[key, default: 0] += 1
+            // Google did not take it: the rule shown is the one before
+            restore = { [weak self] in self?.seriesRules[key] = was; self?.local(old) }
         }
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources) else { return event }
@@ -442,13 +461,22 @@ final class GoogleStore: CalendarStore {
         let key = "\(ref.cal)/\(master)"
         guard seriesRules[key] == nil else { return }
         seriesRules[key] = .some(nil)       // asked: not again while the answer is on the way
-        let api = api, cal = ref.cal
+        readRule(key, cal: ref.cal, master: master)
+    }
+
+    /// Reads a series' rule from its main event. A local rule change made while the read is on the way wins. A failed read is
+    /// asked again next time.
+    private func readRule(_ key: String, cal: String, master: String) {
+        let api = api, edits = ruleEdits[key, default: 0]
         run({ try await api.get(calendarID: cal, eventID: master) }, done: { [weak self] g in
-            guard let self else { return }
+            guard let self, self.ruleEdits[key, default: 0] == edits else { return }
             self.seriesRules[key] = (g.recurrence ?? []).lazy.compactMap(RRule.parse).first
             self.rebuild()
             self.onChange?()
-        }, failed: { [weak self] in self?.seriesRules[key] = nil })
+        }, failed: { [weak self] in
+            // a first read is asked again next time; a rule read before stays
+            if let self, self.ruleEdits[key, default: 0] == edits, self.seriesRules[key] == .some(nil) { self.seriesRules[key] = nil }
+        })
     }
 
     /// A series change: the next round brings the changed instances.
