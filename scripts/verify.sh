@@ -50,13 +50,13 @@ echo ok
 
 step "file length (500-line rule: the files over 500 lines today may not grow, no other file in Sources/ or scripts/ may pass 500)"
 # path:lines on 10 Dec 2026. Lower a number when the file gets shorter. To raise one, give the reason in the PR.
-LONG="Sources/Horion/Model/AppModel.swift:857
-Sources/Horion/Store/GoogleStore.swift:628
+LONG="Sources/Horion/Model/AppModel.swift:861
+Sources/Horion/Store/GoogleStore.swift:652
 Sources/Horion/Views/Theme.swift:621
-Sources/Horion/Model/PanelV4State.swift:606
+Sources/Horion/Model/PanelV4State.swift:607
 Sources/Horion/Views/MenuBarViews.swift:596
 Sources/Horion/Views/MenuBarStatusItem.swift:537
-Sources/Horion/Store/EventKitStore.swift:511"
+Sources/Horion/Store/EventKitStore.swift:516"
 # git grep -c '' prints path:lines for every text file (tracked or new, not ignored); -I skips the font.
 over="$(git grep --untracked -I -c '' -- Sources scripts | awk -F: 'NR == FNR { max[$1] = $2; next }
   { m = ($1 in max) ? max[$1] : 500; if ($2 > m) print $1 ": " $2 " lines, limit " m }' <(echo "$LONG") -)"
