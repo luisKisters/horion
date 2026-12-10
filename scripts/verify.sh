@@ -26,6 +26,19 @@ fi
 if grep -rnE "cornerRadius: *[0-9]" Sources; then
   echo "cornerRadius with a number literal (use a Radius token)"; exit 1
 fi
+# Failure log (HORION-33): only through `Log` (Services/Log.swift), and a log call never holds user text: no interpolation,
+# no field that can hold a title, a description, a place, a guest, an address, a calendar name, a URL or a token.
+if grep -rnE "\bLogger\(|os_log\(|NSLog\(" Sources | grep -v "^Sources/Horion/Services/Log.swift"; then
+  echo "log call outside Log.swift (use Log.notice / Log.error / Log.check)"; exit 1
+fi
+bad="$(find Sources -name '*.swift' ! -path Sources/Horion/Services/Log.swift -exec perl -ne '
+    while (/\bLog\.(?:notice|error|check)(\((?:[^()]++|(?1))*\))/g) {
+      print "$ARGV:$.: $_" if $1 =~ /\\\(|\.(title|notes|location|name|email|summary|url|attendees|description|token|refreshToken)\b|"\s*\+/;
+    }
+    close ARGV if eof' {} +)"
+if [ -n "$bad" ]; then
+  echo "$bad"; echo "a log call interpolates or names a field that can hold user text (log ids with .id(), counts, flags, errors)"; exit 1
+fi
 echo ok
 
 step "script tests (ticket.py and findings-digest.py with a fake Plane, no network)"

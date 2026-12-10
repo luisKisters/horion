@@ -22,24 +22,29 @@ enum LegacyMigration {
                     removeOldToken: (String) -> Void = deleteOldToken) {
         guard !defaults.bool(forKey: doneKey) else { return }
         defer { defaults.set(true, forKey: doneKey) }
+        var keys = 0, moved = 0, failed = 0, folder = false
+        defer { Log.notice(.migration, "calendr migration done", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder)) }
 
         // 1. defaults: copy what the new domain does not have yet
         for (k, v) in oldDomain ?? [:] {
             let key = renamedKeys[k] ?? k
-            if defaults.object(forKey: key) == nil { defaults.set(v, forKey: key) }
+            if defaults.object(forKey: key) == nil { defaults.set(v, forKey: key); keys += 1 }
         }
 
         // 2. Keychain: re-save each account's refresh token under the new service (macOS may ask once to allow access)
         for email in tokens.emails() where tokens.refreshToken(for: email) == nil {
-            guard let rt = oldToken(email), tokens.save(refreshToken: rt, for: email) else { continue }
-            removeOldToken(email)
+            guard let rt = oldToken(email) else { continue }
+            guard tokens.save(refreshToken: rt, for: email) else { failed += 1; Log.error(.migration, "calendr token not saved", .id(email)); continue }
+            removeOldToken(email); moved += 1
         }
 
         // 3. Application Support/Calendr → Application Support/Horion
         if let dir = supportDir {
             let old = dir.appendingPathComponent(oldSupportFolder), new = dir.appendingPathComponent("Horion")
             let fm = FileManager.default
-            if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) { try? fm.moveItem(at: old, to: new) }
+            if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) {
+                do { try fm.moveItem(at: old, to: new); folder = true } catch { Log.error(.migration, "calendr folder not moved", .error(error)) }
+            }
         }
     }
 
