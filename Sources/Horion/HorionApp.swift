@@ -44,6 +44,20 @@ struct HorionApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Google sign-in answers through Horion's URL scheme. The handler is set before launch ends, so a redirect that starts Horion
+    /// is not lost, and SwiftUI does not open a window for the URL.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openURL(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: s) else { return }
+        MainActor.assumeIsolated {
+            if GoogleAuth.handleRedirect(url) { NSApp.activate(ignoringOtherApps: true) }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             KeyRouter.shared.install(model: AppContext.model)

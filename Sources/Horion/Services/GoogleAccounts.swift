@@ -118,7 +118,8 @@ final class GoogleAccounts {
     /// "Connect Google account". Without a client ID: explains and does nothing else.
     func connect() {
         guard config.clientID != nil else { showsClientIDNote = true; onError?("A Google client ID is needed first"); return }
-        guard !connecting else { return }
+        // the browser cannot tell Horion that the user closed the sign-in tab: open the waiting sign-in's page again
+        guard !connecting else { GoogleAuth.reopenWaiting(); return }
         connecting = true
         let auth = GoogleAuth(config: config, http: http)
         Task { @MainActor in
