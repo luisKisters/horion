@@ -1,0 +1,7 @@
+- 2026-12-10 | review | medium | CI | `verify` skipped when `changes` timed out (result `cancelled`): a skip counts as passed, so a PR could merge untested | fixed: yes, `verify` now skips only for a draft or `code=false`
+- 2026-12-10 | review | low | CI | A run cancelled by hand on the head commit may leave `verify` skipped, which counts as passed (same as before this PR) | no: needs one test on GitHub after the ruleset is live
+- 2026-12-10 | review | low | CI | Retargeting a PR to `main` starts no run (`edited` is not a trigger), so `verify` waits until the next push | no: it blocks, it does not let a bad PR through
+- 2026-12-10 | review | low | CodeRabbit | `!design/**` also hides `design/states.json` and `design/mockup-v4/index.html`, which tests read | no: Luis asked to skip the mockups; `verify` still tests them
+- 2026-12-10 | review | low | CodeRabbit | `.coderabbit.yaml` repeated defaults (`language`, `poem`) and AGENTS.md rules for `scripts/` | fixed: yes, cut
+- 2026-12-10 | health check | low | CI | `scripts/verify.sh` runs `swift test` twice (once for the output, once for the pass line), so tests take twice as long | no: outside this ticket
+- 2026-12-10 | missed by check | high | CI | `main` had no protection, so a red or skipped check never stopped a merge | no: the ruleset is applied by the project thread after this PR merges
