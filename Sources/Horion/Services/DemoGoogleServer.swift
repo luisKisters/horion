@@ -63,6 +63,12 @@ final class DemoGoogleServer: @unchecked Sendable {
         GPeoplePerson(resourceName: "otherContacts/x", emailAddresses: [GPeopleEmail(value: "newsletter@example.org")]),
     ]
 
+    /// Adds a reminder to an event, for example an email reminder (the tour v4-e-email). `gid`: the Google event id ("wg").
+    func addReminder(_ r: GReminder, toEvent gid: String) {
+        lock.lock(); defer { lock.unlock() }
+        for cal in events.keys where events[cal]?[gid] != nil { events[cal]?[gid]?.reminders?.overrides?.append(r) }
+    }
+
     func handle(_ r: FakeHTTPClient.Sent) -> (Data, Int) {
         lock.lock(); defer { lock.unlock() }
         if r.url.host == GooglePeopleAPI.base.host {

@@ -58,7 +58,7 @@ extension WalkthroughV4 {
             d.say(caption)
             let ok = hoverBlock(d, m, p, yFraction: yFraction)
             let s = style(m, p)
-            d.check(ok && s.reply == expect && s.past == past, "\(title): \(expect), past \(past), hovered")
+            d.check(ok && s.reply == expect && s.past == past, "\(title): \(expect), past \(past), hovered (got \(s.reply), past \(s.past), hovered \(ok))")
             if expect != .notAnswered && !past { d.check(luma(d, at: probe) > before, "\(title) shows the hover fill on hover") }
             else if expect != .notAnswered { d.check(abs(luma(d, at: probe) - before) < 0.003, "\(title) keeps its past fill on hover (v5: past blocks have no hover)") }
             d.hold(hold)
@@ -75,7 +75,8 @@ extension WalkthroughV4 {
         d.play(0.5) { m.go(to: wed); m.setMode(.day) }
         scrollGrid(d, m, to: SnapshotV4.eveningScroll)
         d.check(m.viewMode == .day, "day view of Wednesday")
-        visit("Flat cleaning", day: 0, "Declined: solid, faded and struck through", .declined, past: true, yFraction: 0.5, hold: 0.6)
+        // the task chip "Take vitamins" (18:15) covers the middle of the block: hover its free lower part
+        visit("Flat cleaning", day: 0, "Declined: solid, faded and struck through", .declined, past: true, yFraction: 0.8, hold: 0.6)
         let flat = Walkthrough.placed(m, "Flat cleaning", day: 0).map { style(m, $0).colors }
         d.check(flat?.strike == true && flat?.barAlpha == 1, "declined: struck text, the past bar (no alpha)")
         unhover(m)

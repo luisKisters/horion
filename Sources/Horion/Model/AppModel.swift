@@ -27,7 +27,7 @@ final class AppModel {
     let store: CalendarStore
     let options: LaunchOptions
     private let persist: Bool
-    private(set) var math: CalendarMath
+    var math: CalendarMath   // set from outside only by the tour clock-change (a Sunday week start)
     var settings: AppSettings { didSet { settingsChanged(old: oldValue) } }
     /// -1 / 0 / +1: direction of the last period change (drives the slide).
     private(set) var navDirection = 0

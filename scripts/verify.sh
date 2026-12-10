@@ -117,11 +117,20 @@ print(f"video duration {d:.1f}s ok, avc1 60 fps 2880x1800, {len(cur['clicks'])} 
 PY
   rm -f artifacts/tmp-videoinfo.txt
 
-  step "unrecorded runs: the end-to-end tour again and every v4 feature tour (checks only)"
-  for tour in e2e v4-a v4-b v4-c-1 v4-c-2 v4-c-3 v4-c-4 v4-d-1 v4-d-2 v4-d-3 v4-d-4 v4-d-5 v4-d-6 v4-e-1 v4-e-2 v4-e-3 v4-e-4 tab; do
-    out=$("$BIN" --walkthrough "$tour" 2>&1 | tail -6) || { echo "$tour failed:"; echo "$out"; exit 1; }
-    echo "$tour: $(echo "$out" | grep '^walkthrough:' | sed 's/^walkthrough: //')"
-  done
+  step "unrecorded runs: every tour in the app's one list (Horion --walkthrough --list), checks only"
+  # A new tour goes into Tour.all (Sources/Horion/Headless/WalkthroughTours.swift) only. Every tour runs, also after a red one;
+  # a tour that hangs is stopped after 5 minutes.
+  LIST="$("$BIN" --walkthrough --list)"
+  [ -n "$LIST" ] || { echo "Horion --walkthrough --list printed no tours"; exit 1; }
+  red=()
+  while read -r tour; do
+    if out=$(perl -e 'alarm shift; exec @ARGV' 300 "$BIN" --walkthrough "$tour" </dev/null 2>&1 | tail -12); then
+      echo "$tour: $(grep '^walkthrough:' <<<"$out" | sed 's/^walkthrough: //')"
+    else
+      red+=("$tour"); printf '\033[1;31m%s failed:\033[0m\n' "$tour"; echo "$out"
+    fi
+  done <<<"$LIST"
+  [ ${#red[@]} -eq 0 ] || { printf '\033[1;31mred tours: %s\033[0m\n' "${red[*]}"; exit 1; }
 
   step "performance (week and month navigation p50/p95 with animations off, week with animations on, cold launch)"
   ok=0

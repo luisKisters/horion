@@ -1,0 +1,54 @@
+name: Full check
+
+# The full scripts/verify.sh (without --fast): build, tests, app bundle, the recorded walkthrough, every tour, the speed check,
+# a real launch and the DMG. It is too slow for every pull request, so it runs on every push to main and each night.
+# It runs on a pull request only when that pull request changes this file, so a change to it is tested before it merges.
+# It is not a required check: `verify` in ci.yml is the one main's protection needs. GitHub mails a red run to the person
+# who pushed (a push) or who last changed this file (the nightly run).
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"   # each night, 02:17 UTC
+  pull_request:
+    paths: [.github/workflows/full-check.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time; a running check is never stopped, so every push to main is checked (a newer waiting run
+# replaces an older waiting one).
+concurrency:
+  group: full-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full-check:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # scripts/queue.sh stops a job after 30 minutes; on a runner the full check alone takes longer than on the Mac.
+      HORION_QUEUE_MINUTES: "80"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Full check
+        run: scripts/verify.sh
+
+      - name: Logs of a red run
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: full-check-logs
+          path: |
+            artifacts/*.log
+            artifacts/*.txt
+          if-no-files-found: ignore
+          retention-days: 14
