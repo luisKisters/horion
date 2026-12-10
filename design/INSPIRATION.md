@@ -32,7 +32,7 @@ with a README listing every file. Never add them (or any other screenshot of rea
 
 ## Notion Calendar (`notion-calendar/`)
 
-The app Horion is based on (see `SPEC.md`).
+The app Horion is based on (see `README.md`).
 
 - **Show teammate calendar:** other people's calendars overlaid on yours. Liked most.
 - **Time zone travel / extra time zones:** a second hour column for another time zone.
