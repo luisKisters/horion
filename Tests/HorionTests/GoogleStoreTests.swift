@@ -484,6 +484,32 @@ extension GoogleStoreTests {
         let week = DateInterval(start: DemoDataV4.weekStart, duration: 7 * 86400)
         #expect(!c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
         #expect(base.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
+        // the Google calendar hidden in the sidebar: the copy shows
+        let flat = try #require(g.searchCorpus(around: .now).first { $0.externalID == "wg@google.com" })
+        c.hiddenCalendarIDs = [flat.calendarID]
+        #expect(c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
+    }
+
+    @Test func aMoveIntoAHiddenCalendarShowsTheCopyAtOnce() async throws {
+        let gate = Gate()
+        let (g, _) = await store { r in if r.path.hasSuffix("/move") { gate.wait() }; return nil }
+        let base = DemoStore()
+        let c = CompositeStore(base: base)
+        c.add(g)
+        var copy = CalendarEvent(calendarID: DemoDataV4.work, title: "Flat dinner (CalDAV copy)", start: DemoDataV4.now, end: DemoDataV4.now.addingTimeInterval(3600))
+        copy.externalID = "wg@google.com"
+        _ = try base.create(copy)
+        let family = g.calendarKey(DemoDataV4.family)
+        c.hiddenCalendarIDs = [family]
+        var flat = try #require(g.searchCorpus(around: .now).first { $0.externalID == "wg@google.com" })
+        flat.calendarID = family
+        _ = try c.update(flat, span: .this)
+        // Google has not answered the move yet
+        let week = DateInterval(start: DemoDataV4.weekStart, duration: 7 * 86400)
+        #expect(c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
+        gate.open()
+        await g.idle()
+        #expect(c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
     }
 }
 

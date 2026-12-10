@@ -32,7 +32,7 @@ final class GoogleStore: CalendarStore {
     private var syncs: [String: GoogleCalendarSync] = [:]
     private var events: [CalendarEvent] = []
     private var byID: [String: CalendarEvent] = [:]
-    private var uidCache: Set<String> = []
+    private var uidCache: [String: Set<String>] = [:]
     /// Event id to (Google calendar id, Google event id).
     private var refs: [String: (cal: String, gid: String)] = [:]
     private(set) var inFlight = 0
@@ -114,8 +114,8 @@ final class GoogleStore: CalendarStore {
     }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
     func searchCorpus(around date: Date) -> [CalendarEvent] { events }
-    /// Every event's iCalUID (the composite store hides EventKit's CalDAV copies of them).
-    var externalIDs: Set<String> { uidCache }
+    /// Every event's iCalUID outside the `hidden` calendars (the composite store hides EventKit's CalDAV copies of them).
+    func externalIDs(hiding hidden: Set<String>) -> Set<String> { Set(uidCache.filter { !hidden.contains($0.key) }.values.joined()) }
     func series(of event: CalendarEvent) -> [CalendarEvent] {
         guard let s = event.seriesID else { return [event] }
         return events.filter { $0.seriesID == s && $0.calendarID == event.calendarID }
@@ -218,7 +218,8 @@ final class GoogleStore: CalendarStore {
         if !openWrites.isEmpty { out.removeAll { openWrites[$0.id] != nil }; out += openWrites.values.compactMap(\.event) }
         events = out.sorted { $0.start != $1.start ? $0.start < $1.start : $0.id < $1.id }
         byID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        uidCache = Set(events.compactMap(\.externalID))
+        uidCache = [:]
+        for e in events { if let u = e.externalID { uidCache[e.calendarID, default: []].insert(u) } }
     }
 
     // MARK: Writes
@@ -290,10 +291,15 @@ final class GoogleStore: CalendarStore {
     }
 
     private func local(_ e: CalendarEvent) {
+        let from = byID[e.id]?.calendarID
         events.removeAll { $0.id == e.id }
         let i = events.firstIndex { $0.start > e.start } ?? events.count
         events.insert(e, at: i)
         byID[e.id] = e
+        // moved to another calendar: its iCalUID moves along at once (a hidden calendar's UIDs hide no EventKit copies)
+        if let from, from != e.calendarID {
+            for c in [from, e.calendarID] { uidCache[c] = Set(events.lazy.filter { $0.calendarID == c }.compactMap(\.externalID)) }
+        }
         onChange?()
     }
     private func dropLocal(_ id: String) {
