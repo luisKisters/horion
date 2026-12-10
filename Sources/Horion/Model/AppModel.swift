@@ -810,12 +810,8 @@ final class AppModel {
     }
     func dismissToast() { toast = nil }
 
-    private var isoCalendar = Calendar(identifier: .iso8601)
-    /// ISO week number of the first visible day ("Week 40", as the mockup's header).
-    var weekLabel: String {
-        if isoCalendar.timeZone != math.timeZone { isoCalendar.timeZone = math.timeZone }
-        return "Week \(isoCalendar.component(.weekOfYear, from: visibleStart))"
-    }
+    /// ISO week number of the first visible day's week row ("Week 40", as the mockup's header).
+    var weekLabel: String { "Week \(math.weekNumber(visibleStart))" }
 
     // MARK: Commands
 
