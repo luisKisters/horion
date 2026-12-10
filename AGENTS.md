@@ -61,6 +61,7 @@ Luis reads only the PR. It must make sense without the thread.
 - Do not commit screenshots or videos to the repo.
 - Say under "How it was checked" what you did not test.
 - Luis asks for changes in a new thread. After the change, rewrite the PR body so that it describes the PR as it is now.
+- A PR can merge when the check `verify` passes. CodeRabbit reviews the PR, but it does not block a merge. Do not wait for it. Its open comments go into a follow-up PR.
 
 ## Code
 
