@@ -28,6 +28,10 @@ if grep -rnE "cornerRadius: *[0-9]" Sources; then
 fi
 echo ok
 
+step "script tests (ticket.py and findings-digest.py with a fake Plane, no network)"
+out="$(python3 scripts/ticket-tests.py 2>&1)" || { echo "$out" | tail -40; echo "script tests failed"; exit 1; }
+grep -E "^Ran " <<<"$out"
+
 step "swift build"
 mkdir -p artifacts
 ROOT="$(pwd -P)/"

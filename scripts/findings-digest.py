@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A weekly digest of the findings log as one Plane ticket: the lines that reached main in the last 7 days.
+"""A weekly digest of the findings log as one Plane ticket: the lines that reached main in the 7 days before today.
 
   scripts/findings-digest.py --dry-run     print the digest, change nothing
-  scripts/findings-digest.py               make the ticket "Findings digest, <first day> to <today>"
+  scripts/findings-digest.py               make the ticket "Findings digest, <first day> to <yesterday>"
                                            (nothing happens when that ticket is already there)
   scripts/findings-digest.py --install     run it every Monday at 09:00 on this Mac (a LaunchAgent)
 
@@ -56,9 +56,14 @@ def added(diff):
     return [f for n, text in files.items() for f in parse(n, text)]
 
 
+def days(today):
+    """The 7 whole days before today: (first, last). Runs on the same weekday cover each day once."""
+    return today - datetime.timedelta(days=7), today - datetime.timedelta(days=1)
+
+
 def digest(week, today):
-    """(title, text) for the findings that reached main in the 7 days up to today, or None when there are none."""
-    first = (today - datetime.timedelta(days=6)).isoformat()
+    """(title, text) for the findings that reached main in days(today), or None when there are none."""
+    first, last = (d.isoformat() for d in days(today))
     if not week:
         return None
     areas = {}
@@ -66,7 +71,7 @@ def digest(week, today):
         areas.setdefault(f["area"], []).append(f)
     open_ = [f for f in week if not_fixed(f)]
     high = [f for f in open_ if f["severity"] == "high"]
-    lines = [f"{len(week)} findings reached main from {first} to {today.isoformat()}, from {len({f['branch'] for f in week})} branches. "
+    lines = [f"{len(week)} findings reached main from {first} to {last}, from {len({f['branch'] for f in week})} branches. "
              f"Not fixed: {len(open_)}, of them high: {len(high)}.",
              "Repeated findings in one area can become a machine check in scripts/verify.sh. You decide."]
     missing = [f for f in week if no_ticket(f)]
@@ -77,15 +82,16 @@ def digest(week, today):
     for area, fs in sorted(areas.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         lines.append(f"### {area} ({len(fs)}, not fixed {sum(f in open_ for f in fs)})")
         lines += [f"- {f['severity']} | {f['what']} | {f['fixed']} ({f['branch']})" for f in fs]
-    return f"Findings digest, {first} to {today.isoformat()}", "\n".join(lines)
+    return f"Findings digest, {first} to {last}", "\n".join(lines)
 
 
-def read_week():
-    """The findings lines that reached origin/main in the last 7 days, by the day they merged, not their date."""
+def read_week(today):
+    """The findings lines that reached origin/main in days(today), by the day they merged, not their date."""
+    first, last = days(today)
     git = ["git", "-C", REPO]
     subprocess.run(git + ["fetch", "-q", "origin", "main"], check=True)  # the job fetches too, for git archive
     return added(subprocess.run(git + ["log", "origin/main", "--first-parent", "--diff-merges=first-parent", "-p",
-                                       "--format=", "--since=7.days.ago", "--", ":(top)findings/"],
+                                       "--format=", f"--since={first} 00:00:00", f"--until={last} 23:59:59", "--", ":(top)findings/"],
                                 check=True, capture_output=True, text=True).stdout)
 
 
@@ -103,7 +109,7 @@ def plist(repo):
     <key>HORION_REPO</key><string>{escape(repo)}</string></dict>
   <key>StartCalendarInterval</key><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer>
     <key>Minute</key><integer>0</integer></dict>
-  <key>StandardOutPath</key><string>{LOG}</string><key>StandardErrorPath</key><string>{LOG}</string>
+  <key>StandardOutPath</key><string>{escape(LOG)}</string><key>StandardErrorPath</key><string>{escape(LOG)}</string>
 </dict></plist>
 """
 
@@ -131,14 +137,16 @@ def main(a):
         sys.exit(__doc__)
     if a == ["--install"]:
         return install()
-    d = digest(read_week(), datetime.date.today())
+    today = datetime.date.today()
+    d = digest(read_week(today), today)
     if not d:
-        return print("No findings in the last 7 days: no ticket.")
+        return print("No findings in the 7 days before today: no ticket.")
     title, text = d
     if a == ["--dry-run"]:
         return print(f"{title}\n\n{text}")
     sys.path.insert(0, HERE)
     import ticket
+    ticket.HERE = REPO  # the LaunchAgent runs a copy from a temp folder: .env is found from the checkout
     pid = ticket.project_id()
     for i in ticket.rows(f"/projects/{pid}/work-items/?per_page=100"):
         if i["name"] == title:
