@@ -10,3 +10,7 @@
 - 2026-12-10 | health check | low | docs | `design/LOCKED.md:8` and `design/mockup-v4/IMPLEMENTATION-PLAN.md:23, 25` still name `SPEC.md` | no: historical design records; `design/` belongs to HORION-36
 - 2026-12-10 | health check | low | tours | `verify.sh` does not run the tours `all-day-drag` and `meeting-alerts` | no: outside this ticket; own ticket
 - 2026-12-10 | missed by check | medium | docs | The README listed old global keys, a wrong recurring-edit rule and 17 of 20 tours | yes: no check read the README; `ReadmeTests` now checks the shortcut tables and the tour list against the code
+- 2026-12-10 | review | medium | docs | The rewritten README grew from 136 to 245 lines with notes a user does not need (Mac set-up, tours, launch flags, check details) | yes: cut to 146 lines; the notes moved out of the repo; the tour-list test is gone because the README no longer lists tours
+- 2026-12-10 | review | low | docs | CodeRabbit: the Join notification goes away at the end when that is sooner than 10 min after the start | yes
+- 2026-12-10 | review | low | docs | CodeRabbit: `scripts/app.sh` stops the demo after 15 minutes; the README did not say so | yes
+- 2026-12-10 | review | low | tests | CodeRabbit: in the rows "Not on the ? sheet" only the first key was checked against the row's action | yes: every key is checked

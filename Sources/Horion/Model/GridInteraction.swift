@@ -101,7 +101,7 @@ extension AppModel {
         let now = ProcessInfo.processInfo.systemUptime
         switch hit {
         case .event(let id, _, let s, _, _):
-            if id == draftEventID { requestTitleFocus(); return }      // the block under construction hands the keyboard back to its field
+            if id == draftEventID { select(eventID: id, focusTitle: true); return }      // the block under construction hands the keyboard back to its field
             press = GridPress(hit: hit, origin: p, grabMinutes: gridGeometry.minute(atY: p.y) - Double(s), clickCount: clickCount)
         case .empty:
             if draftEventID != nil && now - gridState.draftMadeAt < 0.5 { requestTitleFocus(); return }
@@ -189,7 +189,7 @@ extension AppModel {
                 // second-day segment must keep its own start instead of snapping the start to the new position.
                 let dayShift = math.daysBetween(visibleDays[d0], day)
                 let dur = old.end.timeIntervalSince(old.start)
-                e.start = math.addDays(old.start, dayShift).addingTimeInterval(Double(prev.startMinute - s0) * 60)
+                e.start = math.shift(old.start, days: dayShift, minutes: prev.startMinute - s0)
                 e.end = e.start.addingTimeInterval(dur)
             } else if prev.startMinute != s0 {
                 e.start = math.date(on: day, minutes: prev.startMinute)

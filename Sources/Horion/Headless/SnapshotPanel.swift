@@ -7,7 +7,7 @@ enum SnapshotPanel {
     /// The editor scenes (design/mockup-v4 `preset()`). "v4-event" and "v4-delete" are in `SnapshotV4`.
     static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-pending"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
-    static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card"]
+    static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
     static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
 
@@ -35,6 +35,13 @@ enum SnapshotPanel {
         // design/call-link round 3: Flat dinner's Meet call, Join with the logo and the small Copy on the link row; the same call on
         // the Up next card 25 min before it starts, Copy beside Join.
         case "call-link": open("wg")
+        case "repeat-custom-rule":
+            // HORION-20: Long run with a rule Horion cannot hold all of (monthly on the first Sunday, 10 times): the Repeat row is read-only
+            if var e = SnapshotV4.event(m, "g1") {
+                e.recurrence = RRule.parse("RRULE:FREQ=MONTHLY;BYDAY=1SU;COUNT=10")
+                e.webLink = URL(string: "https://calendar.google.com/calendar/event?eid=demo")
+                _ = try? m.store.update(e, span: .all); m.storeChanged(); m.select(eventID: e.id)
+            }
         case "call-link-card":
             if let e = SnapshotV4.event(m, "wg") { m.setNow(e.start.addingTimeInterval(-25 * 60)) }
         case "v4-invited": open("d4")                                   // Office hours: Jonas organises, Going? answered Yes

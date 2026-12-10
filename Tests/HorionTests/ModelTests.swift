@@ -199,6 +199,22 @@ struct ModelBehaviourTests {
         m.toggleCalendar(DemoDataV4.club)
         #expect(m.hiddenCalendars.isEmpty && m.layout.timed[3].contains { $0.event.title == "Club committee" })
     }
+    @Test func hiddenCalendarsAreSavedAndFollowCalendarsThatAppearLate() throws {
+        final class Ticked { var on = true }
+        let google = Ticked()
+        let store = TweakedCalendarStore(DemoDataV4.club) { $0.isVisibleByDefault = google.on }
+        let m = AppModel(store: store, options: LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"]), persist: false)
+        #expect(m.hiddenCalendars.isEmpty)
+        // the calendar list changes after launch (a Google account attaches): a calendar unticked in Google starts hidden
+        google.on = false
+        m.storeChanged()
+        #expect(m.hiddenCalendars == [DemoDataV4.club])
+        // a choice by hand beats the default and is in the saved settings
+        m.toggleCalendar(DemoDataV4.club)
+        m.toggleCalendar(DemoDataV4.family)
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(m.settings))
+        #expect(m.hiddenCalendars == [DemoDataV4.family] && saved.hiddenCalendars(in: store.allCalendars) == [DemoDataV4.family])
+    }
     @Test func aNewerToastReplacesTheOldAndUndoDismissesIt() {
         let m = makeModel()
         let club = m.layout.timed[3].first { $0.event.title == "Club committee" }!.event

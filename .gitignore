@@ -9,6 +9,7 @@ artifacts/*.sb-*
 artifacts/*.mov
 artifacts/screenshots/
 artifacts/perf.txt
+artifacts/*.log
 artifacts/*.mov.*.json
 .claude/worktrees/
 .env
@@ -16,3 +17,6 @@ artifacts/*.mov.*.json
 # Local renders and mockup shots, never committed
 artifacts/v22/
 design/mockup-v23/shots/
+
+# Python byte code from running the scripts
+__pycache__/

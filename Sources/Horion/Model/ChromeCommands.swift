@@ -303,11 +303,7 @@ extension AppModel {
         viewMode == .month ? math.isSameMonth(visibleStart, now) : isCurrentPeriodToday
     }
 
-    func isoWeek(_ d: Date) -> Int {
-        var iso = Calendar(identifier: .iso8601)
-        iso.timeZone = math.timeZone
-        return iso.component(.weekOfYear, from: d)
-    }
+    func isoWeek(_ d: Date) -> Int { math.weekNumber(d) }
 
     /// "Tue 29 Sep", or "Tuesday 29 September 2026".
     func chromeDay(_ d: Date, long: Bool = false, year: Bool = false) -> String {
