@@ -32,3 +32,4 @@
 - 2026-12-10 | review | medium | repeat | Round-2 review: the held copies followed the screen's older copy, not the store, so a rule change taken back (daily, then weekly again) stayed daily | fixed: yes, they follow only a fresh read from the store
 - 2026-12-10 | review | low | Google sync | Round-2 review: a rule PATCH fails after a later rule read started, then that read fails too: the refused rule shows until the next changed sync | no: rare; follow-up PR
 - 2026-12-10 | review | low | repeat | Round-2 review: a rule changed elsewhere while the "which events" dialog of a held change is open: confirming writes the old rule | no: rare; follow-up PR
+- 2026-12-10 | review | low | repeat | The "which events" question and the Repeat row said "Repeats" for a chosen "Does not repeat" on a series event | fixed: yes, "Repeats" only while the rule is not read yet

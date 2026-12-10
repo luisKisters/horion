@@ -268,8 +268,14 @@ extension AppModel {
     /// A series' occurrence whose rule the store has not read yet (Google keeps it on the series' main event). A held
     /// "Does not repeat" is not that: the held change's base says.
     func ruleNotLoaded(_ e: CalendarEvent) -> Bool {
-        let stored = panelState.unsent[e.id]?.base ?? e
+        let stored = panelState.unsent[e.id]?.base ?? recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
         return stored.seriesID != nil && stored.recurrence == nil
+    }
+
+    /// The Repeat row's text: nil ("Does not repeat") also for a series event whose new rule is "Does not repeat" (held or asked);
+    /// "Repeats" only while the rule is not read yet.
+    func repeatText(_ e: CalendarEvent) -> String? {
+        e.recurrence == nil && !ruleNotLoaded(e) ? nil : PanelText.editorRepeats(e, fmt)
     }
 
     /// Writes a new rule. The event being created only keeps it. An event with guests holds it with its other changes until Send

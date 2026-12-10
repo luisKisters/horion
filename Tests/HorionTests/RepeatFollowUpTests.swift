@@ -181,6 +181,29 @@ struct RepeatFollowUpTests {
         #expect(m.selectedUnsent?.edited.recurrence == wg.recurrence && m.selectedUnsent?.base.recurrence == wg.recurrence)
     }
 
+    /// "Does not repeat" chosen on a series event reads "Does not repeat" (in the question and held), "Repeats" only while unread.
+    @Test func noRepeatChosenIsNamed() throws {
+        let m = makeModelV4()
+        let e = m.layout.timed.flatMap { $0 }.map(\.event).first { m.editorCanEdit($0) && !$0.isAllDay && !$0.isRecurring && $0.attendees.isEmpty }!
+        m.select(eventID: e.id)
+        m.setSelectedRecurrence(RepeatRules.rule(.weekly, start: e.start, math: m.math))
+        let made = try #require(m.selectedEvent)
+        let second = try #require(m.store.series(of: made).sorted { $0.start < $1.start }.dropFirst().first)
+        m.select(eventID: second.id)
+        m.setSelectedRecurrence(nil)
+        try #require(m.recurringEdit?.rule == true)
+        let asked = try #require(m.recurringEdit?.edited), shown = try #require(m.selectedEvent)
+        #expect(m.repeatText(asked) == nil && m.repeatText(shown) == nil)
+        m.chooseEdit(second.id, .cancel)
+        let (_, wg) = try flatDinnerSeries(m)
+        m.setSelectedRecurrence(nil)       // held: guests
+        let held = try #require(m.selectedEvent)
+        #expect(m.selectedUnsent != nil && m.repeatText(held) == nil)
+        var unread = wg
+        unread.id = "v4.wg.unread"; unread.recurrence = nil
+        #expect(m.repeatText(unread) == "Repeats")
+    }
+
     /// #77 review: a held "Does not repeat" can be changed again: the Repeat menu still opens.
     @Test func heldNoRepeatCanBeChangedAgain() throws {
         let m = makeModelV4()

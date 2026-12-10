@@ -374,7 +374,7 @@ struct EditRecurringDialog: View {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("Repeat").font(.text).foregroundStyle(Theme.fg3)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(PanelText.editorRepeats(edit.edited, model.fmt) ?? "Does not repeat").font(.text).foregroundStyle(Theme.fg)
+                        Text(model.repeatText(edit.edited) ?? "Does not repeat").font(.text).foregroundStyle(Theme.fg)
                         Text(PanelText.editorRepeats(edit.base, model.fmt) ?? "Does not repeat").font(.text).strikethrough().foregroundStyle(Theme.fg3)
                     }
                 }

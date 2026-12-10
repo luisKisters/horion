@@ -146,7 +146,7 @@ struct PanelDetailView: View {
     /// The rule ("Every week on Sun") or the placeholder; a click (or Return on its stop) opens the Repeat menu.
     @ViewBuilder
     private func repeats(canEdit: Bool) -> some View {
-        let text = PanelText.editorRepeats(e, model.fmt)
+        let text = model.repeatText(e)
         let label = Text(text ?? EditorRow.repeats.placeholder!).foregroundStyle(text == nil ? Theme.fg3 : Theme.fg).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
         if canEdit {
