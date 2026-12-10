@@ -316,7 +316,8 @@ final class AppModel {
         if !math.isSameMonth(start, visibleStart) { miniMonth = math.startOfMonth(start) }
         visibleStart = start
         let q = math.queryRange(mode: viewMode, start: start)
-        if !(windowRange.start <= q.start && windowRange.end >= q.end) {
+        let fetched = !(windowRange.start <= q.start && windowRange.end >= q.end)
+        if fetched {
             windowRange = DateInterval(start: math.addDays(q.start, -7), end: math.addDays(q.end, 7))
             windowEvents = store.events(in: windowRange)
             eventsByID.removeAll(keepingCapacity: true)
@@ -325,8 +326,11 @@ final class AppModel {
         // Unsent edits (events with guests) show on the grid as the editor holds them.
         for (id, held) in panelState.unsent {
             var u = held
-            // Google read the series' rule after the change was held: the held copies get it, so the Repeat menu opens
-            if ruleNotLoaded(u.base), let r = eventsByID[id]?.recurrence { u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u }
+            // the stored rule changed while other edits are held (read later, or changed elsewhere): the held copies follow it,
+            // so Send update does not write the old rule back. A held rule change stays.
+            if fetched, u.base.recurrence == u.edited.recurrence, let r = eventsByID[id]?.recurrence, r != u.base.recurrence {
+                u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u
+            }
             if let i = windowEvents.firstIndex(where: { $0.id == id }) { windowEvents[i] = u.edited }
             eventsByID[id] = u.edited
         }
@@ -637,7 +641,8 @@ final class AppModel {
 
     /// Write-through edit from the inspector. Not undoable (text editing has its own undo).
     func updateSelected(span: EditSpan = .this, _ change: (inout CalendarEvent) -> Void) {
-        guard var e = selectedEvent, isWritable(e) else { return }
+        // without the Repeat menu's held steps: they are written only when the menu closes (Esc drops them)
+        guard let id = selectedEventID, var e = eventWithoutHeldRule(id), isWritable(e) else { return }
         let before = e
         change(&e)
         if e.end < e.start { e.end = e.start }

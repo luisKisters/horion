@@ -265,8 +265,12 @@ extension AppModel {
         writeRule(r, of: e)
     }
 
-    /// A series' occurrence whose rule the store has not read yet (Google keeps it on the series' main event).
-    func ruleNotLoaded(_ e: CalendarEvent) -> Bool { e.seriesID != nil && e.recurrence == nil }
+    /// A series' occurrence whose rule the store has not read yet (Google keeps it on the series' main event). A held
+    /// "Does not repeat" is not that: the held change's base says.
+    func ruleNotLoaded(_ e: CalendarEvent) -> Bool {
+        let stored = panelState.unsent[e.id]?.base ?? e
+        return stored.seriesID != nil && stored.recurrence == nil
+    }
 
     /// Writes a new rule. The event being created only keeps it. An event with guests holds it with its other changes until Send
     /// update. A repeating event with an occurrence before this one asks first (v21 `scope: ask`): All events, or This and following

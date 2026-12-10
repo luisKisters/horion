@@ -52,8 +52,8 @@ final class GoogleStore: CalendarStore {
     private var writesDuringSync: [(cal: String, gid: String, event: GEvent?)] = []
     /// The rules of series whose main event was read (`loadRecurrence`), by "<calendar>/<main event id>": instances do not carry it.
     private var seriesRules: [String: Recurrence?] = [:]
-    /// Counts the local rule changes per series: a read of the main event that started before one does not overwrite it.
-    private var ruleEdits: [String: Int] = [:]
+    /// Counts the local rule changes and the reads of the main event per series: only the newest of them sets the rule.
+    private var ruleVersions: [String: Int] = [:]
     /// The full-sync window around "now".
     var window: () -> DateInterval = { DateInterval(start: Date().addingTimeInterval(-400 * 86400), end: Date().addingTimeInterval(800 * 86400)) }
 
@@ -372,9 +372,13 @@ final class GoogleStore: CalendarStore {
             // this and following ends the old series (its rule gains an end): read it again instead of keeping the new rule
             let key = "\(cal)/\(master)", was = seriesRules[key]
             seriesRules[key] = span == .future ? nil : .some(event.recurrence)
-            ruleEdits[key, default: 0] += 1
-            // Google did not take it: the rule shown is the one before
-            restore = { [weak self] in self?.seriesRules[key] = was; self?.local(old) }
+            ruleVersions[key, default: 0] += 1
+            let version = ruleVersions[key]
+            // Google did not take it: the rule shown is the one before, unless a later change or read set it since
+            restore = { [weak self] in
+                if self?.ruleVersions[key] == version { self?.seriesRules[key] = was }
+                self?.local(old)
+            }
         }
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources) else { return event }
@@ -464,18 +468,19 @@ final class GoogleStore: CalendarStore {
         readRule(key, cal: ref.cal, master: master)
     }
 
-    /// Reads a series' rule from its main event. A local rule change made while the read is on the way wins. A failed read is
-    /// asked again next time.
+    /// Reads a series' rule from its main event. A local rule change or a later read made while the read is on the way wins. A
+    /// failed read is asked again next time.
     private func readRule(_ key: String, cal: String, master: String) {
-        let api = api, edits = ruleEdits[key, default: 0]
+        ruleVersions[key, default: 0] += 1
+        let api = api, version = ruleVersions[key]
         run({ try await api.get(calendarID: cal, eventID: master) }, done: { [weak self] g in
-            guard let self, self.ruleEdits[key, default: 0] == edits else { return }
+            guard let self, self.ruleVersions[key] == version else { return }
             self.seriesRules[key] = (g.recurrence ?? []).lazy.compactMap(RRule.parse).first
             self.rebuild()
             self.onChange?()
         }, failed: { [weak self] in
             // a first read is asked again next time; a rule read before stays
-            if let self, self.ruleEdits[key, default: 0] == edits, self.seriesRules[key] == .some(nil) { self.seriesRules[key] = nil }
+            if let self, self.ruleVersions[key] == version, self.seriesRules[key] == .some(nil) { self.seriesRules[key] = nil }
         })
     }
 

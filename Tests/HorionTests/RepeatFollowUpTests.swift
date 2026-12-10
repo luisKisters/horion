@@ -158,6 +158,52 @@ struct RepeatFollowUpTests {
         #expect(m.panelMenus.open == .repeats)
     }
 
+    /// #77 review: the stored rule changes (elsewhere) while a title edit is held: Send update must not write the old rule back.
+    @Test func heldCopiesFollowAStoredRuleChange() throws {
+        let m = makeModelV4()
+        let (demo, wg) = try flatDinnerSeries(m)
+        m.setSelectedTitle("Dinner")
+        try #require(m.selectedUnsent?.base.recurrence == Recurrence(frequency: .weekly))
+        var now = wg
+        now.recurrence = Recurrence(frequency: .daily)
+        try demo.update(now, span: .all)       // changed on another device
+        #expect(m.selectedUnsent?.base.recurrence?.frequency == .daily && m.selectedUnsent?.edited.recurrence?.frequency == .daily)
+        #expect(m.selectedUnsent?.edited.title == "Dinner")
+    }
+
+    /// #77 review: a held rule change taken back is not undone by the screen's older copy.
+    @Test func heldRuleTakenBackStays() throws {
+        let m = makeModelV4()
+        let (_, wg) = try flatDinnerSeries(m)
+        m.setSelectedTitle("Dinner")
+        m.setSelectedRecurrence(RepeatRules.rule(.daily, start: wg.start, math: m.math))
+        m.setSelectedRecurrence(wg.recurrence)
+        #expect(m.selectedUnsent?.edited.recurrence == wg.recurrence && m.selectedUnsent?.base.recurrence == wg.recurrence)
+    }
+
+    /// #77 review: a held "Does not repeat" can be changed again: the Repeat menu still opens.
+    @Test func heldNoRepeatCanBeChangedAgain() throws {
+        let m = makeModelV4()
+        _ = try flatDinnerSeries(m)
+        m.setSelectedRecurrence(nil)
+        try #require(m.selectedUnsent != nil && m.selectedEvent?.recurrence == nil)
+        m.openRepeatMenu()
+        #expect(m.panelMenus.open == .repeats)
+    }
+
+    /// #77 review: typing in another field while the Repeat menu holds steps does not write them; Esc still drops them.
+    @Test func otherEditsDoNotTakeTheHeldSteps() throws {
+        let m = makeModelV4()
+        let s = m.math.date(on: m.visibleStart, minutes: 7 * 60)
+        _ = try #require(m.createEvent(start: s, end: s.addingTimeInterval(1800)))
+        m.openRepeatMenu(byKeyboard: true)
+        m.stepCustomRepeat("rep:every", by: 1)
+        m.setSelectedTitle("Stretch")
+        #expect(m.draft?.recurrence == nil && m.draft?.title == "Stretch")
+        m.cancelPanelMenu()
+        #expect(m.selectedEvent?.recurrence == nil)
+    }
+
     // MARK: Google
 
     /// A store on the demo server whose "wg" series has a main event with `rule` (the demo server keeps no main events).
