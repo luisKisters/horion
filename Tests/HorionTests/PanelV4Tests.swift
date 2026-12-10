@@ -149,7 +149,7 @@ struct PanelV4Tests {
         m.setSelectedTitle("Talk rehearsal")
         m.addMeet()
         #expect(m.panelState.newMeet.contains(d.id) && m.selectedEvent?.conferencing.isEmpty == true)
-        m.saveDraft()
+        m.saveDraft(notify: false)
         let saved = stored(m, d.id)!
         #expect(CallLink.parse(saved)?.kind == .meet && m.panelState.newMeet.isEmpty)
     }
@@ -211,6 +211,27 @@ struct PanelV4Tests {
         m.updateSelected { $0.attendees = [Attendee(email: "sam.rivera@example.com", isOrganizer: true, isMe: true), Attendee(email: "theo.park@example.com")] }
         m.saveDraft(notify: false)
         #expect(stored(m, d.id) != nil && store(m).notices.last.map { $0.kind == "create" && !$0.notify } == true)
+    }
+
+    /// HORION-19: only Send invite and ⌘↩ mail guests. A click elsewhere saves the new event with its guests, without mail.
+    @Test func clickAwayDoesNotInviteTheGuests() {
+        let m = makeModelV4()
+        let s = m.math.date(on: m.math.addDays(DemoDataV4.weekStart, 5), minutes: 18 * 60)
+        let d = m.createEvent(start: s, end: s.addingTimeInterval(3600))!
+        m.setSelectedTitle("Board games")
+        m.updateSelected { $0.attendees = [Attendee(email: "theo.park@example.com")] }
+        m.goToToday()
+        #expect(stored(m, d.id)?.attendees.count == 1 && m.toast?.text == "Saved without sending invite")
+        #expect(store(m).notices.map { "\($0.kind) \($0.notify)" } == ["create false"])
+    }
+
+    /// HORION-19: deleting an invitation from someone else asks nothing, so it mails nobody.
+    @Test func deletingAnInvitationDoesNotNotify() {
+        let m = makeModelV4()
+        let invite = m.event(id: "v4.d4")!
+        m.select(eventID: invite.id)
+        m.requestDeleteSelected()
+        #expect(stored(m, invite.id) == nil && store(m).notices.last.map { $0.kind == "delete" && !$0.notify } == true)
     }
 
     @Test func menuBarRepliesUseTheEditorGuards() {

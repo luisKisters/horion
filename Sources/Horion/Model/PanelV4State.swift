@@ -215,7 +215,7 @@ extension AppModel {
     /// ⌘↩: send the held change, or save (and invite) the event being created.
     func sendShortcut() -> Bool {
         if selectedUnsent != nil { sendUnsent(notify: true); return true }
-        if isDraftOpen { saveDraft(); return true }
+        if isDraftOpen { saveDraft(notify: true); return true }
         return false
     }
 

@@ -5,7 +5,7 @@ import HorionKit
 @MainActor
 enum SnapshotPanel {
     /// The editor scenes (design/mockup-v4 `preset()`). "v4-event" and "v4-delete" are in `SnapshotV4`.
-    static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-pending"]
+    static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-invite-kept", "v4-pending"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
     static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
@@ -60,6 +60,12 @@ enum SnapshotPanel {
             m.addMeet()
             m.blurTick += 1
             m.titleFocusPending = false
+            SnapshotV4.scroll(m, to: 18 * DemoDataV4.hourHeight - 160)
+            return true
+        case "v4-invite-kept":
+            // HORION-19: the new event of "v4-invite", left with a click elsewhere: saved, no invitation sent
+            _ = apply("v4-invite", m)
+            m.settleDraft()
             SnapshotV4.scroll(m, to: 18 * DemoDataV4.hourHeight - 160)
             return true
         case "picker-start-time": open("wg"); m.openFieldPicker(.start)

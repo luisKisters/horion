@@ -112,9 +112,9 @@ extension AppModel {
         if t != panelState.today { panelState.today = t }
     }
 
-    /// Return or Save: write the event (untitled becomes "New event"), close it, back to Today.
-    /// `notify`: guests get the invitation (Send invite), or not yet (Save without sending invite).
-    func saveDraft(notify: Bool = true) {
+    /// Save, Send invite or ⌘↩: write the event (untitled becomes "New event"), close it, back to Today.
+    /// `notify`: guests get the invitation (Send invite), or not yet (Save without sending invite). No default: every caller chooses.
+    func saveDraft(notify: Bool) {
         guard var d = draft else { return }
         d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if d.title.isEmpty { d.title = "New event" }
@@ -134,10 +134,20 @@ extension AppModel {
         reload()
     }
 
-    /// Clicking elsewhere, navigating, creating another: a draft with a title is saved, an untitled one dropped.
+    /// Clicking elsewhere, navigating, creating another: a draft with a title is kept (`keepDraft`), an untitled one dropped.
     func settleDraft() {
         guard let d = draft else { return }
-        if d.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { discardDraft() } else { saveDraft() }
+        if d.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { discardDraft() } else { keepDraft() }
+    }
+
+    /// Return, clicking elsewhere, navigating: the draft is saved and nobody is mailed, as nobody chose Send invite. With guests,
+    /// a toast says so.
+    func keepDraft() {
+        guard let d = draft else { return }
+        let invites = store.canSendUpdates(calendarID: d.calendarID) && d.attendees.contains { !$0.isMe }
+        let before = toast
+        saveDraft(notify: false)
+        if invites && toast == before { showToast("Saved without sending invite") }    // a failed save shows its own toast
     }
 
     private func closeDraft() {

@@ -77,7 +77,7 @@ struct ModelBehaviourTests {
         m.select(eventID: ev.id)
         m.requestDeleteSelected()       // recurring: asks first
         #expect(m.overlay == .deleteRecurring(ev.id))
-        m.delete(ev, span: .this)
+        m.delete(ev, span: .this, notify: false)
         #expect(m.layout.timed[6].allSatisfy { $0.event.id != ev.id })
         m.undo()
         #expect(m.layout.timed[6].contains { $0.event.id == ev.id })
@@ -93,7 +93,7 @@ struct ModelBehaviourTests {
         var third = ev; third.id = "v4.g1.third"; third.start = m.math.addDays(ev.start, 14); third.end = m.math.addDays(ev.end, 14)
         try! m.store.create(third)
         #expect(m.deleteOffersFollowing(next))
-        m.delete(next, span: .future)
+        m.delete(next, span: .future, notify: false)
         #expect(m.store.series(of: ev).map(\.id) == [ev.id])
     }
     @Test func deleteDialogFocusMoves() {

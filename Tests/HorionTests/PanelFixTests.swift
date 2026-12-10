@@ -24,7 +24,7 @@ struct PanelFixTests {
         m.setSelectedStart(13 * 60)
         #expect(!inStore(m, e.id))
         #expect(m.layout.timed[3].contains { $0.event.id == e.id && $0.event.title == "Lunch" && $0.startMinute == 13 * 60 })
-        m.saveDraft()
+        m.saveDraft(notify: false)
         #expect(inStore(m, e.id) && m.event(id: e.id)?.title == "Lunch")
         #expect(m.layout.timed[3].contains { $0.event.id == e.id })
         m.undo()
