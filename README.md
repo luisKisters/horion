@@ -1,136 +1,146 @@
 # Horion
 
-A native macOS SwiftUI calendar. It keeps what makes Notion Calendar good (dense week grid, keyboard-first command menu, menu bar list) and has its own identity (design v4, locked in `design/mockup-v4/DECISIONS.md`, specified by `design/mockup-v4/`; it builds on v3 in `design/LOCKED.md`): OLED black surfaces with an ink ramp and no accent colour (selection and today are inverted ink), Paper as the light theme, `live` red only for now, Geist (bundled, SIL OFL 1.1) for all UI text in three sizes, 15 / 12 / 11, with tabular figures for every time (v5 tokens from `design/design-system/`). The only other colours are your calendars'. Week, day and month views; a 320 pt right column (hidden and shown with its header button or ⌥⌘I; selecting an event or searching shows it), with the search field on top, which swaps between today (now, up next with a calm Join button and ⌘J, later today), search results grouped by day, the selected event and a new event; an hour scale that fits the week's events and zooms from the gutter; overlapping events laid out by the locked v11 cascade (a later event indents 12 pt and is drawn on top, one that starts within a title line takes the right half; nothing is folded into "+N"); event blocks with a flush 3.5 pt bar, a tint and fitted text (title and time on two lines only when both fit, else one line); my reply drawn on every block (not answered: bg fill with a hue outline, maybe: a 5 pt hatch, declined: faded and struck); an all-day section with two lanes, "+N more" and an expand button; a command menu for commands, events and dates; undo pills; teammate overlays; a real `NSStatusItem` with a native `NSMenu` in the menu bar, where every row of today with a call (the head event included) is a custom view with a Join button and the call's logo (Google Meet, Zoom, or a video glyph); and two stores: your real Google / iCloud / local calendars through EventKit, or fictional demo data. Tasks are an ordinary calendar: its entries are plain events, titles as they arrive.
+A native macOS calendar in SwiftUI. It keeps what makes Notion Calendar good (a dense week grid, a keyboard-first command menu, a menu bar list) and has its own look: OLED black or Paper, ink instead of an accent colour, Geist in three sizes. The only other colours are your calendars'.
 
-Time format (12 or 24 hour) and the first day of the week follow System Settings > General > Language & Region. Demo mode pins 24-hour time and a Monday week start so snapshots are deterministic. The demo data is the design/mockup-v4 week (`DemoDataV4`): Sam Rivera's three accounts, Mon 28 Sep - Sun 4 Oct 2026, 46 pt hours. Only that week has events (the perf run adds generated ones). The demo never reads or writes your settings.
+- **Views**: week, day and month. The hour scale fits the week's events and zooms from the gutter. Overlapping events indent and stack; nothing is folded into "+N".
+- **Right column**: search on top, then Today (now, up next with Join and ⌘J, later today), search results, the selected event or a new event.
+- **Repeating events**: a move, resize, edit or delete asks "This event", "This and following" or "All events". The Repeat menu sets the rule. Rules that Horion cannot show are kept.
+- **Meeting notifications**: each reminder on an event with a call shows a notification at the top right, over every app. It has Join (⌃⌘J) from 5 min before the start. It goes away 10 min after the start, or at the end if that is sooner.
+- **Menu bar**: today's events in a native menu, with Join on each call.
+- **Also**: a command menu for commands, events and dates; undo; week numbers; Meet with (teammates' busy blocks, demo data only).
 
-Motion follows one curve and four durations (120 / 180 / 260 / 300 ms) and collapses to instant under System Settings > Accessibility > Reduce Motion or Horion's own Settings override. No third-party packages. SwiftPM only.
+Time format and the first day of the week follow System Settings > General > Language & Region. Reduce Motion (macOS or Horion's own setting) turns animations off.
 
 ## Install
 
-Download `Horion.dmg` from the [latest release](https://github.com/luisKisters/horion/releases/latest), open it and drag Horion onto Applications. Starting with 1.1.1, releases are Developer ID signed and notarized by Apple. Open Horion normally; macOS can ask you to confirm the first launch of an app downloaded from the internet. Horion then asks for calendar access; without it you see an empty state with a shortcut to System Settings > Privacy & Security > Calendars. Browsers can still set `com.apple.quarantine` on signed downloads. You do not need to remove it.
+The latest release, 1.1.1 (October 2026), is from when the app was named Calendr and is far behind `main`. Build the current app instead:
+
+```sh
+scripts/install.sh          # build this checkout, put it in /Applications, restart it
+scripts/install.sh main     # the same with the latest origin/main, after the fast check passes
+```
+
+Horion was named Calendr. On first launch it moves Calendr's settings, Google accounts and cache once; macOS asks for calendar and Contacts access again.
 
 ## Run it
 
 ```sh
-scripts/build-app.sh && open build/Horion.app                # real calendars (asks for calendar access)
-open build/Horion.app --args --demo                          # demo data, clock pinned to Sun Oct 4 2026 15:10
-open build/Horion.app --args --demo --now "2026-09-30T16:00" # demo data with another pinned time
-scripts/install.sh                                           # build this checkout, replace /Applications/Horion.app, restart it
-scripts/install.sh main                                      # the same with the latest origin/main
+scripts/app.sh --build --demo                    # build, then the app on demo data
+scripts/app.sh --demo --now "2026-09-30T16:00"   # demo data from another time
 ```
 
-`scripts/build-app.sh` builds release, assembles `build/Horion.app` (bundle id `com.luiskisters.horion`, calendar usage descriptions) and ad-hoc signs it (`codesign -s -`).
+The demo week is fictional (Mon 28 Sep - Sun 4 Oct 2026, now Sun 15:10) and never reads or writes your settings. `scripts/app.sh` waits in one line with builds and tests and stops the app after 15 minutes. For a longer session, install the app (above) and run it from /Applications.
 
-To build a distribution release, use your Developer ID certificate and a saved `notarytool` keychain profile:
+## Your calendars
 
-```sh
-SIGNING_IDENTITY='Developer ID Application: Your Name (TEAMID)' \
-NOTARY_PROFILE='your-notarization-profile' scripts/make-dmg.sh
-```
+**Through macOS (EventKit)**: add Google, iCloud, Exchange or CalDAV accounts in System Settings > Internet Accounts, then press "Allow access" in Horion. ⌘R asks macOS to re-sync. EventKit cannot add guests, send your reply or mail guests, so these calendars save at once.
 
-This enables the hardened runtime and a secure signing timestamp, notarizes and staples the app, then signs, notarizes and staples `dist/Horion.dmg`. The script checks Apple's acceptance, both tickets, Gatekeeper, the mounted app signature and a demo launch. Without these variables, local builds remain ad-hoc signed.
+**Google accounts directly**: Settings → Accounts → "Connect Google account" opens Google's sign-in in your default browser. A connected account can answer invitations, add guests and Meet links, and lets you choose whether guests get an email:
 
-### Showing your Google and Apple calendars
+- A change that guests see waits as "Not sent yet". "Send update" mails them; "Save without sending" does not. "Update sent" shows only after Google saved the change.
+- Delete of an event you organise asks whether to send a cancellation email.
+- It syncs every 60 s, when the window becomes active and on ⌘R. macOS Calendar's copy of the same account is hidden while it is connected.
+- Calendars you hide stay hidden, also after a restart. Calendars unticked on calendar.google.com start hidden.
 
-Horion reads calendars through EventKit, so anything macOS knows about shows up, grouped by account in the sidebar:
+Google sign-in needs an OAuth client ID (iOS type) in a gitignored `.env`: `HORION_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com`. Without it, "Connect Google account" explains what is missing.
 
-- **Google**: System Settings > Internet Accounts > Add Account > Google, sign in, keep "Calendars" on. The account appears under its gmail address with each calendar in its Google color.
-- **iCloud / Exchange / CalDAV**: same place.
-- **On My Mac**: calendars created locally in Calendar.app.
-
-Then launch Horion and press "Allow access". Cmd R asks macOS to re-sync remote sources; edits are written back through the account (typing is debounced into one save; edits to a recurring event apply to that occurrence, deletes ask this / all). Read-only calendars (holidays, subscribed, shared read-only) show no edit affordances and cannot be dragged. Attendees are shown but cannot be edited: EventKit has no API to add them, and it cannot send your reply (Going? is read-only) or choose whether guests get an email, so edits to an event with guests save at once (no "Send update"; the demo data behaves like Google and holds them as "Not sent yet"). Horion reads the organizer, each guest's role and answer, and your own answer (an invitation you have not answered is "no reply", not accepted; your own events count as accepted and have no Going? answer to give), and reads every alarm at or before the start as a reminder; saving rewrites those alarms only when the reminders changed, and alarms at an absolute date or after the start are left alone. Delegating an invitation reads as not going; rooms and resources are not guests. The call link (Google Meet, Zoom, Teams and other known meeting hosts) comes from the event's URL, else from its notes (where Google writes its Meet block) or its location: only a call gets Join, a website in the URL field is a plain link. Google accounts can also connect directly through the Google Calendar API (below), which adds all of that.
-
-### Google accounts through the Google Calendar API
-
-Settings → Accounts → "Connect Google account" signs in with Google in the system web sheet (`ASWebAuthenticationSession`, OAuth 2.0 with PKCE, no client secret) and keeps one refresh token per account in the Keychain. A connected account writes your reply (a PATCH of your own attendee entry only), guests, new Meet links (`conferenceDataVersion=1`) and lets the editor choose whether guests get an email ("Send update" is `sendUpdates=all`, "Save without sending" and "Delete event ▾ without email" are `none`). macOS Calendar's copy of the same account (a CalDAV source with the same address) is hidden while it is connected; iCloud and local calendars keep coming through EventKit. It syncs every 60 s, when the window becomes active and on ⌘R, with Google's sync tokens (a 410 answer starts a full sync), and caches the calendars and events in `~/Library/Application Support/Horion/google/`. It also reads the account's contacts and "other contacts" (People API, read only) for names and guest suggestions. Moving an event to another calendar of the same account uses Google's `move` (same event, guests and Meet link); moving it to a macOS Calendar calendar or another account is refused. A pasted call link that is not a new Meet is kept in the location (or at the end of the notes): Google only takes `conferenceData` it creates itself. Undo puts a deleted Google event back without emailing anyone; deleting a whole Google series has no undo. When Google refuses the refresh token (revoked or expired), Settings → Accounts shows "Connect again". Remove revokes the token at Google, then deletes the cache and the Keychain item. A Google account works without macOS calendar access, and macOS Calendar's copy of a connected account is hidden by address and, per event, by iCalUID.
-
-This needs an OAuth client ID, which the repository does not contain (see Build configuration below). `scripts/build-app.sh` writes the ID and its reversed-client-ID URL scheme (`CFBundleURLTypes`) into Info.plist. Without it, "Connect Google account" explains that a client ID is needed and does nothing else. Tests, snapshots and the tours never reach Google: they answer from JSON fixtures and an in-memory fake server (`DemoGoogleServer`).
-
-### Names from Contacts
-
-Guests that an event lists only by their address get a name from Apple Contacts, then from Google contacts, else the address stays bare (display only: the event keeps what the server sent). The editor counts them in "N without a name · Allow Contacts"; that button, the guest menu's last row and Settings → Contacts ask macOS for Contacts access once (`NSContactsUsageDescription`, the `addressbook` entitlement). Once allowed, the guest field also suggests people from Contacts (with a Contacts icon next to recent guests). After a "Don't Allow" the same buttons open System Settings → Privacy → Contacts. Demo, snapshot and test runs use a fake Contacts book and never touch `CNContactStore`.
+**Names from Contacts**: guests listed only by address get a name from Apple Contacts, then from Google contacts. Horion asks for Contacts access only when you press "Allow Contacts" (in the editor or in Settings → Contacts).
 
 ## Shortcuts
 
-Single keys only fire when no text field is focused.
+The tables match the code: `ReadmeTests` fails when they differ. Single keys work only when the caret is not in a text field.
 
-| Key | Action | Key | Action |
-|---|---|---|---|
-| `T` | Go to today | `C` | Create event at the next free half hour |
-| `J` or `Right` | Next period | `F` | Meet with... (stores that share availability) |
-| `K` or `Left` | Previous period | `/` or `Cmd F` | Search events (the field on top of the right column) |
-| `.` | Go to date ("oct 12", "12.10.", "next friday", "2026-12-24") | `?` | All keyboard shortcuts |
-| `D` `W` `M` | Day / Week / Month | `Delete` | Delete selected event (recurring: this / all) |
-| `Cmd B` or `` ` `` | Toggle sidebar | `Esc` | Leave the field / deselect / close |
-| `Cmd K` | Command menu | `Cmd Z` | Undo create / move / resize / delete |
-| `Opt Cmd C` | Open or close the menu bar menu, from any app | `Cmd R` | Refresh calendars |
-| `Opt Cmd H` | Show or hide Horion, from any app | | |
-| `Cmd 1` | Main window | `Cmd ,` | Settings |
+### From any app
 
-Search lives at the top of the right column: while it has text, the matches replace Today, grouped by day; Return opens the first one, Esc leaves the field, a second Esc (with nothing selected) clears it. The column lists no shortcuts: they stay behind ? (every shortcut) and ⌘K (the command menu).
+Change these in Settings → Shortcuts.
 
-Mouse: click an empty slot to select it, drag on the grid to create (15 minute snap), drag an event to move it across days, drag its bottom edge to resize, double-click to edit the title.
+| Key | Action |
+|---|---|
+| `⌃⌘E` | Open the menu bar menu (press it again to close it) |
+| `⌃⌘R` | Show or hide Horion |
+| `⌃⌘J` | Join a call (only while a Join notification shows) |
+
+### Move around
+
+| Key | Action |
+|---|---|
+| `T` | Today |
+| `J` `→` | Next period (`→` moves the selection when an event is selected) |
+| `K` `←` | Previous period (`←` moves the selection when an event is selected) |
+| `D` `W` `M` | Day, week, month |
+| `.` | Go to date ("oct 12", "12.10.", "next friday", "w10") |
+| `⌘B` `` ` `` | Sidebar |
+
+### Events
+
+| Key | Action |
+|---|---|
+| `C` | New event at the next free slot |
+| `⇥` `⇧⇥` | Select next, previous event |
+| `↑` `↓` `←` `→` | Move the selection |
+| `↩` | Edit the title |
+| `⌥↑` `⌥↓` | Move by 15 minutes |
+| `⌥←` `⌥→` | Move by a day |
+| `⌫` | Delete |
+| `⌘Z` | Undo |
+
+### Find
+
+| Key | Action |
+|---|---|
+| `⌘K` | Command menu |
+| `/` | Search events |
+| `F` | Meet with (demo data only) |
+| `⌘,` | Settings |
+| `?` | This sheet (every shortcut) |
+| `esc` | Close, then deselect |
+
+### Not on the ? sheet
+
+| Key | Action |
+|---|---|
+| `⌘F` | Search events |
+| `⌥⌘I` | Show or hide the right column |
+| `⌘J` | Join the call of the right column's lead card |
+| `⌘R` | Refresh calendars |
+| `⌘1` | Bring Horion to the front |
+
+In the event editor, ⌘↩ sends the held update or saves a new event.
+
+Mouse: drag on the grid to create (15 minute snap), drag an event to move it, drag its bottom edge to resize, double-click to edit the title, drag across the all-day lane to create an all-day event.
 
 ## How it is built
 
+Swift 6 toolchain, macOS 15+, SwiftPM only: no Xcode project, no third-party packages.
+
 ```
-Sources/HorionKit   Foundation-only logic: models (attendees, replies, reminders, call links), week math (locale first weekday), overlap + all-day layout
-                     (OverlapV11: the v11 cascade the grid uses; OverlapV5: the v4 layout with "+N" groups, kept with its golden test), go-to-date parser,
-                     command registry + fuzzy filter, upcoming grouping, duration/recurrence text, search, shortcut
-                     resolver, EventKit mapping decisions. Swift Testing tests in Tests/HorionKitTests.
-Sources/Horion      SwiftUI + AppKit shell. AppModel (@Observable @MainActor) owns state and caches layouts;
-                     views are thin bindings. Stores/ has CalendarStore, EventKitStore, DemoStore.
-  Views/             Sidebar, header, grid, right panel, command menu, settings, menu bar. The event grid, the hour lines,
-                     the day header row and the mini calendar are Canvas/CoreGraphics; the menu bar is an NSStatusItem with
-                     an NSMenu; everything else is native SwiftUI. Theme.swift holds the colour tokens and the v11 event recipe (InkRGB, EventRecipe, Palettes,
-                     Dim, Space, Radius; ColorMath.swift the OKLCH / WCAG / APCA math), Typeface.swift the type tokens
-                     (bundled Geist, SIL OFL 1.1, Resources/Fonts; sizes 15 / 12 / 11).
-  Headless/          --snapshot, --walkthrough, --perf drivers (offscreen window, video writer).
-Tests/HorionTests   App-level tests on the demo week (model, gesture entry points, the v4 fixture vs the mockup).
-design/              design-system (the v5 hand-off: tokens, type, event recipe, token → Swift map), mockup-v4 (the v4 mockup, DECISIONS.md, the implementation plan, shots), LOCKED.md (the v3 decisions,
-                     superseded), DESIGN.md (v2, superseded), icon, states.json.
+Sources/HorionKit   Logic without UI: models, date math, layout, parsers, search, shortcuts, Google API types.
+Sources/Horion      SwiftUI + AppKit app. AppModel owns the state; views are thin bindings.
+  Store/             CalendarStore with EventKitStore, GoogleStore, CompositeStore (both together) and DemoStore.
+  Services/          Google sign-in and APIs, Contacts, the fake Google server for tests.
+  Views/             The window, menu bar and notifications. Theme.swift and Typeface.swift hold the design tokens.
+  Headless/          Offscreen snapshots, tours and the speed check.
+Tests/               HorionKitTests (logic) and HorionTests (the app model on the demo week).
+design/              The design system and the mockups of each design round.
 ```
 
-AppKit is used only where SwiftUI cannot: window chrome, the key event monitor, offscreen rendering, video writing, opening the menu bar item.
+The look comes from the locked v11 design in `design/design-system/`. Logic goes into `HorionKit` first, with tests: tests for named failures with results you can see, not tests that restate the code.
 
-## Build configuration
-
-The Google client ID lives in a gitignored `.env` in the main checkout, which its worktrees share:
+## Check a change
 
 ```sh
-echo 'HORION_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com' > .env
+scripts/verify.sh --fast   # gates, build and tests (what CI runs on pull requests)
+scripts/verify.sh          # also the app bundle, the tours, speed, launch time and the DMG
 ```
 
-`scripts/build-app.sh` reads it when `HORION_GOOGLE_CLIENT_ID` is not already in the environment; without either it prints a note and builds without Google sign-in.
-
-## Verify
-
-```sh
-scripts/verify.sh          # gates, build, tests, app bundle, walkthrough.mov + every v4 tour, perf, launch time, DMG build + mount check
-scripts/verify.sh --fast   # gates, build and tests only (what CI runs on every pull request)
-scripts/test.sh --filter <name>   # only the tests that match, e.g. to see a new test fail without the fix
-scripts/app.sh <flags>     # the built app, e.g. --walkthrough v4-d-3 (all these scripts wait in one line: scripts/queue.sh; a job is stopped after 30 minutes)
-```
-
-- **Unit tests**: `swift test`, run through `scripts/test.sh` or `scripts/verify.sh --fast` (HorionKit logic and app model). The logs are in `artifacts/build.log` and `artifacts/test.log`.
-- **Design screenshots** (not a test): `scripts/designr-screenshots.sh --designr` renders every state in `design/states.json` offscreen into `artifacts/screenshots/`, for design rounds with the designr skill. It verifies nothing and is not part of `verify.sh` or CI; never run it to check a change. `swift scripts/render-mockup.swift` renders the `mockup` scene of each state from `design/mockup-v4/index.html` (`mockupDir`) into `design/mockup-v4/shots/`, and `--eval "<js>"` prints a value from the mockup page (how `Tests/HorionKitTests/Fixtures/layout-v4.json`, the golden output of the mockup's `layoutDay()`, was made).
-- **Walkthrough / E2E**: `Horion --walkthrough --record artifacts/walkthrough.mov` is the end-to-end tour of the demo week (about 65 s, frames at 2x from the 1440x900 window, H.264 avc1, 60 fps, nothing drawn into the frames) with 52 assertions: event detail and Going?, drag to create, resize, move and the undo pill, Delete and Cmd-Z, the hour gutter, Cmd-K go to date, T, / search, F Meet with, M/D/W, Settings and the menu bar. verify.sh also runs every v4 feature tour (below) for its checks. It writes `<file>.cursor.json` (cursor path and clicks in Glide's schema) and `<file>.captions.json` next to the video; the exit code is non-zero on any failure. Animated steps get a frame for every 60 fps tick: a 2x `cacheDisplay` capture takes up to ~400 ms, so while recording the Motion tokens are stretched 24x (`Motion.timeScale`), frames are captured back to back and placed on the timeline at wall-clock time / 24, and sampling stops once the picture stops changing. The video plays every animation at true speed. (Capturing the composited window instead would need Screen Recording permission and an active display session.) Keyboard shortcuts and typing are real `NSEvent`s dispatched through `NSApp.sendEvent`. Grid pointer gestures call `AppModel.gridMouseDown/Dragged/Up`, the exact functions the SwiftUI drag gesture forwards to, because synthesized mouse events cannot reach SwiftUI while the process cannot become the active app (unattended or locked session).
-- **Performance**: `Horion --perf` navigates 50 weeks forward and 50 back with 300+ events per visible week and prints p50/p95 milliseconds per navigation (model reload + SwiftUI update + layout + draw) for week and month with animations off (the gated numbers: about 11 ms p50 / 14-15 ms p95 week, 10-11 / 13-15 ms month), the week again with animations on, and cold launch. `Horion --demo --print-launch` prints launch-to-window time of the real app.
-
-`scripts/walkthrough-video.sh` makes the polished video (`artifacts/walkthrough.mp4`): it records the tour, renders it with [Glide](https://glide.dipxsy.app) (ink backdrop, rounded window, drawn cursor and click ripples, no zoom) and burns the caption chips in with `scripts/caption-video.py`. Glide is a separate tool, so verify.sh does not run it.
-
-Launch flags: `--demo`, `--now <ISO time>`, `--snapshot <state> --out <png> [--size WxH]`, `--walkthrough [<tour>] [--record <mov>]` (no tour or `e2e`: the end-to-end tour; `v4-a`, `v4-b`, `v4-c-1` reply states, `v4-c-2` the v11 cascade, `v4-c-3` all-day mix, `v4-c-4` selection and text rules, `v4-d-1` sidebar and search, `v4-d-2` Today and Join, `v4-d-3` the menu bar's Join rows, `v4-d-4` editor rows, title, reminders, calendar and colour, `v4-d-5` location, call link and replies, `v4-d-6` unsent changes and delete with guests, `v4-e-1` names from Contacts, `v4-e-2` Settings → Contacts and Accounts, `v4-e-3` a Google reply and a sent update (fake Google server), `v4-e-4` Google contacts as names and guest suggestions: the v4 feature tours), `--fixture v4` (an old alias of `--demo`), `--fixture v11` (the neutral demo week of design/mockup-v11 `?demo=1`, Mon 2 - Sun 8 Nov 2026, now Wed 18:15, 44 pt hours; the `v11-week` and `v11-week-paper` snapshots use it, for a pixel compare with the locked mockup), `--perf`, `--print-launch`.
+The rules for agents (one line for builds, what to check before a PR, real-input checks) are in `AGENTS.md`.
 
 ## Known gaps
 
-- The EventKit store could not be exercised here: the session has no calendar permission, so Google (CalDAV) and iCloud paths are reviewed and unit-tested at the mapping level only. Real-account behavior (saves, "this and following" spans, all-day dates, the debounced text saves) is unverified on a live account.
-- Recurring edits from the right panel or drag always apply to the single occurrence; only delete offers this / all. Recurrence rules cannot be edited, only shown and stepped through.
-- Tasks are plain events in their calendar; there is no completion state until a TickTick integration exists.
+- A new Google event with guests sends the invitations when you click away or press Return in the title, without asking.
+- Deleting an invitation from someone else tells Google to notify, without asking.
+- No check runs against a real Google, iCloud or CalDAV account. Tests use fixtures, fakes and the demo data.
+- Existing all-day events cannot be dragged in the grid (use the right column).
+- Tasks are plain events in their calendar; there is no completion state.
 - The time zone is read at launch; changing it while running needs a relaunch.
-- Search and the teammate list fetch a year each way on a background thread; visible-range fetches (a month plus a week either side) still run on the main thread.
-- All-day events cannot be dragged in the grid (use the right panel). Participants can be added only in the demo store.
-- The menu bar keeps the native `NSMenu` (plan Q5) with custom Join rows; it uses the system font on purpose so it looks native.
-- The DMG has no custom background.
-- Screen capture of the running app needs Screen Recording permission, so pixel evidence comes from the offscreen renderer; real mouse gestures were never driven through the live window, and the animations were only observed through the offscreen window.
-- `artifacts/walkthrough.mov` and the design screenshots show fictional demo data only. Older git history contains the previous personal demo data.
+- Older git history holds personal demo data from before the fictional week, among it one email address in two old test lines. The release and tag `v1.1.0` were deleted on 10 Dec 2026.

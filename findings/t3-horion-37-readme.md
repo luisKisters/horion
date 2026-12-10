@@ -1,0 +1,16 @@
+- 2026-12-10 | review | medium | CI | A pull request that changes only Markdown skips CI (`ci.yml:44`), so `ReadmeTests` does not run when only `README.md` breaks a shortcut row or the tour list | no: `ci.yml` is outside this ticket and other open PRs change it; own ticket: count `README.md` as code in the CI file filter
+- 2026-12-10 | review | low | docs | README said the 1 min Join comes "when no reminder is that close"; the code adds it only when no reminder is 5 min or closer, and it has its own setting | yes
+- 2026-12-10 | review | low | docs | README said `--demo` pins the clock; it starts at 15:10 and then runs | yes
+- 2026-12-10 | review | low | tests | The rows "Not on the ? sheet" were checked only for "some action", not for the action their label names | yes: `ReadmeTests` maps each label to its `ShortcutAction`
+- 2026-12-10 | review | low | tests | The labels of the three global keys are written in the test, not read from Settings → Shortcuts | no: the labels are inline strings in `SettingsPages.swift`; the keys come from `GlobalShortcut`, and the comment says so
+- 2026-12-10 | review | low | docs | The README sentence "verify.sh runs every tour except all-day-drag and meeting-alerts" has no test | no: open PRs change `verify.sh` now; a test would conflict
+- 2026-12-10 | review | low | tests | The tour regex reads every string `case` in `Walkthrough.swift`, not only the switch in `run` | no: it finds exactly the 20 tours today, and an extra match makes the test fail, not pass
+- 2026-12-10 | review | low | docs | README repeated itself: EventKit limits twice, real input twice, the agent queue rule from `AGENTS.md` | yes
+- 2026-12-10 | review | low | tests | Test helpers could be smaller: compare caps directly, no header-row special cases, no one-caller extension | yes
+- 2026-12-10 | health check | low | docs | `design/LOCKED.md:8` and `design/mockup-v4/IMPLEMENTATION-PLAN.md:23, 25` still name `SPEC.md` | no: historical design records; `design/` belongs to HORION-36
+- 2026-12-10 | health check | low | tours | `verify.sh` does not run the tours `all-day-drag` and `meeting-alerts` | no: outside this ticket; own ticket
+- 2026-12-10 | missed by check | medium | docs | The README listed old global keys, a wrong recurring-edit rule and 17 of 20 tours | yes: no check read the README; `ReadmeTests` now checks the shortcut tables and the tour list against the code
+- 2026-12-10 | review | medium | docs | The rewritten README grew from 136 to 245 lines with notes a user does not need (Mac set-up, tours, launch flags, check details) | yes: cut to 146 lines; the notes moved out of the repo; the tour-list test is gone because the README no longer lists tours
+- 2026-12-10 | review | low | docs | CodeRabbit: the Join notification goes away at the end when that is sooner than 10 min after the start | yes
+- 2026-12-10 | review | low | docs | CodeRabbit: `scripts/app.sh` stops the demo after 15 minutes; the README did not say so | yes
+- 2026-12-10 | review | low | tests | CodeRabbit: in the rows "Not on the ? sheet" only the first key was checked against the row's action | yes: every key is checked
