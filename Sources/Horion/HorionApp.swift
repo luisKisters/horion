@@ -51,15 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MenuBarController.shared = bar
             MenuBarHotKey.register(AppContext.model.settings)
             MeetingAlertPanel.shared = MeetingAlertPanel(model: AppContext.model)
-            if CommandLine.arguments.contains("--dump-menubar") {
-                print(bar.dump())
-                fflush(stdout)
-                exit(0)
-            }
             if launchOptions.demo { NSApp.activate(ignoringOtherApps: true) }
-            if CommandLine.arguments.contains("--open-menubar") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { _ = MenuBarControl.open() }
-            }
         }
     }
     /// Changes to events with guests that were not sent yet are never dropped silently: send them, save them without sending,
