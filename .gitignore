@@ -9,6 +9,7 @@ artifacts/*.sb-*
 artifacts/*.mov
 artifacts/screenshots/
 artifacts/perf.txt
+artifacts/*.log
 artifacts/*.mov.*.json
 .claude/worktrees/
 .env
