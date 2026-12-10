@@ -198,7 +198,7 @@ extension AppModel {
 
 /// The Repeat menu (`PanelMenu.repeats`): the common rules for the event's start ("Weekly on Thu"), then the custom rule in three
 /// rows that Left and Right (or their ‹ › buttons) change: every N, the unit, the end. The custom rows' rule is held while the
-/// menu is open and written once when it closes.
+/// menu is open: Return or a click outside writes it once, Esc drops it.
 extension AppModel {
     static let customRepeatKeys = ["rep:every", "rep:unit", "rep:until"]
 
@@ -206,11 +206,11 @@ extension AppModel {
         guard let e = selectedEvent else { return [] }
         let until = e.recurrence?.until, math = math
         return RepeatChoice.allCases.map { c in
-            // staysOpen: `pickRepeat` takes the held custom rule before it closes the menu
+            // staysOpen: `pickRepeat` drops the held custom rule before it closes the menu
             PanelMenuChoice(key: "rep:\(c.rawValue)", run: { [weak self] in
                 self?.pickRepeat(RepeatRules.rule(c, start: e.start, math: math, until: c == .none ? nil : until))
             }, staysOpen: true)
-        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0, run: {}, staysOpen: true) }
+        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0, run: {}) }      // Return closes the menu: the held rule is written
     }
 
     /// The row the menu opens on: the event's rule, or the custom rows.
@@ -221,7 +221,7 @@ extension AppModel {
 
     func openRepeatMenu(byKeyboard: Bool = false) {
         if panelMenus.open == .repeats && !byKeyboard { closePanelMenu(); return }
-        guard selectedEvent?.ruleEditable == true else { return }
+        guard let e = selectedEvent, ruleEditable(e) else { return }
         panelMenus.stop = .repeats
         openPanelMenuByKeyboard(.repeats)
     }
@@ -237,51 +237,75 @@ extension AppModel {
         default: return
         }
         panelMenus.highlight = key
-        if draft?.id == e.id { setSelectedRecurrence(r); return }
         guard editorCanEdit(e) else { return }
-        var edited = e
-        edited.recurrence = r
-        heldRule = (heldRule?.base ?? e, edited)
+        heldRule = (e.id, r)
     }
 
     /// A common rule from the menu: it replaces the custom rows' held rule, then the menu closes.
     func pickRepeat(_ r: Recurrence?) {
-        let held = heldRule
         heldRule = nil
         closePanelMenu()
-        if let held { writeRule(r, edited: held.edited, before: held.base) } else { setSelectedRecurrence(r) }
+        setSelectedRecurrence(r)
     }
 
-    /// The Repeat menu closed: the custom rows' rule is written (it may ask first).
+    /// The Repeat menu closed by Return or a click outside: the custom rows' rule is written onto the event as it is now (it may ask first).
     func writeHeldRule() {
         guard let h = heldRule else { return }
         heldRule = nil
-        writeRule(h.edited.recurrence, edited: h.edited, before: h.base)
+        if let e = event(id: h.id) { writeRule(h.rule, of: e) }
     }
 
     func setSelectedRecurrence(_ r: Recurrence?) {
         guard let e = selectedEvent else { return }
-        writeRule(r, edited: e, before: e)
+        writeRule(r, of: e)
     }
 
-    /// Writes a new rule. The event being created only keeps it. A repeating event with occurrences before this one asks first
-    /// (v21 `scope: ask`): All events, or This and following (the series ends the day before and a new one starts here). Guests
-    /// hear about it.
-    private func writeRule(_ r: Recurrence?, edited: CalendarEvent, before: CalendarEvent) {
-        guard editorCanEdit(before), before.ruleEditable, before.recurrence != r else { return }
-        var e = edited
+    /// A series' occurrence whose rule the store has not read yet (Google keeps it on the series' main event). A held
+    /// "Does not repeat" is not that: the held change's base says.
+    func ruleNotLoaded(_ e: CalendarEvent) -> Bool {
+        let stored = storedCopy(e)
+        return stored.seriesID != nil && stored.recurrence == nil
+    }
+
+    /// The Repeat menu may change the rule (`CalendarEvent.ruleEditable`), judged on the stored copy: a held or asked "Does not
+    /// repeat" can be changed again.
+    func ruleEditable(_ e: CalendarEvent) -> Bool { storedCopy(e).ruleEditable }
+
+    /// The event as the store has it, under a held change or the recurring-edit question.
+    private func storedCopy(_ e: CalendarEvent) -> CalendarEvent {
+        panelState.unsent[e.id]?.base ?? recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
+    }
+
+    /// The Repeat row's text: nil ("Does not repeat") also for a series event whose new rule is "Does not repeat" (held or asked);
+    /// "Repeats" only while the rule is not read yet.
+    func repeatText(_ e: CalendarEvent) -> String? {
+        e.recurrence == nil && !ruleNotLoaded(e) ? nil : PanelText.editorRepeats(e, fmt)
+    }
+
+    /// Writes a new rule. The event being created only keeps it. An event with guests holds it with its other changes until Send
+    /// update. A repeating event with an occurrence before this one asks first (v21 `scope: ask`): All events, or This and following
+    /// (the series ends the day before and a new one starts here).
+    private func writeRule(_ r: Recurrence?, of before: CalendarEvent) {
+        guard editorCanEdit(before), ruleEditable(before), before.recurrence != r else { return }
+        var e = before
         // the series' skipped dates stay with the new rule
         e.recurrence = r.map { x in var x = x; if x.dates.isEmpty { x.dates = before.recurrence?.dates ?? [] }; return x }
         if draft?.id == e.id { draft = e; reload(); return }
+        if holdUnsent(before: before, after: e) { return }
         flushPendingEdit()
-        if before.seriesID != nil, deleteOffersFollowing(before) {
-            closePanelMenu()
-            recurringEdit = RecurringEdit(base: before, edited: e, old: nil, notify: nil, rule: true)
-            spanChoice = .all
-            overlay = .editRecurring(e.id)
-            return
-        }
+        if askRuleSpan(base: before, edited: e, notify: nil) { return }
         saveRecurrence(e, before: before, span: before.seriesID != nil ? .all : .this)
+    }
+
+    /// A new rule for a series with an occurrence before this one: the recurring-edit dialog asks All events or This and following.
+    /// Returns false when nothing is asked. `notify`: the held change of an event with guests.
+    func askRuleSpan(base: CalendarEvent, edited: CalendarEvent, notify: Bool?) -> Bool {
+        guard base.recurrence != edited.recurrence, base.seriesID != nil, store.hasOccurrencesAround(base, after: false) else { return false }
+        closePanelMenu()
+        recurringEdit = RecurringEdit(base: base, edited: edited, old: nil, notify: notify, rule: true)
+        spanChoice = .all
+        overlay = .editRecurring(edited.id)
+        return true
     }
 
     func saveRecurrence(_ e: CalendarEvent, before: CalendarEvent, span: EditSpan) {

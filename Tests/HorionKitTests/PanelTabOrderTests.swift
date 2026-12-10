@@ -10,7 +10,7 @@ struct PanelTabOrderTests {
     }
 
     @Test func everyControlTopToBottomWithoutDeleteAndClose() {
-        #expect(PanelTabOrder.stops(ctx()) == [.title, .date, .start, .end, .allDay, .timeZone, .repeats, .guest, .addCall, .place, .notes,
+        #expect(PanelTabOrder.stops(ctx()) == [.title, .date, .start, .end, .allDay, .repeats, .guest, .addCall, .place, .notes,
                                               .calendar, .busy, .visibility, .reminder(10), .addReminder])
         // all day hides the times; a call shows its link and Join
         #expect(PanelTabOrder.stops(ctx(allDay: true, call: .linkAndJoin, reminders: [])) == [.title, .date, .allDay, .repeats, .guest, .link, .join, .place, .notes,
@@ -22,7 +22,7 @@ struct PanelTabOrderTests {
         var card = ctx(call: .none, reminders: [])
         card.canAddGuests = false
         card.guestsCard = true
-        #expect(PanelTabOrder.stops(card) == [.title, .date, .start, .end, .allDay, .timeZone, .repeats, .guestsCard, .place, .notes,
+        #expect(PanelTabOrder.stops(card) == [.title, .date, .start, .end, .allDay, .repeats, .guestsCard, .place, .notes,
                                              .calendar, .busy, .visibility, .addReminder])
     }
 

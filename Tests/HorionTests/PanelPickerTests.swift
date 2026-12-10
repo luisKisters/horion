@@ -145,9 +145,9 @@ struct PanelPickerTests {
     @Test func zonePickerByKeyboard() {
         let m = makeModelV4()
         let e = open(m)
-        #expect(m.panelStops.contains(.timeZone))
-        m.focusPanelStop(.timeZone)
-        #expect(key(m, "\r", ShortcutResolver.keyReturn))
+        // the field is hidden for now (HORION-25); its menu still works
+        #expect(!m.panelStops.contains(.timeZone))
+        m.openZonePicker(byKeyboard: true)
         #expect(m.panelMenus.open == .timeZone && m.panelMenus.highlight == "tz:\(e.timeZoneID)")
         for c in "tokyo" { #expect(key(m, String(c), UInt16(0))) }
         #expect(m.panelMenus.zoneQuery == "tokyo" && m.panelMenus.highlight == "tz:Asia/Tokyo")
@@ -203,7 +203,7 @@ struct PanelPickerTests {
         #expect(until.count == 62, "26 Nov to 26 Jan, both in")
     }
 
-    @Test func repeatMenuByKeyboardMakesASeries() {
+    @Test func repeatMenuByKeyboardMakesASeries() throws {
         let m = makeModelV4()
         let e = open(m)
         #expect(e.recurrence == nil && m.panelStops.contains(.repeats))
@@ -221,14 +221,17 @@ struct PanelPickerTests {
 
         // custom: every 2 weeks, ending in two months
         #expect(key(m, " ", 49) && m.panelMenus.open == .repeats && m.panelMenus.highlight == "rep:weekly")
-        while m.panelMenus.highlight != "rep:every" { _ = key(m, "", ShortcutResolver.keyDown) }
+        // one pass through the menu at most: every Down is used, and it ends on the custom row
+        for _ in m.repeatChoices where m.panelMenus.highlight != "rep:every" { #expect(key(m, "", ShortcutResolver.keyDown)) }
+        try #require(m.panelMenus.highlight == "rep:every")
         #expect(key(m, "", ShortcutResolver.keyRight))
         #expect(m.selectedEvent?.recurrence?.interval == 2 && m.panelMenus.open == .repeats, "the menu stays open on a custom row")
         #expect(key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown))
         #expect(key(m, "", ShortcutResolver.keyRight) && key(m, "", ShortcutResolver.keyRight))
         #expect(m.selectedEvent?.recurrence?.until != nil)
         #expect(m.store.series(of: m.selectedEvent!).count > 50, "the steps are held while the menu is open")
-        #expect(key(m, "\u{1b}", ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.heldRule == nil)
+        // Return writes the steps (Esc would drop them: RepeatFollowUpTests)
+        #expect(key(m, "\r", ShortcutResolver.keyReturn) && m.panelMenus.open == nil && m.heldRule == nil)
         let ended = m.store.series(of: m.selectedEvent!)
         #expect((4...5).contains(ended.count), "every 2 weeks for 2 months")
 

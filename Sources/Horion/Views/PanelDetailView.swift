@@ -85,14 +85,14 @@ struct PanelDetailView: View {
                         HStack(spacing: 20) {
                             PanelSwitch(label: "All day", isOn: e.isAllDay, focused: model.panelMenus.stop == .allDay) { model.setSelectedAllDay(!e.isAllDay) }
                                 .panelStop(.allDay, drawsRing: false)
-                            if !e.isAllDay { zoneButton() }
+                            if !e.isAllDay && PanelTabOrder.showsTimeZone { zoneButton() }
                         }
                         .frame(height: 20).padding(.top, 6).padding(.bottom, 4)
                     }
                 }
             }
         case .repeats:
-            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit && e.ruleEditable) }
+            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit && model.ruleEditable(e)) }
         case .participants:
             EditorRowBox(icon: .users) { PanelParticipants(e: e, canEdit: canEdit, focus: $focus) }
         case .going:
@@ -146,7 +146,7 @@ struct PanelDetailView: View {
     /// The rule ("Every week on Sun") or the placeholder; a click (or Return on its stop) opens the Repeat menu.
     @ViewBuilder
     private func repeats(canEdit: Bool) -> some View {
-        let text = PanelText.editorRepeats(e, model.fmt)
+        let text = model.repeatText(e)
         let label = Text(text ?? EditorRow.repeats.placeholder!).foregroundStyle(text == nil ? Theme.fg3 : Theme.fg).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
         if canEdit {

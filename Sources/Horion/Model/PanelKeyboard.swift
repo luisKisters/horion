@@ -64,7 +64,7 @@ extension AppModel {
         var c = PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
                                  going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
                                  canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
-        c.ruleEditable = e.ruleEditable
+        c.ruleEditable = ruleEditable(e)
         return c
     }
 
@@ -227,7 +227,7 @@ extension AppModel {
                 pickPanelMenuChoice(choices, i)
                 return true
             case R.keyEscape:
-                closePanelMenu()
+                cancelPanelMenu()
                 return true
             case R.keyTab:
                 closePanelMenu()

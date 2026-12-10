@@ -1,0 +1,38 @@
+# t3/horion-25-pr63-follow-up
+
+- 2026-12-10 | health check | medium | repeat | G16: "Does not repeat" on the last occurrence removed the whole series without a question | fixed: yes
+- 2026-12-10 | health check | medium | repeat | G17: a rule change on an event with guests mailed them at once; a later "Send update" wrote the old rule back | fixed: yes, the rule change is held with the other edits
+- 2026-12-10 | health check | low | repeat | Q13: Esc in the Repeat menu wrote the custom steps instead of dropping them | fixed: yes, on all three Esc paths
+- 2026-12-10 | health check | low | repeat | #63 thread PanelPickers.swift:243: the held custom rule kept a full copy of the event; a sync change during the menu was written back | fixed: yes, only the rule is held
+- 2026-12-10 | health check | low | repeat | #63 thread PanelDetailView.swift:153: the Repeat menu opened before a Google occurrence's rule was read; "Does not repeat" did nothing, a new rule lost the end date | fixed: yes, the menu waits for the rule
+- 2026-12-10 | health check | low | Google sync | #63 thread GoogleStore.swift:358: a failed rule change kept showing the refused rule | fixed: yes
+- 2026-12-10 | health check | low | Google sync | #63 thread GoogleStore.swift:443: a rule changed on Google's website was not seen until relaunch | fixed: yes, a series whose occurrences changed in a sync round has its rule read again
+- 2026-12-10 | health check | low | Google sync | #63 thread GoogleStore.swift:448: a slow rule read could overwrite a newer local rule change | fixed: yes
+- 2026-12-10 | health check | low | demo data | #63 thread DemoStore.swift:123: a new rule gave a moved occurrence's id to its old day too | fixed: yes
+- 2026-12-10 | health check | low | demo data | #63 thread DemoStore.swift:149: a "This event" update with an old rule rebuilt the whole series | fixed: yes
+- 2026-12-10 | health check | low | tests | #63 thread PanelPickerTests.swift:223: a test loop had no end | fixed: yes, one pass through the menu at most
+- 2026-12-10 | health check | low | repeat | #63 thread PanelPickers.swift:211: the weekday of a new rule comes from the Mac's zone, not the event's | no: time zone work belongs to the time zone project (HORION-50)
+- 2026-12-10 | health check | low | Google sync | G19: a new repeating Google event showed its first day twice (Google's insert answer plus the first occurrence) | fixed: yes. The fake Google server does not expand series, so the test answers like Google (`singleEvents`); without the fix the day showed twice
+- 2026-12-10 | review | high | repeat | Held custom steps of the event being created were lost when it was saved with the menu open (⌘↩) | fixed: yes, saving closes the menu first
+- 2026-12-10 | review | medium | repeat | A change held before Google read the series' rule kept "no rule", so the Repeat menu stayed shut | fixed: yes, the held copies get the rule when it arrives
+- 2026-12-10 | review | low | Google sync | A failed re-read after a sync round cleared a rule that was known | fixed: yes
+- 2026-12-10 | review | low | repeat | A held move of one occurrence plus a held rule change: Send update asks only All events or This and following, so the move goes to the whole series | no: edge case, needs its own design for mixed held changes
+- 2026-12-10 | review | low | repeat | A series rule that Horion cannot read (only RDATE, FREQ=HOURLY) keeps the Repeat menu shut, with the toast "Horion cannot change this repeat rule yet" | no: unknown rules are HORION-20's (read-only rules)
+- 2026-12-10 | review | low | repeat | The menu's special cases for a series without a known rule (`repeatKey`, `PanelRepeatMenu`) are dead code now | no: kept the diff small; for the comment sweep
+- 2026-12-10 | review | low | Google sync | When a round drops our inserted main event, an editor still on its id loses the selection | no: the editor closes when a new event is saved
+- 2026-12-10 | missed by check | medium | repeat | G16 and G17 were in PR #63's own review threads and findings file | the PR was merged 7 minutes after the review; no check stops a merge with open threads (HORION-18)
+- 2026-12-10 | health check | low | Google sync | GoogleStore.swift is 520 lines now (was 495) | no: a split now would collide with HORION-23, which rewrites the same file
+- 2026-12-10 | review | medium | repeat | CodeRabbit #77 (PanelPickers.swift:304): a held change sent to Google is cleared before Google answers; a failed PATCH loses it | no: the same for every held change today; HORION-23 (#69) makes held sends wait for Google's answer. After both merge, `saveRecurrence` must use that path too
+- 2026-12-10 | review | medium | repeat | CodeRabbit #77 (GoogleStore.swift:189): a rule changed elsewhere while a title edit is held: Send update wrote the old rule back | fixed: yes, the held copies follow the stored rule unless the held change is a rule change
+- 2026-12-10 | review | low | repeat | CodeRabbit #77 (AppModel.swift:495): an edit of another field while the Repeat menu was open wrote the held steps; Esc did not undo them | fixed: yes
+- 2026-12-10 | review | low | repeat | CodeRabbit #77 (PanelPickers.swift:269): a held "Does not repeat" locked the Repeat menu | fixed: yes
+- 2026-12-10 | review | low | Google sync | CodeRabbit #77 (GoogleStore.swift:377): an earlier failed rule PATCH could restore an old rule over a later one | fixed: yes, only if no later change or read happened
+- 2026-12-10 | review | low | Google sync | CodeRabbit #77 (GoogleStore.swift:472): of two overlapping rule reads, the older answer could win | fixed: yes, every read counts as a new version
+- 2026-12-10 | review | low | Google sync | CodeRabbit #77 (GoogleStore.swift:472): a rule read that starts while a rule PATCH is on the way can bring the old rule back until the next changed sync | no: needs the write's answer to count as a version; follow-up PR
+- 2026-12-10 | review | medium | repeat | Round-2 review: the held copies followed the screen's older copy, not the store, so a rule change taken back (daily, then weekly again) stayed daily | fixed: yes, they follow only a fresh read from the store
+- 2026-12-10 | review | low | Google sync | Round-2 review: a rule PATCH fails after a later rule read started, then that read fails too: the refused rule shows until the next changed sync | no: rare; follow-up PR
+- 2026-12-10 | review | low | repeat | Round-2 review: a rule changed elsewhere while the "which events" dialog of a held change is open: confirming writes the old rule | no: rare; follow-up PR
+- 2026-12-10 | review | low | repeat | The "which events" question and the Repeat row said "Repeats" for a chosen "Does not repeat" on a series event | fixed: yes, "Repeats" only while the rule is not read yet
+- 2026-12-10 | review | medium | repeat | CodeRabbit #77 (PanelPickers.swift:304), after HORION-23 merged: a held rule change now goes through Send update's path (`store.send`); a refused write keeps the held edits | fixed: yes
+- 2026-12-10 | review | low | repeat | Merge with HORION-20: its `ruleEditable` gate replaces this PR's "rule not loaded" gate; it is judged on the stored copy, so a held "Does not repeat" stays editable | fixed: yes
+- 2026-12-10 | review | low | repeat | A held move of one occurrence plus a held rule change: the question offers only All events or This and following, so the move goes to every event | no, still open: needs a decision (refuse the pair, or show the time change in the question too)

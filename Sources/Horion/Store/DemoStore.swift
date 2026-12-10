@@ -120,7 +120,9 @@ final class DemoStore: CalendarStore {
             e.seriesID = sid
             e.start = s
             e.end = s.addingTimeInterval(dur)
-            e.id = math.isSameDay(s, event.start) ? event.id : "\(sid)@\(Int(s.timeIntervalSince1970))"
+            // a moved occurrence keeps the id of its old day: that day gets another one, so no two occurrences share an id
+            let made = "\(sid)@\(Int(s.timeIntervalSince1970))"
+            e.id = math.isSameDay(s, event.start) ? event.id : made == event.id ? made + ".1" : made
             events.append(e)
         }
     }
@@ -136,6 +138,9 @@ final class DemoStore: CalendarStore {
         if failWrites { throw WriteFailed() }
         guard let idx = events.firstIndex(where: { $0.id == event.id }) else { return event }
         let old = events[idx]
+        var event = event
+        // one occurrence keeps its series' rule: only All events or This and following change it
+        if span == .this, old.seriesID != nil { event.recurrence = old.recurrence }
         if old.recurrence != event.recurrence, span == .future, let sid = old.seriesID {
             // this and following: the old series keeps what is before this occurrence, a new series starts with it
             events.removeAll { $0.seriesID == sid && $0.start >= old.start }
