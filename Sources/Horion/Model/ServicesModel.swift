@@ -58,8 +58,22 @@ extension AppModel {
         if options.demo { g.onRequest = { [weak self] line in self?.showToast(line) } }
         guard let c = store as? CompositeStore else { return }
         g.attach(c, zone: math.timeZone, restore: !options.demo)
-        if !options.demo && !options.isHeadless { g.startPolling() }
+        guard !options.demo && !options.isHeadless else { return }
+        g.startPolling()
+        g.onRevokeFailed = { Self.revokeFailedAlert($0) }
     }
+
+    /// Remove could not make Google end the account's access: the user can end it on Google's page for third-party access.
+    static func revokeFailedAlert(_ email: String) {
+        let a = NSAlert()
+        a.messageText = "Google may still give Horion access to \(email)"
+        a.informativeText = "Google did not confirm that the access ended. You can end it in your Google Account."
+        a.addButton(withTitle: "Open Google Account")   // the first button is the rightmost one
+        a.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)   // the answer can come after Horion left the front
+        if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(googleAccessPage) }
+    }
+    static let googleAccessPage = URL(string: "https://myaccount.google.com/connections")!
 
     /// Settings → Accounts → "Connect Google account". Without a client ID it only explains what is missing.
     func connectGoogle() {

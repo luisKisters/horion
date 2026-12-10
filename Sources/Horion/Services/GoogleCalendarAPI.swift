@@ -19,10 +19,14 @@ struct GoogleCalendarAPI: Sendable {
     let http: HTTPClient
     /// A valid access token (refreshed when needed).
     let token: @Sendable () async throws -> String
+    /// Google answered 401: the cached access token is dropped, so the next `token()` asks for a new one.
+    let dropToken: @Sendable () async -> Void
     /// Every request sent, as a one-line summary.
     let log = RequestLog()
 
-    init(http: HTTPClient, token: @escaping @Sendable () async throws -> String) { self.http = http; self.token = token }
+    init(http: HTTPClient, token: @escaping @Sendable () async throws -> String, dropToken: @escaping @Sendable () async -> Void = {}) {
+        self.http = http; self.token = token; self.dropToken = dropToken
+    }
 
     // MARK: Requests (static, so tests can read what would be sent)
 
@@ -62,17 +66,27 @@ struct GoogleCalendarAPI: Sendable {
 
     // MARK: Calls
 
+    /// A 401 (the access token was revoked early, for example after a password change) is tried once more with a new token:
+    /// if Google refuses the refresh token too, the account asks to connect again at once (`needsReconnect`).
     private func call(_ method: String, _ segments: [String], query: [(String, String)] = [], body: Data? = nil) async throws -> Data {
-        let t = try await token()
-        let req = Self.request(method, segments, query: query, body: body, token: t)
-        log.append(Self.summary(method: method, url: req.url!))
-        let (data, status) = try await http.send(req)
+        var (data, status) = try await send(method, segments, query: query, body: body)
+        if status == 401 {
+            Log.notice(.google, "google 401, new access token")
+            await dropToken()
+            (data, status) = try await send(method, segments, query: query, body: body)
+        }
         switch status {
         case 200..<300: return data
         case 401: throw APIError.unauthorized
         case 410: throw APIError.gone
         default: throw APIError.status(status, String(decoding: data.prefix(300), as: UTF8.self))
         }
+    }
+
+    private func send(_ method: String, _ segments: [String], query: [(String, String)], body: Data?) async throws -> (Data, Int) {
+        let req = Self.request(method, segments, query: query, body: body, token: try await token())
+        log.append(Self.summary(method: method, url: req.url!))
+        return try await http.send(req)
     }
 
     private func decode<T: Decodable>(_ d: Data) throws -> T {

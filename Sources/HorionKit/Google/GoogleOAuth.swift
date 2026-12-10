@@ -53,6 +53,32 @@ public enum GoogleOAuth {
         return items.first { $0.name == "code" }?.value
     }
 
+    /// True when the redirect says the user pressed Cancel on Google's page (`error=access_denied`), with the right `state`.
+    public static func wasCancelled(_ redirect: URL, state: String) -> Bool {
+        let items = URLComponents(url: redirect, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return items.first { $0.name == "state" }?.value == state && items.first { $0.name == "error" }?.value == "access_denied"
+    }
+
+    /// The scopes Google did not grant: the consent page lets the user untick each one. `granted` is the token answer's `scope`;
+    /// nil (Google did not say) means nothing is missing. Only the `https://` scopes count (Google names `email` differently).
+    public static func missingScopes(granted: String?) -> [String] {
+        guard let granted else { return [] }
+        let have = Set(granted.split(separator: " ").map(String.init))
+        return scopes.filter { $0.hasPrefix("https://") && !have.contains($0) }
+    }
+
+    /// What the user sees after a sign-in that lacks scopes, or nil when all are there. `blocks`: the calendars are missing, so
+    /// the account is not connected; contacts only give guest names, so without them the account still connects.
+    public static func missingAccess(granted: String?) -> (text: String, blocks: Bool)? {
+        let missing = missingScopes(granted: granted)
+        guard !missing.isEmpty else { return nil }
+        var calendar: [String] = []
+        if missing.contains(where: { $0.hasSuffix("/calendar.events") }) { calendar.append("your events") }
+        if missing.contains(where: { $0.hasSuffix("/calendar.calendarlist.readonly") }) { calendar.append("your calendar list") }
+        if !calendar.isEmpty { return ("Horion needs access to \(calendar.joined(separator: " and ")). Connect again and allow it.", true) }
+        return ("Connected. Google did not allow access to your contacts, so some guests show only their address.", false)
+    }
+
     public static func tokenRequestBody(code: String, verifier: String, clientID: String) -> Data {
         form(["grant_type": "authorization_code", "code": code, "code_verifier": verifier, "client_id": clientID, "redirect_uri": redirectURI(clientID) ?? ""])
     }

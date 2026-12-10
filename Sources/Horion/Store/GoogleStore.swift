@@ -280,12 +280,12 @@ final class GoogleStore: CalendarStore {
                     done(v)
                 case .failure(let e):
                     Log.error(.google, shows.isEmpty ? "google read failed" : "google write failed", .id(first), .n("events", shows.count), .error(e), .ms(since: started))
-                    s.lastError = "\(e)"
-                    if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
+                    s.lastError = "\(e)"; if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
                     failed()
-                    s.onRefused?()
+                    // a failed read (a series' rule) is not a refused write: no toast, and quit does not stay open for it
+                    if !shows.isEmpty { s.onRefused?() }
                     why = s.needsReconnect ? "Google signed \(s.email) out. Connect it again in Settings." : Self.reason(e)
-                    if report == nil { s.onError?(why!) }
+                    if report == nil && !shows.isEmpty { s.onError?(why!) }
                 }
                 s.rebuild(); s.saveCache(); s.onChange?()
                 report?(why)
