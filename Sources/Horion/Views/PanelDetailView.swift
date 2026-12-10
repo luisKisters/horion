@@ -92,7 +92,7 @@ struct PanelDetailView: View {
                 }
             }
         case .repeats:
-            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit && e.recurrence?.isHeld != false) }
+            EditorRowBox(icon: .repeats) { repeats(canEdit: canEdit && e.ruleEditable) }
         case .participants:
             EditorRowBox(icon: .users) { PanelParticipants(e: e, canEdit: canEdit, focus: $focus) }
         case .going:
@@ -165,7 +165,6 @@ struct PanelDetailView: View {
                 Button("Edit in Google Calendar") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg2)
                 Spacer(minLength: 0)
             }
-            .task(id: e.id) { model.store.loadRecurrence(e) }
         } else {
             label.task(id: e.id) { model.store.loadRecurrence(e) }
         }

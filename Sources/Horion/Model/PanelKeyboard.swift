@@ -64,7 +64,7 @@ extension AppModel {
         var c = PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
                                  going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
                                  canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
-        c.ruleEditable = e.recurrence?.isHeld != false
+        c.ruleEditable = e.ruleEditable
         return c
     }
 

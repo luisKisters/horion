@@ -120,6 +120,8 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
 
     public var durationMinutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }
     public var isRecurring: Bool { recurrence != nil || seriesID != nil }
+    /// The Repeat menu may change the rule: Horion holds all of it, and a series' rule is known (a Google instance's is read later).
+    public var ruleEditable: Bool { recurrence?.isHeld ?? (seriesID == nil) }
 
     static func normalized(_ r: [Int]) -> [Int] { Array(Set(r.filter { $0 >= 0 })).sorted() }
 

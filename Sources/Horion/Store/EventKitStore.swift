@@ -274,13 +274,14 @@ final class EventKitStore: CalendarStore {
         var parts: [String] = []
         if let n = r.recurrenceEnd?.occurrenceCount, n > 0 { parts.append("COUNT=\(n)") }
         if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && f != .weekly) {
-            parts.append("BYDAY=" + d.map { "\($0.weekNumber)/\($0.dayOfTheWeek.rawValue)" }.joined(separator: ","))
+            let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+            parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
         }
         for (k, v) in [("BYMONTHDAY", r.daysOfTheMonth), ("BYMONTH", r.monthsOfTheYear), ("BYWEEKNO", r.weeksOfTheYear),
                        ("BYYEARDAY", r.daysOfTheYear), ("BYSETPOS", r.setPositions)] {
             if let v, !v.isEmpty { parts.append(k + "=" + v.map { "\($0)" }.joined(separator: ",")) }
         }
-        if !parts.isEmpty { x.original = [(["FREQ=\(f.rawValue)"] + parts).joined(separator: ";")] }
+        if !parts.isEmpty { x.original = ["RRULE:" + (["FREQ=" + f.rawValue.uppercased()] + parts).joined(separator: ";")] }
         return x
     }
 
