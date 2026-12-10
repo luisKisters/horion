@@ -258,10 +258,15 @@ final class GoogleStore: CalendarStore {
     }
 
     private func local(_ e: CalendarEvent) {
+        let from = byID[e.id]?.calendarID
         events.removeAll { $0.id == e.id }
         let i = events.firstIndex { $0.start > e.start } ?? events.count
         events.insert(e, at: i)
         byID[e.id] = e
+        // moved to another calendar: its iCalUID moves along at once (a hidden calendar's UIDs hide no EventKit copies)
+        if let from, from != e.calendarID {
+            for c in [from, e.calendarID] { uidCache[c] = Set(events.lazy.filter { $0.calendarID == c }.compactMap(\.externalID)) }
+        }
         onChange?()
     }
     private func dropLocal(_ id: String) {

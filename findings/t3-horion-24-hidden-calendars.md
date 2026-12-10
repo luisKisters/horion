@@ -8,3 +8,4 @@
 - 2026-12-10 | review | low | settings | Saved choices for calendars that no longer exist stay in the settings | no: a few bytes; a reconnected account gets its choices back
 - 2026-12-10 | review | low | code | `AppModel.swift` is over 500 lines (831 on main, +5 here) | no: said in the PR
 - 2026-12-10 | review | low | Google sync | If macOS syncs the same Google calendar over CalDAV under an account name that is not the Google address, hiding the Google calendar shows the CalDAV copies | no: the ticket's rule; hide that macOS calendar too
+- 2026-12-10 | review | low | Google sync | CodeRabbit: an event moved into a hidden Google calendar kept hiding its EventKit copy until Google answered the move | yes: `local()` moves the UID to the new calendar at once; new test
