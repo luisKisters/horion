@@ -34,7 +34,8 @@ final class KeychainTokenStore: TokenStore {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         add[kSecAttrLabel as String] = "Horion Google account \(email)"
         // the account list only records an account whose token is in the Keychain
-        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { return false }
+        let status = SecItemAdd(add as CFDictionary, nil)
+        guard status == errSecSuccess else { Log.error(.auth, "keychain save failed", .n("status", Int(status))); return false }
         var order = emails().filter { $0 != email }
         order.append(email)
         UserDefaults.standard.set(order, forKey: orderKey)
@@ -113,14 +114,23 @@ actor GoogleTokenProvider {
         }
     }
 
-    /// Remove account: the refresh token is revoked at Google (best effort).
-    func revoke() async {
+    /// Google answered 401 to a call: the cached access token is no longer good.
+    func dropAccess() { access = nil }
+
+    /// Remove account: the refresh token is revoked at Google. True when Google took it, or said the token was not valid anyway
+    /// (400 `invalid_token`). False: the token may still work at Google (offline, a server error), so the user is told.
+    func revoke() async -> Bool {
         var r = URLRequest(url: GoogleOAuth.revokeEndpoint)
         r.httpMethod = "POST"
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         r.httpBody = GoogleOAuth.form(["token": refreshToken])
-        do { let (_, status) = try await http.send(r); Log.notice(.auth, "token revoke", .n("http", status)) }
-        catch { Log.error(.auth, "token revoke failed", .error(error)) }
+        do {
+            let (d, status) = try await http.send(r)
+            let err = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["error"] as? String
+            let ok = status == 200 || (status == 400 && err == "invalid_token")
+            if ok { Log.notice(.auth, "token revoke", .n("http", status)) } else { Log.error(.auth, "token revoke refused", .n("http", status)) }
+            return ok
+        } catch { Log.error(.auth, "token revoke failed", .error(error)); return false }
     }
 }
 
@@ -158,11 +168,13 @@ final class GoogleAuth {
         return true
     }
 
-    func signIn() async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
+    /// `loginHint`: the address Google's page fills in ("Connect again").
+    func signIn(loginHint: String? = nil) async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
         guard let clientID = config.clientID else { throw AuthError.noClientID }
         let verifier = PKCE.verifier()
         let state = PKCE.verifier()
-        guard let url = GoogleOAuth.authorizationURL(clientID: clientID, challenge: PKCE.challenge(for: verifier), state: state) else { throw AuthError.noClientID }
+        guard let url = GoogleOAuth.authorizationURL(clientID: clientID, challenge: PKCE.challenge(for: verifier), state: state, loginHint: loginHint)
+        else { throw AuthError.noClientID }
         let redirect: URL = try await withCheckedThrowingContinuation { cont in
             // never two waiting sign-ins (`GoogleAccounts` reopens the waiting one instead)
             Self.waiting?.cont.resume(throwing: AuthError.cancelled)
@@ -173,6 +185,8 @@ final class GoogleAuth {
                 cont.resume(throwing: AuthError.noBrowser)
             }
         }
+        // Cancel on Google's page: the user changed their mind, which is not an error
+        if GoogleOAuth.wasCancelled(redirect, state: state) { throw AuthError.cancelled }
         guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw AuthError.noCode }
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)
         r.httpMethod = "POST"
