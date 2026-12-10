@@ -44,6 +44,20 @@ struct HorionApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Google sign-in answers through Horion's URL scheme. The handler is set before launch ends, so a redirect that starts Horion
+    /// is not lost, and SwiftUI does not open a window for the URL.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openURL(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: s) else { return }
+        MainActor.assumeIsolated {
+            if GoogleAuth.handleRedirect(url) { NSApp.activate(ignoringOtherApps: true) }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             KeyRouter.shared.install(model: AppContext.model)
@@ -51,24 +65,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MenuBarController.shared = bar
             MenuBarHotKey.register(AppContext.model.settings)
             MeetingAlertPanel.shared = MeetingAlertPanel(model: AppContext.model)
-            if CommandLine.arguments.contains("--dump-menubar") {
-                print(bar.dump())
-                fflush(stdout)
-                exit(0)
-            }
             if launchOptions.demo { NSApp.activate(ignoringOtherApps: true) }
-            if CommandLine.arguments.contains("--open-menubar") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { _ = MenuBarControl.open() }
-            }
         }
     }
     /// Changes to events with guests that were not sent yet are never dropped silently: send them, save them without sending,
-    /// or stay.
+    /// or stay. The last typed text and a new event are saved first (`prepareForQuit`).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let m = AppContext.model
+            let errors = m.services.google.writeErrors      // before anything is saved or a dialog waits
+            if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
             let n = m.panelState.unsent.count
-            guard n > 0 else { return .terminateNow }
+            guard n > 0 else { return Self.afterWrites(m, errors: errors) }
             let a = NSAlert()
             a.messageText = n == 1 ? "1 event has changes that are not sent" : "\(n) events have changes that are not sent"
             a.informativeText = "Send the update to the guests, save the changes without sending, or go back."
@@ -76,12 +84,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             a.addButton(withTitle: "Save without sending")
             a.addButton(withTitle: "Cancel")
             switch a.runModal() {
-            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? .terminateNow : .terminateCancel
-            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? .terminateNow : .terminateCancel
+            case .alertFirstButtonReturn: return m.sendAllUnsent(notify: true) ? Self.afterWrites(m, errors: errors) : Self.stay()
+            case .alertSecondButtonReturn: return m.sendAllUnsent(notify: false) ? Self.afterWrites(m, errors: errors) : Self.stay()
             default: return .terminateCancel
             }
         }
     }
+
+    /// The new event could not be saved: go back to it, or quit and lose it.
+    @MainActor private static func quitWithoutDraft() -> Bool {
+        let a = NSAlert()
+        a.messageText = "The new event could not be saved"
+        a.informativeText = "Go back to keep it and try again, or quit without it."
+        a.addButton(withTitle: "Go back")
+        a.addButton(withTitle: "Quit without saving")
+        return a.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Quit stops: the window comes forward, so the toast that says why can be seen (also when the window was closed).
+    @MainActor private static func stay() -> NSApplication.TerminateReply {
+        MainWindow.show()
+        return .terminateCancel
+    }
+
+    /// A write to Google still on the way: the app waits for its answer, up to 10 s, then quits. A write that Google refused
+    /// since ⌘Q keeps the app open, so its toast can be seen.
+    @MainActor private static func afterWrites(_ m: AppModel, errors: Int) -> NSApplication.TerminateReply {
+        let google = m.services.google
+        let ok = { (late: Bool) in mayQuit(refused: google.writeErrors != errors, late: late, unsent: !m.panelState.unsent.isEmpty) }
+        guard google.isWriting else { return ok(false) ? .terminateNow : stay() }
+        let until = Date().addingTimeInterval(10)
+        let t = Timer(timeInterval: 0.05, repeats: true) { t in
+            MainActor.assumeIsolated {
+                let late = Date() >= until
+                guard late || !google.isWriting else { return }
+                t.invalidate()
+                let ok = ok(late)
+                if !ok { MainWindow.show() }
+                NSApp.reply(toApplicationShouldTerminate: ok)
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        return .terminateLater
+    }
+
+    /// A refused write keeps the app open, also after the 10 s. So does a held change that is not sent, unless the time is up.
+    static func mayQuit(refused: Bool, late: Bool, unsent: Bool) -> Bool { !refused && (late || !unsent) }
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { MenuBarHotKey.unregister() }

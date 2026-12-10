@@ -34,14 +34,19 @@ public enum GoToDateParser {
         if s.count >= 3 && "tomorrow".hasPrefix(s) { return math.addDays(today, 1) }
         if "yesterday".hasPrefix(s) { return math.addDays(today, -1) }
 
-        // ISO week of this year: w42, week 42, kw 42
+        // ISO week of this calendar year: w42, week 42, kw 42. The week that holds today keeps its own year:
+        // "w53" on 1 Jan 2027 is this week (week 53 of 2026), "w1" on 30 Dec 2025 is this week (week 1 of 2026).
         if let m = match(s, #"^(?:w|week |kw ?)(\d{1,2})$"#), let w = Int(m[0]) {
             guard (1...53).contains(w) else { return nil }
             var iso = Calendar(identifier: .iso8601)
             iso.timeZone = math.timeZone
+            let current = iso.dateComponents([.weekOfYear, .yearForWeekOfYear], from: today)
+            let year = w == current.weekOfYear ? current.yearForWeekOfYear ?? math.year(today) : math.year(today)
             var c = DateComponents()
-            c.weekOfYear = w; c.yearForWeekOfYear = iso.component(.yearForWeekOfYear, from: today); c.weekday = 2
-            return iso.date(from: c).map { math.startOfDay($0) }
+            c.weekOfYear = w; c.yearForWeekOfYear = year; c.weekday = 2
+            // A year with 52 weeks has no week 53: the date rolls into week 1 of the next year.
+            guard let d = iso.date(from: c), iso.component(.weekOfYear, from: d) == w else { return nil }
+            return math.startOfDay(d)
         }
 
         // ISO: 2026-12-24

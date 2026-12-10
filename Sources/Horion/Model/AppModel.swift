@@ -57,7 +57,7 @@ final class AppModel {
     var leftAligned = false
 
     // MARK: Visibility
-    var hiddenCalendars: Set<String>
+    private(set) var hiddenCalendars: Set<String> = []
     var shownTeammates: [Teammate] = []
     /// Sidebar groups (accounts) folded by a click on their header (v8 decision D); their calendars stay as they are.
     var collapsedGroups: Set<String> = []
@@ -191,11 +191,11 @@ final class AppModel {
         anchor = m.startOfDay(n)
         visibleStart = m.startOfWeek(n)
         miniMonth = m.startOfMonth(n)
-        hiddenCalendars = Set(store.allCalendars.filter { !$0.isVisibleByDefault }.map(\.id))
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
         store.onChange = { [weak self] in self?.storeChanged() }
         panelMenus.onClose = { [weak self] m in if m == .repeats { self?.writeHeldRule() } }
+        updateHiddenCalendars()
         wireServices()
         reload()
         refreshUpcoming()
@@ -258,6 +258,7 @@ final class AppModel {
         corpusGeneration += 1
         storeVersion += 1
         services.google.refreshInfo()
+        updateHiddenCalendars()
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }
@@ -541,10 +542,16 @@ final class AppModel {
     }
     /// Mini calendar month chevrons: moves the anchor by whole months.
     func stepMiniMonth(_ d: Int) { miniMonth = math.addMonths(miniMonth, d) }
+    /// Saved in the settings. Reloads like a store change: a hidden Google calendar no longer hides EventKit copies of its events.
     func toggleCalendar(_ id: String) {
-        if hiddenCalendars.contains(id) { hiddenCalendars.remove(id) } else { hiddenCalendars.insert(id) }
-        reload()
-        refreshUpcoming()
+        settings.calendarShown[id] = hiddenCalendars.contains(id)
+        storeChanged()
+    }
+    /// Calendars appear late (Google accounts attach after launch), so the hidden set follows every store change.
+    private func updateHiddenCalendars() {
+        let hidden = settings.hiddenCalendars(in: store.allCalendars)
+        if hidden != hiddenCalendars { hiddenCalendars = hidden }
+        (store as? CompositeStore)?.hiddenCalendarIDs = hidden
     }
     /// A sidebar group header: folds or unfolds that account's calendar rows.
     func toggleGroup(_ id: String) {
@@ -610,6 +617,7 @@ final class AppModel {
     @discardableResult
     func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
         settleDraft()
+        if let d = draft { select(eventID: d.id); return nil }      // its save failed: it stays, the new one waits
         let cal = settings.defaultCalendarID.flatMap { store.calendar($0) }?.id ?? store.defaultCalendarID
             ?? store.allCalendars.first(where: { $0.isWritable })?.id ?? ""
         let e = CalendarEvent(calendarID: cal, title: "", start: start, end: end, isAllDay: allDay, reminderMinutes: 10, timeZoneID: math.timeZone.identifier)
@@ -678,13 +686,22 @@ final class AppModel {
         commit(p.event, span: p.span, old: nil)
     }
 
+    /// The coalesced edit of event `id`, taken back unsaved (a new event that the store refused becomes a draft again).
+    func takePendingEdit(_ id: String) -> CalendarEvent? {
+        guard let p = pendingEdit, p.event.id == id else { return nil }
+        editTimer?.invalidate(); editTimer = nil
+        pendingEdit = nil
+        return p.event
+    }
+
+    /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
     func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
         do {
             let saved = try store.update(e, span: span)
             eventsByID[saved.id] = saved
             if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
-        } catch { showToast("Could not save event") }
+        } catch { showToast("Could not save event"); storeChanged() }
     }
 
     func requestDeleteSelected() {
@@ -728,10 +745,18 @@ final class AppModel {
         if toast?.undo == true { toast = nil }
         guard let change = undoStack.pop() else { showToast("Nothing to undo"); return }
         switch change {
-        case .created(let e): try? store.delete(e, span: .this); if selectedEventID == e.id { selectedEventID = nil }
+        case .created(let e):
+            // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
+            let cur = event(id: e.id) ?? e
+            do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { showToast("Could not undo") }
+            if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); selectedEventID = e.id
-        case .deleted(let es): let made = es.compactMap { try? store.create($0) }; selectedEventID = made.first?.id ?? es.first?.id
+        case .deleted(let es):
+            // each comes back as a single event: with its series' rule, a real store would make a second series
+            let made = es.compactMap { e -> CalendarEvent? in var single = e; single.recurrence = nil; return try? store.create(single) }
+            if made.count < es.count { showToast("Could not undo") }
+            selectedEventID = made.first?.id ?? es.first?.id
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             var cur = event(id: new.id) ?? new
@@ -797,12 +822,8 @@ final class AppModel {
     }
     func dismissToast() { toast = nil }
 
-    private var isoCalendar = Calendar(identifier: .iso8601)
-    /// ISO week number of the first visible day ("Week 40", as the mockup's header).
-    var weekLabel: String {
-        if isoCalendar.timeZone != math.timeZone { isoCalendar.timeZone = math.timeZone }
-        return "Week \(isoCalendar.component(.weekOfYear, from: visibleStart))"
-    }
+    /// ISO week number of the first visible day's week row ("Week 40", as the mockup's header).
+    var weekLabel: String { "Week \(math.weekNumber(visibleStart))" }
 
     // MARK: Commands
 

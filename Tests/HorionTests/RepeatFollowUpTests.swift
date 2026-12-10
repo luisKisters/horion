@@ -122,7 +122,7 @@ struct RepeatFollowUpTests {
         m.select(eventID: e.id)
         try #require(m.selectedEvent?.recurrence == nil && m.selectedEvent?.seriesID != nil)
         m.openRepeatMenu()
-        #expect(m.panelMenus.open == nil && m.toast?.text == "Horion cannot change this repeat rule yet")
+        #expect(m.panelMenus.open == nil && !m.ruleEditable(e))
         m.setSelectedRecurrence(RepeatRules.rule(.daily, start: e.start, math: m.math))
         #expect(m.overlay == nil && m.selectedUnsent == nil)
     }
@@ -250,6 +250,26 @@ struct RepeatFollowUpTests {
         return (s, server, http)
     }
     func wg(_ s: GoogleStore) -> CalendarEvent? { s.searchCorpus(around: .now).first { $0.id.hasSuffix("/wg") } }
+
+    /// #77 review: a held rule change goes through Send update's path: when Google refuses it, the held edits stay for a retry.
+    @Test func refusedRuleChangeStaysHeld() async throws {
+        let (s, _, _) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"), patchFails: true)
+        let composite = CompositeStore(base: DemoStore())
+        composite.add(s)
+        let m = AppModel(store: composite, options: LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"]), persist: false)
+        s.loadRecurrence(try #require(wg(s))); await s.idle()
+        m.storeChanged()
+        let e = try #require(wg(s))
+        m.select(eventID: e.id)
+        try #require(m.selectedEvent?.recurrence?.frequency == .weekly && m.buffersUpdates(e))
+        m.setSelectedTitle("Dinner")
+        m.setSelectedRecurrence(Recurrence(frequency: .daily))
+        try #require(m.selectedUnsent?.edited.recurrence?.frequency == .daily)
+        m.sendUnsent(notify: true)
+        await s.idle()
+        #expect(m.selectedUnsent?.edited.recurrence?.frequency == .daily && m.selectedUnsent?.edited.title == "Dinner")
+        #expect(m.toast?.text.hasSuffix("Your changes are kept.") == true)
+    }
 
     @Test func failedRuleChangeShowsTheOldRule() async throws {
         let (s, _, _) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"), patchFails: true)

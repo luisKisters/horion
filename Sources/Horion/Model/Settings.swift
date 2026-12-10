@@ -1,4 +1,5 @@
 import Foundation
+import HorionKit
 
 enum AppearanceSetting: String, Codable, CaseIterable, Identifiable {
     case dark = "Dark", light = "Light"
@@ -37,6 +38,8 @@ struct AppSettings: Codable, Equatable {
     var meetingNotifications = true
     /// Also a Join notification 1 min before a call when no reminder is that close.
     var notifyOneMinuteBefore = true
+    /// Calendars shown or hidden by hand, by calendar id. A calendar without an entry follows its default (Google: hidden when unticked).
+    var calendarShown: [String: Bool] = [:]
 
     static let durationChoices = [30, 45, 60]
 
@@ -61,6 +64,12 @@ struct AppSettings: Codable, Equatable {
         if [menuShortcut, appShortcut].contains(where: { $0.on && $0.sameKeys(joinShortcut) }) { joinShortcut.on = false }
         meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
+        calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
+    }
+
+    /// The calendars of `calendars` that are hidden: the choice made by hand, else the calendar's default.
+    func hiddenCalendars(in calendars: [CalendarInfo]) -> Set<String> {
+        Set(calendars.filter { !(calendarShown[$0.id] ?? $0.isVisibleByDefault) }.map(\.id))
     }
 
     static let key = "horion.settings.v2"

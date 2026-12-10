@@ -269,7 +269,20 @@ final class EventKitStore: CalendarStore {
     nonisolated static func convert(_ r: EKRecurrenceRule) -> Recurrence {
         let f: Recurrence.Frequency
         switch r.frequency { case .daily: f = .daily; case .weekly: f = .weekly; case .monthly: f = .monthly; case .yearly: f = .yearly; @unknown default: f = .weekly }
-        return Recurrence(frequency: f, interval: r.interval, weekdays: (r.daysOfTheWeek ?? []).map { $0.dayOfTheWeek.rawValue }, until: r.recurrenceEnd?.endDate)
+        var x = Recurrence(frequency: f, interval: r.interval, weekdays: (r.daysOfTheWeek ?? []).map { $0.dayOfTheWeek.rawValue }, until: r.recurrenceEnd?.endDate)
+        // what the fields cannot hold (a count, "first Monday", days of the month ...): kept as text, so the rule is read-only
+        var parts: [String] = []
+        if let n = r.recurrenceEnd?.occurrenceCount, n > 0 { parts.append("COUNT=\(n)") }
+        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && f != .weekly) {
+            let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+            parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
+        }
+        for (k, v) in [("BYMONTHDAY", r.daysOfTheMonth), ("BYMONTH", r.monthsOfTheYear), ("BYWEEKNO", r.weeksOfTheYear),
+                       ("BYYEARDAY", r.daysOfTheYear), ("BYSETPOS", r.setPositions)] {
+            if let v, !v.isEmpty { parts.append(k + "=" + v.map { "\($0)" }.joined(separator: ",")) }
+        }
+        if !parts.isEmpty { x.original = ["RRULE:" + (["FREQ=" + f.rawValue.uppercased()] + parts).joined(separator: ";")] }
+        return x
     }
 
     /// Back to EventKit (the Repeat menu): weekly rules name their days, an end is a date.
@@ -379,7 +392,10 @@ final class EventKitStore: CalendarStore {
         ek.availability = e.availability == .free ? .free : .busy
         ek.url = e.conferencing.isEmpty ? nil : URL(string: e.conferencing)
         // the rule only when it changed (the Repeat menu saves the series' main event with `.futureEvents`)
-        if ek.recurrenceRules?.first.map(Self.convert) != e.recurrence { ek.recurrenceRules = e.recurrence.map { [Self.rule($0)] } }
+        // a rule the fields cannot hold is never written from them
+        if ek.recurrenceRules?.first.map(Self.convert) != e.recurrence, e.recurrence?.isHeld != false {
+            ek.recurrenceRules = e.recurrence.map { [Self.rule($0)] }
+        }
         if e.isAllDay { ek.timeZone = nil }      // all-day events are floating dates
         else if let tz = TimeZone(identifier: e.timeZoneID) { ek.timeZone = tz }
         if let cal = store.calendar(withIdentifier: e.calendarID), cal.allowsContentModifications, ek.calendar?.calendarIdentifier != cal.calendarIdentifier { ek.calendar = cal }

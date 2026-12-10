@@ -29,17 +29,28 @@ fi
 echo ok
 
 step "swift build"
-swift build 2>&1 | tail -3
+mkdir -p artifacts
+ROOT="$(pwd -P)/"
+# On an error: every error line with its file name. Warnings: each one in Sources/ once (only the files this build
+# compiled again report theirs, so an incremental build shows fewer).
+swift build > artifacts/build.log 2>&1 || {
+  grep -E "^(error:|[^[:space:]].*error:)" artifacts/build.log | sed "s|^$ROOT||" | awk '!seen[$0]++' | head -30 || true
+  echo "build failed (full log: artifacts/build.log)"; exit 1
+}
+tail -1 artifacts/build.log
+WARN="$(grep "^${ROOT}Sources/.*: warning:" artifacts/build.log | sed "s|^$ROOT||" | awk '!seen[$0]++' || true)"
+echo "$(grep -c . <<<"$WARN" || true) warnings in Sources/ (full log: artifacts/build.log)"
+[ -z "$WARN" ] || head -20 <<<"$WARN"
 
 step "swift test"
-swift test 2>&1 | grep -E "Test run|✘|error:" | tail -20
-swift test 2>&1 | grep -q "Test run with .* passed" || { echo "tests failed"; exit 1; }
+scripts/test.sh
 
 if [ $FAST -eq 0 ]; then
   step "build app bundle"
   scripts/build-app.sh 2>&1 | tail -2
   BIN=build/Horion.app/Contents/MacOS/Horion
-  codesign --verify --deep build/Horion.app && echo "signature ok"
+  codesign --verify --deep build/Horion.app
+  echo "signature ok"
 
   step "walkthrough: the end-to-end tour on the v4 demo week, E2E assertions + artifacts/walkthrough.mov (2x, real animations sampled in real time, cursor + captions next to it)"
   mkdir -p artifacts

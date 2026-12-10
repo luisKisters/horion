@@ -115,6 +115,12 @@ public struct GEvent: Codable, Hashable, Sendable {
     /// "default", "public", "private", "confidential"
     public var visibility: String?
     public var guestsCanModify: Bool?
+    public var guestsCanInviteOthers: Bool?
+    public var guestsCanSeeOtherGuests: Bool?
+    /// Drive files on the event. An insert keeps them only with `supportsAttachments=true`.
+    public var attachments: [GAttachment]?
+    /// The event's page on calendar.google.com.
+    public var htmlLink: String?
     public var updated: String?
     /// Shared with every other client of the event (CalDAV, EventKit).
     public var iCalUID: String?
@@ -130,6 +136,15 @@ public struct GEvent: Codable, Hashable, Sendable {
         self.recurringEventId = recurringEventId; self.recurrence = recurrence; self.transparency = transparency; self.visibility = visibility
         self.guestsCanModify = guestsCanModify; self.updated = updated
     }
+}
+
+/// A file on an event (Google Drive), sent back as Google gave it.
+public struct GAttachment: Codable, Hashable, Sendable {
+    public var fileUrl: String?
+    public var title: String?
+    public var mimeType: String?
+    public var iconLink: String?
+    public var fileId: String?
 }
 
 /// One page of `events.list`. The last page carries `nextSyncToken`; the others `nextPageToken`.

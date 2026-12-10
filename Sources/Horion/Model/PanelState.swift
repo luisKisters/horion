@@ -8,6 +8,8 @@ struct PanelState: Equatable {
     var today = PanelToday()
     /// Changes to events with guests that are not sent yet, by event id (v4 Phase 7b, `PanelV4State.swift`).
     var unsent: [String: UnsentEdit] = [:]
+    /// Held changes on the way to the store: a second Send waits for the answer.
+    var sending: Set<String> = []
     /// New events whose Google Meet link is made when they are saved.
     var newMeet: Set<String> = []
     /// Times an event had before it was made all-day, so switching back restores them.
@@ -57,6 +59,7 @@ enum PanelText {
     /// "Weekly on Tue", "Every weekday", "Every day"
     static func repeats(_ e: CalendarEvent, _ fmt: Fmt) -> String? {
         guard let r = e.recurrence else { return e.seriesID != nil ? "Repeats" : nil }
+        if !r.isHeld { return "Custom rule" }
         if r.interval == 1 && r.until == nil {
             switch r.frequency {
             case .daily: return "Every day"
@@ -120,11 +123,11 @@ extension AppModel {
         d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if d.title.isEmpty { d.title = "New event" }
         if panelState.newMeet.contains(d.id) { d.conferencing = newMeetLink(d) }
+        // saved first, closed second: a failed save keeps the draft with all that was typed, to try again
+        let saved: CalendarEvent
+        do { saved = try store.create(d, notify: notify) } catch { showToast("Could not save event. Your changes are kept."); return }
         closeDraft()
-        do {
-            let saved = try store.create(d, notify: notify)
-            undoStack.push(.created(saved))
-        } catch { showToast("Could not save event") }
+        undoStack.push(.created(saved))
         storeChanged()      // the saved event shows at once, before the store's change notification
     }
 
@@ -150,6 +153,25 @@ extension AppModel {
         titleFocusPending = false
         if selectedEventID == d.id { selectedEventID = nil }
         selectedSlot = nil
+    }
+
+    /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
+    /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
+    /// `tempID`: the id the saved event had until it was refused; text typed into it in the last 0.6 s comes along.
+    func restoreDraft(_ e: CalendarEvent, was tempID: String) {
+        guard draft == nil else { return }
+        var d = takePendingEdit(tempID) ?? e; d.id = e.id
+        if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
+        draft = d
+        if selectedEventID == nil || selectedEventID == tempID { select(eventID: d.id) }
+        reload()
+    }
+
+    /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
+    func prepareForQuit() -> Bool {
+        flushPendingEdit()
+        settleDraft()
+        return draft == nil
     }
 
     /// Close × of the panel.

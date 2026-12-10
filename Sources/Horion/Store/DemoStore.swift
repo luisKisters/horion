@@ -192,7 +192,10 @@ final class DemoStore: CalendarStore {
         if event.recurrence != nil && event.seriesID == nil {
             reseries(old: event, new: event, insertingOld: false)
             onChange?()
-            return event
+            // with its series id (`reseries`), as EventKit gives it back: undo then removes the whole series
+            var saved = event
+            saved.seriesID = "series.\(event.id)"
+            return saved
         }
         return try create(event)
     }
@@ -215,7 +218,8 @@ final class DemoStore: CalendarStore {
         if span == .this || event.seriesID == nil {
             events.removeAll { $0.id == event.id }
         } else if let sid = event.seriesID {
-            events.removeAll { $0.seriesID == sid && (span == .all || $0.start >= event.start) }
+            // the event itself too: it may no longer repeat (undo of a new event whose rule was taken off)
+            events.removeAll { $0.id == event.id || $0.seriesID == sid && (span == .all || $0.start >= event.start) }
         }
         onChange?()
     }

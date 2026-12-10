@@ -41,6 +41,9 @@ protocol CalendarStore: AnyObject {
     @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws
+    /// A held change of an event with guests. Only what differs from `base` (the copy the edit started from) is written, so changes
+    /// that others made since stay. `done` gets nil once the store took it (Google: once Google answered), or the reason why not.
+    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws
     func series(of event: CalendarEvent) -> [CalendarEvent]
     /// Whether the event has other occurrences (the delete question). Called on the key press, so it must be cheap.
     func repeats(_ event: CalendarEvent) -> Bool
@@ -89,6 +92,10 @@ extension CalendarStore {
     @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try create(event) }
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try delete(event, span: span) }
+    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
+        try update(edited, span: span, notify: notify)
+        done(nil)
+    }
     func loadSearchCorpus(around date: Date) async -> [CalendarEvent] { searchCorpus(around: date) }
     func calendar(_ id: String) -> CalendarInfo? {
         for a in accounts { if let c = a.calendars.first(where: { $0.id == id }) { return c } }

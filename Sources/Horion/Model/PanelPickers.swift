@@ -221,12 +221,7 @@ extension AppModel {
 
     func openRepeatMenu(byKeyboard: Bool = false) {
         if panelMenus.open == .repeats && !byKeyboard { closePanelMenu(); return }
-        if let e = selectedEvent, ruleNotLoaded(e) {
-            // a Google occurrence before its series' rule was read: no edit on a guess. Asks again (a failed read too).
-            store.loadRecurrence(e)
-            showToast("Horion cannot change this repeat rule yet")
-            return
-        }
+        guard let e = selectedEvent, ruleEditable(e) else { return }
         panelMenus.stop = .repeats
         openPanelMenuByKeyboard(.repeats)
     }
@@ -268,8 +263,17 @@ extension AppModel {
     /// A series' occurrence whose rule the store has not read yet (Google keeps it on the series' main event). A held
     /// "Does not repeat" is not that: the held change's base says.
     func ruleNotLoaded(_ e: CalendarEvent) -> Bool {
-        let stored = panelState.unsent[e.id]?.base ?? recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
+        let stored = storedCopy(e)
         return stored.seriesID != nil && stored.recurrence == nil
+    }
+
+    /// The Repeat menu may change the rule (`CalendarEvent.ruleEditable`), judged on the stored copy: a held or asked "Does not
+    /// repeat" can be changed again.
+    func ruleEditable(_ e: CalendarEvent) -> Bool { storedCopy(e).ruleEditable }
+
+    /// The event as the store has it, under a held change or the recurring-edit question.
+    private func storedCopy(_ e: CalendarEvent) -> CalendarEvent {
+        panelState.unsent[e.id]?.base ?? recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
     }
 
     /// The Repeat row's text: nil ("Does not repeat") also for a series event whose new rule is "Does not repeat" (held or asked);
@@ -282,9 +286,10 @@ extension AppModel {
     /// update. A repeating event with an occurrence before this one asks first (v21 `scope: ask`): All events, or This and following
     /// (the series ends the day before and a new one starts here).
     private func writeRule(_ r: Recurrence?, of before: CalendarEvent) {
-        guard editorCanEdit(before), before.recurrence != r, !ruleNotLoaded(before) else { return }
+        guard editorCanEdit(before), ruleEditable(before), before.recurrence != r else { return }
         var e = before
-        e.recurrence = r
+        // the series' skipped dates stay with the new rule
+        e.recurrence = r.map { x in var x = x; if x.dates.isEmpty { x.dates = before.recurrence?.dates ?? [] }; return x }
         if draft?.id == e.id { draft = e; reload(); return }
         if holdUnsent(before: before, after: e) { return }
         flushPendingEdit()
@@ -303,15 +308,11 @@ extension AppModel {
         return true
     }
 
-    /// Writes a rule change. `notify` nil: guests hear about it when there are some; else the held change's Send update (true) or
-    /// Save without sending (false), and the hold is cleared once the store took it.
-    @discardableResult
-    func saveRecurrence(_ e: CalendarEvent, before: CalendarEvent, span: EditSpan, notify: Bool? = nil) -> Bool {
+    func saveRecurrence(_ e: CalendarEvent, before: CalendarEvent, span: EditSpan) {
         let r = e.recurrence
         let guests = e.attendees.contains { !$0.isMe }
         do {
-            let saved = try store.update(e, span: span, notify: notify ?? (guests && store.canSendUpdates(calendarID: e.calendarID)))
-            if notify != nil { panelState.unsent[e.id] = nil }
+            let saved = try store.update(e, span: span, notify: guests && store.canSendUpdates(calendarID: e.calendarID))
             storeChanged()
             // the occurrence on screen stays selected when the new rule still has it
             if selectedEventID == e.id, event(id: e.id) == nil {
@@ -319,11 +320,7 @@ extension AppModel {
                 let same = store.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
                 selectedEventID = same?.id ?? saved.id
             }
-        } catch {
-            showToast(notify != nil ? "Could not save event. Your changes are kept." : "Could not save the repeat rule")
-            return false
-        }
-        return true
+        } catch { showToast("Could not save the repeat rule") }
     }
 
     /// The custom rows' texts: "Every 2", "weeks", "No end" / "Until 26 Feb 2027".

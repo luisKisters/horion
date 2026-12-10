@@ -33,3 +33,6 @@
 - 2026-12-10 | review | low | Google sync | Round-2 review: a rule PATCH fails after a later rule read started, then that read fails too: the refused rule shows until the next changed sync | no: rare; follow-up PR
 - 2026-12-10 | review | low | repeat | Round-2 review: a rule changed elsewhere while the "which events" dialog of a held change is open: confirming writes the old rule | no: rare; follow-up PR
 - 2026-12-10 | review | low | repeat | The "which events" question and the Repeat row said "Repeats" for a chosen "Does not repeat" on a series event | fixed: yes, "Repeats" only while the rule is not read yet
+- 2026-12-10 | review | medium | repeat | CodeRabbit #77 (PanelPickers.swift:304), after HORION-23 merged: a held rule change now goes through Send update's path (`store.send`); a refused write keeps the held edits | fixed: yes
+- 2026-12-10 | review | low | repeat | Merge with HORION-20: its `ruleEditable` gate replaces this PR's "rule not loaded" gate; it is judged on the stored copy, so a held "Does not repeat" stays editable | fixed: yes
+- 2026-12-10 | review | low | repeat | A held move of one occurrence plus a held rule change: the question offers only All events or This and following, so the move goes to every event | no, still open: needs a decision (refuse the pair, or show the time change in the question too)
