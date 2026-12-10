@@ -36,7 +36,7 @@ struct PanelTests {
     @Test func untitledSaveIsNewEvent() {
         let m = makeModel()
         let e = newDraft(m)
-        m.saveDraft()
+        m.saveDraft(notify: false)
         #expect(m.event(id: e.id)?.title == "New event")
     }
 

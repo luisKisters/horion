@@ -1,0 +1,12 @@
+# t3/horion-19-guest-mail
+
+- 2026-12-10 | missed by check | high | mail to guests and google | G1: click-away, navigation and Return saved a new event with guests with notify on, so Google mailed the guests | yes. The check missed it because `saveDraft` had a default `notify: true`, so no caller had to choose and no test looked at the notify flag of a click-away save
+- 2026-12-10 | missed by check | medium | mail to guests and google | G5: Delete without the guest dialog (an invitation from someone else) sent "notify everyone" | yes. The check missed it for the same reason: a default `notify: true` on `delete`
+- 2026-12-10 | review | high | mail to guests and google | First version held the guests of a click-away save as "Not sent yet". Deleting that event left the hold, and the quit dialog could not finish | yes: the hold is gone. Click-away now saves the guests without mail and shows "Saved without sending invite"
+- 2026-12-10 | review | medium | mail to guests and google | First version: on Google, the hold copied the temporary "new Meet" link, so Send update would ask Google for a second Meet link | yes: the hold is gone
+- 2026-12-10 | review | medium | mail to guests and google | First version: if the Google insert failed later, the hold stayed and blocked quit | yes: the hold is gone
+- 2026-12-10 | review | medium | mail to guests and google | First version: a repeating new event got its held guests on one occurrence only (demo store) | yes: the hold is gone
+- 2026-12-10 | review | low | event panel | First version: Return closed the panel and hid the "Not sent yet" state | yes: the hold is gone; the toast says what happened
+- 2026-12-10 | review | low | event panel | The condition "Google calendar and a guest that is not me" is written twice (`PanelFoot.swift`, `keepDraft`) | no: a helper for two uses does not make the diff smaller
+- 2026-12-10 | review | low | event panel | `saveDraft` could return the saved event | no: HORION-22 changes the body of `saveDraft` in parallel
+- 2026-12-10 | health check | medium | mail to guests and google | After a click-away save, guests on Google accounts may still see the event in their calendar (Google adds it without mail). There is no "Send invite" for an event that is already saved: an edit and Send update mails them | no: out of this ticket. A follow-up could offer "Send invite" for a saved event whose guests were never mailed

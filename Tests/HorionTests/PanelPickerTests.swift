@@ -354,7 +354,7 @@ struct PanelPickerTests {
         m.setSelectedTitle("Standup")
         m.setSelectedRecurrence(RepeatRules.rule(.weekdays, start: s, math: m.math))
         #expect(m.selectedEvent?.recurrence?.weekdays == [2, 3, 4, 5, 6])
-        m.saveDraft()
+        m.saveDraft(notify: false)
         let made = m.store.searchCorpus(around: s).filter { $0.title == "Standup" }
         #expect(made.count > 100 && Set(made.compactMap(\.seriesID)).count == 1)
     }

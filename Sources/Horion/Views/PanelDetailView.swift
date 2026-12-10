@@ -276,9 +276,10 @@ struct PanelDetailView: View {
             .editorField(focused: false, editable: true, key: key, held: held)
     }
 
-    /// Return in a single-line field: saves the new event, or saves the field and moves on to the next stop (mockup-v20).
+    /// Return in a single-line field: keeps the new event (no mail: Send invite is ⌘↩), or saves the field and moves on to the next
+    /// stop (mockup-v20).
     private func submit() {
-        if model.isDraftOpen { model.saveDraft() } else { model.movePanelStop(1) }
+        if model.isDraftOpen { model.keepDraft() } else { model.movePanelStop(1) }
     }
 }
 

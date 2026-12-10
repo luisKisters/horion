@@ -679,11 +679,11 @@ final class AppModel {
         guard let e = selectedEvent, isWritable(e) else { return }
         if isDraftOpen { discardDraft(); return }
         if store.repeats(e) { deleteNotify = true; spanChoice = .this; overlay = .deleteRecurring(e.id); return }
-        if deleteNeedsGuestDialog(e) { overlay = .deleteWithGuests(e.id) } else { delete(e, span: .this) }
+        if deleteNeedsGuestDialog(e) { overlay = .deleteWithGuests(e.id) } else { delete(e, span: .this, notify: false) }
     }
 
     @discardableResult
-    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = true) -> Bool {
+    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool) -> Bool {
         flushPendingEdit()
         // EventKit undoes a series delete itself: no loading every occurrence before the delete.
         let storeUndo = span != .this && store.restoresDeletedSeries(calendarID: e.calendarID)

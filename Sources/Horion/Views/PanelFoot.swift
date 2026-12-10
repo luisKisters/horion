@@ -16,9 +16,9 @@ struct PanelFoot: View {
                 Spacer(minLength: 0)
                 GhostButton(title: "Discard", key: "esc") { model.discardDraft() }
                 if model.store.canSendUpdates(calendarID: e.calendarID) && e.attendees.contains(where: { !$0.isMe }) {
-                    SplitButton(title: "Send invite", menu: .inviteSend, help: "Send invite  \u{2318}\u{21A9}") { model.saveDraft() }
+                    SplitButton(title: "Send invite", menu: .inviteSend, help: "Send invite  \u{2318}\u{21A9}") { model.saveDraft(notify: true) }
                 } else {
-                    PanelFillButton(title: "Save", key: "\u{21A9}") { model.saveDraft() }
+                    PanelFillButton(title: "Save", key: "\u{21A9}") { model.saveDraft(notify: false) }
                 }
             } else {
                 Text("Not sent yet").font(.small).foregroundStyle(Theme.fg3)
