@@ -7,14 +7,14 @@ A native macOS calendar in SwiftUI. It keeps what makes Notion Calendar good (a 
 - **Events**: overlapping events in the v11 cascade (a later event indents 12 pt and is drawn on top, one that starts within a title line takes the right half; nothing is folded into "+N"). Blocks have a flush 3.5 pt bar, a tint and fitted text. My reply shows on every block: not answered is a fill with an outline, maybe is a 5 pt hatch, declined is faded and struck.
 - **Right column** (320 pt, its header button or ⌥⌘I; selecting an event or searching shows it): the search field on top, then Today (now, up next with a filled Join button and ⌘J, later today), search results grouped by day, the selected event, or a new event.
 - **Repeating events**: a move, resize or edit asks "This event", "This and following" or "All events" ("This and following" only where it differs from the other two). Delete asks the same. The Repeat menu sets the rule.
-- **Meeting notifications**: each reminder on an event with a call shows a notification at the top right, over every app. From 5 min before the start until 10 min after it, the notification has Join (⌃⌘J). A Join notification also comes 1 min before a call when no reminder is that close. Settings → General → Notifications turns them off.
+- **Meeting notifications**: each reminder on an event with a call shows a notification at the top right, over every app. From 5 min before the start until 10 min after it, the notification has Join (⌃⌘J). A Join notification also comes 1 min before a call when no reminder is 5 min or closer (Settings → General → Notify 1 min before). Settings → General → Meeting notifications turns them off.
 - **Menu bar**: a real `NSStatusItem` with a native `NSMenu` (system font, on purpose). Each of today's rows with a call has a Join button and the call's logo (Google Meet, Zoom, or a video glyph).
 - **Also**: a command menu for commands, events and dates; undo pills; Meet with (teammates' busy blocks, demo data only).
 - **Stores**: your Google, iCloud and local calendars through EventKit; Google accounts also directly through the Google Calendar API (`CompositeStore` joins the two); or fictional demo data (`DemoStore`). Tasks are an ordinary calendar: its entries are plain events, titles as they arrive.
 
 Time format (12 or 24 hour) and the first day of the week follow System Settings > General > Language & Region. Demo mode pins 24-hour time and a Monday week start so the tours are deterministic. The demo never reads or writes your settings.
 
-Motion follows one curve and four durations (120 / 180 / 260 / 300 ms) and collapses to instant under System Settings > Accessibility > Reduce Motion or Horion's own Settings override. No third-party packages. SwiftPM only.
+Motion follows one curve and four durations (120 / 180 / 260 / 300 ms) and collapses to instant under System Settings > Accessibility > Reduce Motion or Horion's own Settings override.
 
 Priorities, in order: 1) it works, 2) it is fast, 3) it looks like the locked design, 4) the UX is thought through (keyboard-first, every action reachable from mouse and keyboard).
 
@@ -31,11 +31,9 @@ Horion was named Calendr. On first launch it moves Calendr's settings, Google ac
 ```sh
 scripts/install.sh                     # build this checkout, replace /Applications/Horion.app, restart it
 scripts/install.sh main                # the same with the latest origin/main
-scripts/app.sh --build --demo          # build, then the app on demo data, clock pinned to Sun 4 Oct 2026 15:10
-scripts/app.sh --demo --now "2026-09-30T16:00"   # demo data with another pinned time (Europe/Berlin)
+scripts/app.sh --build --demo          # build, then the app on demo data, clock starts at Sun 4 Oct 2026 15:10
+scripts/app.sh --demo --now "2026-09-30T16:00"   # demo data from another time (Europe/Berlin)
 ```
-
-Agents start builds, tests, tours and the app only through the scripts (see `AGENTS.md`): they wait in one line (`scripts/queue.sh`).
 
 `scripts/build-app.sh` builds release, assembles `build/Horion.app` and ad-hoc signs it (`codesign --force --sign -`). Info.plist gets the bundle id `com.luiskisters.horion`, the category productivity, `NSCalendarsFullAccessUsageDescription` and `NSContactsUsageDescription`. The Contacts text is required: without it macOS stops the app when it asks for Contacts.
 
@@ -167,7 +165,7 @@ Tests/HorionTests   App-level tests on the demo week (model, gesture entry point
 design/              The design system, the mockups of each design round, the icon and states.json.
 ```
 
-Swift 6 toolchain, macOS 15+, no Xcode project. `HorionKit` uses the Swift 6 language mode; the app and its tests use Swift 5 mode. Logic goes into `HorionKit` first, with tests. Tests use Swift Testing (`import Testing`). Add tests for named failures with observable results, not tests that restate the implementation.
+Swift 6 toolchain, macOS 15+, SwiftPM only: no Xcode project, no third-party packages. `HorionKit` uses the Swift 6 language mode; the app and its tests use Swift 5 mode. Logic goes into `HorionKit` first, with tests. Tests use Swift Testing (`import Testing`). Add tests for named failures with observable results, not tests that restate the implementation.
 
 The demo data is the design/mockup-v4 week (`DemoDataV4`, `--demo`): Sam Rivera with three accounts (Personal, Family, Tasks and Running club; Work; Side project), Mon 28 Sep - Sun 4 Oct 2026, now Sun 4 Oct 15:10, 46 pt hours. It has overlapping evenings, invitations in every reply state, multi-day all-day events, tasks, guests (some named only in Contacts), Meet and Zoom calls, and eleven fictional teammates with busy blocks for Meet with. Every address uses a reserved example domain. Only that week has events; `--perf` adds 300 generated events a week.
 
@@ -199,7 +197,7 @@ CI runs `verify.sh --fast` on pull requests. It skips draft pull requests and pu
 
 - **Unit tests**: run through `scripts/verify.sh --fast` (HorionKit logic and the app model).
 - **Walkthrough / E2E**: `--walkthrough --record artifacts/walkthrough.mov` is the end-to-end tour of the demo week (about a minute; `verify.sh` accepts 50-90 s), frames at 2x from the 1440x900 window, H.264, 60 fps, nothing drawn into the frames. It asserts every step: event detail and Going?, drag to create, resize, move and the undo pill, Delete and ⌘Z, the hour gutter, ⌘K go to date, T, / search, F Meet with, M/D/W, Settings and the menu bar. It writes `<file>.cursor.json` (cursor path and clicks in Glide's schema) and `<file>.captions.json` next to the video; the exit code is non-zero on any failure. While recording, the Motion tokens are stretched 24x and frames are placed on the timeline at wall-clock time / 24, so the video plays every animation at true speed. Keys and typing are real `NSEvent`s through `NSApp.sendEvent`. Grid gestures call `AppModel.gridMouseDown/Dragged/Up`, the functions the SwiftUI drag gesture calls.
-- **Real input**: the tours cannot press a real global shortcut, open the real menu bar menu or click with the real mouse. `scripts/cua-check.sh` does that through cua-driver (about a minute, on this Mac's screen). Drags in the time grid are not driven with the real mouse.
+- **Real input**: the tours cannot press a real global shortcut, open the real menu bar menu or click with the real mouse; `scripts/cua-check.sh` can. Drags in the time grid are never driven with the real mouse.
 - **Performance**: `--perf` navigates 50 weeks forward and 50 back with 300+ events per visible week and prints p50/p95 milliseconds per navigation for week and month, the week again with animations on, and cold launch. The gate: p95 under 16.7 ms per navigation and cold launch under 500 ms. `--demo --print-launch` prints launch-to-window time of the real app.
 - **Design screenshots** (not a test): `scripts/designr-screenshots.sh --designr` renders every state in `design/states.json` offscreen into `artifacts/screenshots/`, for design rounds with the designr skill. It verifies nothing and is not part of `verify.sh` or CI. `swift scripts/render-mockup.swift` renders a mockup's scenes; `--eval "<js>"` prints a value from the mockup page (how `Tests/HorionKitTests/Fixtures/layout-v4.json` was made).
 
@@ -239,7 +237,6 @@ CI runs `verify.sh --fast` on pull requests. It skips draft pull requests and pu
 ## Known gaps
 
 - No check runs against a real Google, iCloud or CalDAV account. Tests use fixtures, fakes and the demo store.
-- EventKit calendars cannot add guests, send replies or choose whether guests get an email. Google accounts connected in Settings and the demo store can.
 - Existing all-day events cannot be dragged in the grid (use the right column). A drag across the all-day lane creates one.
 - Tasks are plain events in their calendar; there is no completion state.
 - The time zone is read at launch; changing it while running needs a relaunch.
