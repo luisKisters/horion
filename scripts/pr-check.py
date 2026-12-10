@@ -2,14 +2,15 @@
 """Checks a pull request against the PR rules of AGENTS.md. No build, no network (except `gh pr view` when you give no body).
 
 Usage: scripts/pr-check.py [--base REF] [--head REF] [--branch NAME] [--body-file FILE]
-  base: origin/main, head: HEAD, branch: the current branch, body: $PR_BODY, else --body-file, else `gh pr view`.
+  base: origin/main, head: HEAD, branch: the current branch, body: --body-file, else $PR_BODY, else `gh pr view`.
 CI (.github/workflows/pr-check.yml) runs it on the merge commit with --base HEAD^1.
 
 The rules:
   ticket    the body has a line `Ticket: HORION-<n>`
   findings  the diff adds or changes a file findings/<name>.md
-  media     the diff adds no picture or video file
-  length    a file in Sources/ or scripts/ that grows past 500 lines is named in the body (with the reason)
+  media     the diff adds or changes no picture or video outside design/ (mockup assets and the icon live there)
+  length    a file in Sources/ or scripts/ that grows past 500 lines is named in the body (with the reason). verify.sh
+            already stops a file from growing past its number; this catches a PR that raises the number with no reason.
 A miss of `media` or `length` fails for every PR. A miss of `ticket` or `findings` fails for an agent's PR and only
 warns for a person's PR (a quick docs fix must still merge). An agent's PR: the branch starts with t3/, codex/ or
 claude/, or the body says "Generated with". Exit 1 when a rule fails.
@@ -41,7 +42,7 @@ def changes(base, head):
     result, i = [], 0
     while i < len(out) and out[i]:
         status = out[i][0]
-        if status in "RC":
+        if status == "R":
             result.append((status, out[i + 1], out[i + 2])); i += 3
         else:
             result.append((status, out[i + 1], out[i + 1])); i += 2
@@ -58,14 +59,15 @@ def check(body, branch, files, count):
     if not any(s != "D" and re.fullmatch(r"findings/[^/]+\.md", new) and new != "findings/README.md" for s, _, new in files):
         problems.append(("findings", soft, "the diff adds or changes no file findings/<branch-name>.md"))
     for s, _, new in files:
-        if s in "AC" and new.lower().endswith(MEDIA):
+        if s != "D" and new.lower().endswith(MEDIA) and not new.startswith("design/"):
             problems.append(("media", "fail", f"{new} is a picture or video: upload it to the PR (gh pr comment --attach), do not commit it"))
     for s, old, new in files:
         if s == "D" or not new.startswith(("Sources/", "scripts/")):
             continue
         after = count("head", new)
         before = count("base", old) or 0
-        if after is not None and after > LIMIT and after > before and os.path.basename(new) not in body:
+        named = re.search(r"(?<![\w.-])" + re.escape(os.path.basename(new)) + r"(?![\w-]|\.\w)", body)
+        if after is not None and after > LIMIT and after > before and not named:
             problems.append(("length", "fail", f"{new} grows to {after} lines ({before} before): split it, or name it in the PR body with the reason"))
     return problems
 
@@ -78,9 +80,7 @@ def main(argv=None):
     p.add_argument("--body-file")
     a = p.parse_args(argv)
     branch = a.branch or git("rev-parse", "--abbrev-ref", "HEAD").decode().strip()
-    body = os.environ.get("PR_BODY")
-    if body is None and a.body_file:
-        body = open(a.body_file).read()
+    body = open(a.body_file).read() if a.body_file else os.environ.get("PR_BODY")
     if body is None:
         r = subprocess.run(["gh", "pr", "view", "--json", "body", "-q", ".body"], capture_output=True, text=True)
         if r.returncode != 0:

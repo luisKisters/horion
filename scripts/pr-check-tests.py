@@ -43,14 +43,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(run(branch="fix-typo", files=[FINDINGS, ("A", "artifacts/shot.PNG", "artifacts/shot.PNG")]), {("media", "fail")})
         self.assertEqual(run(files=[FINDINGS, ("A", "a/demo.mov", "a/demo.mov")]), {("media", "fail")})
 
-    def test_a_moved_or_deleted_picture_and_an_svg_are_fine(self):
-        self.assertEqual(run(files=[FINDINGS, ("R", "a/x.png", "b/x.png"), ("D", "c.gif", "c.gif"), ("A", "d/icon.svg", "d/icon.svg")]), set())
+    def test_a_picture_by_rename_or_over_an_old_one_fails_too(self):
+        self.assertEqual(run(files=[FINDINGS, ("R", "notes.txt", "demo.mov")]), {("media", "fail")})
+        self.assertEqual(run(files=[FINDINGS, ("M", "artifacts/a.png", "artifacts/a.png")]), {("media", "fail")})
+
+    def test_a_deleted_picture_an_svg_and_pictures_in_design_are_fine(self):
+        files = [FINDINGS, ("D", "c.gif", "c.gif"), ("A", "d/icon.svg", "d/icon.svg"), ("A", "design/icon/a.png", "design/icon/a.png")]
+        self.assertEqual(run(files=files), set())
 
     def test_a_file_that_grows_past_500_lines_must_be_named(self):
         grow = [FINDINGS, ("M", "Sources/Horion/Big.swift", "Sources/Horion/Big.swift")]
         lines = {("base", "Sources/Horion/Big.swift"): 498, ("head", "Sources/Horion/Big.swift"): 503}
         self.assertEqual(run(files=grow, lines=lines), {("length", "fail")})
         self.assertEqual(run(body=BODY + "Big.swift: 503 lines, split in HORION-99.\n", files=grow, lines=lines), set())
+        self.assertEqual(run(body=BODY + "Sources/Horion/Big.swift is long.\n", files=grow, lines=lines), set())
+        self.assertEqual(run(body=BODY + "The table is in Big.swift.\n", files=grow, lines=lines), set())
+        self.assertEqual(run(body=BODY + "NotBig.swift and Big.swift.bak are long.\n", files=grow, lines=lines), {("length", "fail")})
 
     def test_a_long_file_that_shrinks_or_stays_is_fine_and_other_folders_do_not_count(self):
         lines = {("base", "scripts/a.sh"): 700, ("head", "scripts/a.sh"): 650, ("head", "Tests/T.swift"): 900}
@@ -69,7 +77,7 @@ class RealRepo(unittest.TestCase):
         self.cwd = os.getcwd()
         self.tmp = tempfile.TemporaryDirectory()
         os.chdir(self.tmp.name)
-        g = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True)
+        g = lambda *a: subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)
         g("init", "-q", "-b", "main"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
         os.mkdir("scripts"); os.mkdir("findings")
         write("scripts/long.sh", "x\n" * 499)
