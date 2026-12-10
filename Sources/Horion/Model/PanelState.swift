@@ -8,6 +8,8 @@ struct PanelState: Equatable {
     var today = PanelToday()
     /// Changes to events with guests that are not sent yet, by event id (v4 Phase 7b, `PanelV4State.swift`).
     var unsent: [String: UnsentEdit] = [:]
+    /// Held changes on the way to the store: a second Send waits for the answer.
+    var sending: Set<String> = []
     /// New events whose Google Meet link is made when they are saved.
     var newMeet: Set<String> = []
     /// Times an event had before it was made all-day, so switching back restores them.
