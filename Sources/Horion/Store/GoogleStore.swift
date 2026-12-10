@@ -197,7 +197,8 @@ final class GoogleStore: CalendarStore {
         refs.removeAll()
         for c in calendars {
             guard let s = syncs[c.id] else { continue }
-            let defaults = s.defaultReminders.isEmpty ? GoogleMapping.popupMinutes(c.defaultReminders ?? []) : s.defaultReminders
+            // the calendar's own list first: it keeps each reminder's method, also in a cache written before email reminders were left out
+            let defaults = c.defaultReminders.map(GoogleMapping.popupMinutes) ?? s.defaultReminders
             for (gid, g) in s.items {
                 let id = aliases["\(c.id)/\(gid)"] ?? eventID(c.id, gid)
                 guard var e = GoogleMapping.event(g, id: id, calendarID: calendarKey(c.id), defaultReminders: defaults, zone: zone, seriesPrefix: calendarKey(c.id) + "/") else { continue }
@@ -319,7 +320,8 @@ final class GoogleStore: CalendarStore {
         guard let target = googleCalendar(event.calendarID) else { throw NotGoogle() }
         let api = api, zone = zone, cal = ref.cal
         let resources = syncs[cal]?.items[ref.gid]?.attendees ?? []
-        let kept = GoogleMapping.keptReminders(syncs[cal]?.items[ref.gid]?.reminders, defaults: calendars.first { $0.id == cal }?.defaultReminders ?? [])
+        let defaults = calendars.first { $0.id == cal }?.defaultReminders ?? []
+        let kept = GoogleMapping.keptReminders(syncs[cal]?.items[ref.gid]?.reminders, defaults: defaults)
         if target != cal {
             // another calendar of this account: `events.move` keeps the id, the guests and the Meet link; the other changes follow as a patch
             var o = old
@@ -371,7 +373,7 @@ final class GoogleStore: CalendarStore {
             let (start, end) = GoogleMapping.times(event, zone: zone), until = old.start.addingTimeInterval(-1), change = body
             run({
                 let m = try await api.get(calendarID: cal, eventID: master)
-                let made = GoogleMapping.following(m, change: change, start: start, end: end)
+                let made = GoogleMapping.following(m, change: GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), start: start, end: end)
                 let g = try await api.insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
                 _ = try await api.patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(m.recurrence ?? [], until: until)), notify: false, conference: false)
                 return g
@@ -386,9 +388,10 @@ final class GoogleStore: CalendarStore {
             let patch = body
             run({
                 var p = patch
-                if timesChanged {
+                if timesChanged || p.reminders != nil {
                     let m = try await api.get(calendarID: cal, eventID: master)
-                    if let s = m.start.flatMap({ GoogleMapping.date($0, zone: zone) }) {
+                    p = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: p)
+                    if timesChanged, let s = m.start.flatMap({ GoogleMapping.date($0, zone: zone) }) {
                         let ns = s.addingTimeInterval(shift), tz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
                         p.start = GDateTime(dateTime: RFC3339.string(ns, zone: tz), timeZone: tz.identifier)
                         p.end = GDateTime(dateTime: RFC3339.string(ns.addingTimeInterval(length), zone: tz), timeZone: tz.identifier)

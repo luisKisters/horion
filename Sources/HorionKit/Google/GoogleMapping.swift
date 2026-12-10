@@ -100,6 +100,15 @@ public enum GoogleMapping {
         return list.filter { ($0.method ?? "popup") != "popup" }
     }
 
+    /// `g` with `kept` as its email reminders, when it changes the reminders: a series change keeps the main event's email reminders,
+    /// not those of the opened occurrence.
+    public static func keeping(_ kept: [GReminder], in g: GEvent) -> GEvent {
+        guard let r = g.reminders else { return g }
+        var g = g
+        g.reminders?.overrides = (r.overrides ?? []).filter { ($0.method ?? "popup") == "popup" } + kept
+        return g
+    }
+
     public static func date(_ d: GDateTime, zone: TimeZone) -> Date? {
         if let s = d.dateTime { return RFC3339.date(s) }
         if let s = d.date { return RFC3339.day(s, zone: zone) }
