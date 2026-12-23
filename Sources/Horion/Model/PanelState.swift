@@ -146,7 +146,10 @@ extension AppModel {
         closeDraft()
         undoStack.push(.created(saved))
         storeChanged(near: saved)      // the saved event shows at once, before the store's change notification
-        if open { select(eventID: saved.id) }
+        if open {
+            select(eventID: saved.id)
+            resignTextFocus()      // done with typing: the next Esc closes the event
+        }
     }
 
     /// The draft goes, silently (`throwAwayDraft` offers it back). Nothing was written, so nothing is.

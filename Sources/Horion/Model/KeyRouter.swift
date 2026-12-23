@@ -11,6 +11,9 @@ final class KeyRouter {
     private var flagsMonitor: Any?
     private var mouseMonitor: Any?
     private weak var model: AppModel?
+    /// Keys that wait for a field (`hold`).
+    var held: [NSEvent] = []
+    var watching = false
 
     func install(model: AppModel) {
         self.model = model
@@ -34,6 +37,7 @@ final class KeyRouter {
             guard let model = self?.model else { return event }
             MainActor.assumeIsolated {
                 if let s = model.panelMenus.stop, !s.isText { model.panelMenus.stop = nil }
+                model.keyWait = nil      // the click says where the next keys go
             }
             return event
         }
@@ -48,6 +52,7 @@ final class KeyRouter {
         if event.window is NSPanel { return false }
         // Return still held from the title must not answer the question it opened
         if event.isARepeat, model.overlay != nil, model.overlay != .command, event.keyCode == ShortcutResolver.keyReturn || event.keyCode == ShortcutResolver.keyEnter { return true }
+        if hold(event, model: model) { return true }
         let mods = event.modifierFlags
         let input = KeyInput(characters: event.charactersIgnoringModifiers ?? "", keyCode: event.keyCode,
                              command: mods.contains(.command), option: mods.contains(.option),

@@ -71,7 +71,7 @@ extension AppModel {
         }
     }
 
-    func leaveField() {
+    private func leaveField() {
         panelMenus.stop = nil
         resignTextFocus()
     }

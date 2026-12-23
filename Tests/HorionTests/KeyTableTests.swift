@@ -122,9 +122,17 @@ struct KeyTableTests {
         #expect(m.column == .search && m.event(id: empty.id) == nil)
     }
 
+    /// SwiftUI gave the search field the keyboard when the column changed to a new event: the event was thrown away.
+    @Test func theSearchFieldDoesNotStartASearchByItself() {
+        let m = makeModelV4()
+        let e = draft(m)
+        m.searchFieldFocused(true); m.searchFieldFocused(false)
+        #expect(m.column == .event(e.id) && m.draft?.id == e.id)
+    }
+
     @Test func anEmptySearchFieldThatLosesTheKeyboardIsOver() {
         let m = makeModelV4()
-        m.searchFieldFocused(true)
+        m.focusColumnSearch()
         #expect(m.column == .search)
         m.overlay = .command
         m.searchFieldFocused(false)
@@ -212,6 +220,24 @@ struct KeyTableTests {
         m.undo()
         #expect(m.draft?.title == "Lunch" && m.isDraftOpen && m.panelState.newMeet == [m.draft!.id])
         #expect(m.visibleDays.contains { m.math.isSameDay($0, m.draft!.start) })
+    }
+
+    /// Keys would wait two seconds for a field that is not there.
+    @Test func aTitleThatCannotChangeIsNotAskedFor() {
+        let m = makeModelV4()
+        let e = m.layout.timed.flatMap { $0 }.map(\.event).first { m.isWritable($0) && !m.editorCanEdit($0) }!
+        m.select(eventID: e.id)
+        m.press(.enter)
+        #expect(!m.titleFocusPending)
+    }
+
+    @Test func aSavedNewEventStaysOpenWithoutTheKeyboard() {
+        let m = makeModelV4()
+        let e = draft(m, title: "Lunch")
+        m.panelMenus.stop = .title
+        let blur = m.blurTick
+        m.returnInField()
+        #expect(m.selectedEvent?.title == "Lunch" && m.draft == nil && m.blurTick > blur, "\(e.id)")
     }
 
     @Test func nudgingANewEventMovesOnlyTheDraft() {
