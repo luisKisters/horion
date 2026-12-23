@@ -1,0 +1,90 @@
+import Foundation
+import HorionKit
+
+/// Repeating events: their rules, which Google keeps on the series' main event only, the undo of a deleted series, and the calls that
+/// cut a series in two.
+extension GoogleStore {
+    /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
+    struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
+
+    /// A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
+    func insertedSeries(_ id: String) -> (cal: String, gid: String)? {
+        guard let key = aliases.first(where: { $0.value == id })?.key, let slash = key.lastIndex(of: "/") else { return nil }
+        return (String(key[..<slash]), String(key[key.index(after: slash)...]))
+    }
+
+    /// Google keeps a deleted event as "cancelled": the series is confirmed again, or gets its old rule back. Nobody is emailed.
+    func restoreDeletedSeries(_ event: CalendarEvent) {
+        guard let d = deletedSeries[event.id] else { return }
+        guard d.taken else { deletedSeries[event.id]?.undone = true; return }     // the delete's own answer starts the undo
+        deletedSeries[event.id] = nil
+        for g in d.items { upsert(d.cal, g) }
+        let api = api, back = GEvent(status: "confirmed", recurrence: d.rule)
+        run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) },
+            shows: Dictionary(d.events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] _ in self?.scheduleResync() },
+            failed: { [weak self] in for g in d.items { if let id = g.id { self?.removeG(d.cal, id) } } })
+        rebuild()
+        onChange?()
+    }
+
+    /// The Repeat row of an instance: its rule is on the series' main event, read once.
+    func loadRecurrence(_ event: CalendarEvent) {
+        guard event.recurrence == nil, let ref = list.refs[event.id], let master = syncs[ref.cal]?.items[ref.gid]?.recurringEventId else { return }
+        let key = "\(ref.cal)/\(master)"
+        guard seriesRules[key] == nil else { return }
+        seriesRules[key] = .some(nil)       // asked: not again while the answer is on the way
+        readRule(key)
+    }
+
+    /// Reads a series' rule from its main event. A local rule change or a later read made while the read is on the way wins. A
+    /// failed read is asked again next time. `key`: "<calendar>/<main event id>".
+    func readRule(_ key: String) {
+        let ids = key.split(separator: "/", maxSplits: 1).map(String.init)
+        ruleVersions[key, default: 0] += 1
+        let api = api, version = ruleVersions[key]
+        run({ try await api.get(calendarID: ids[0], eventID: ids[1]) }, done: { [weak self] g in
+            guard let self, self.ruleVersions[key] == version else { return }
+            let rule = RRule.recurrence(g.recurrence ?? [])
+            guard self.seriesRules[key] != .some(rule) else { return }
+            self.seriesRules[key] = .some(rule)
+            self.rebuild(); self.onChange?()
+        }, failed: { [weak self] in
+            // a first read is asked again next time; a rule read before stays
+            if let self, self.ruleVersions[key] == version, self.seriesRules[key] == .some(nil) { self.seriesRules[key] = nil }
+        })
+    }
+}
+
+extension GoogleCalendarAPI {
+    /// This and following: a new series from `start` with the change, then the old one ends the second before `cut`. Returns the new one.
+    func split(_ cal: String, series master: String, at cut: Date, change: GEvent, start: GDateTime, end: GDateTime, defaults: [GReminder], zone: TimeZone, notify: Bool) async throws -> GEvent {
+        let m = try await get(calendarID: cal, eventID: master)
+        let lines = m.recurrence ?? []
+        var past = 0
+        if change.recurrence == nil && RRule.hasCount(lines) {
+            // dates without a zone are in the series' zone
+            let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
+            past = RRule.positions(instances: try await instanceCount(calendarID: cal, eventID: master, before: cut, zone: rz), lines: lines, before: cut, zone: rz)
+        }
+        let made = GoogleMapping.following(m, change: GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), start: start, end: end, past: past)
+        let g = try await insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
+        do {
+            try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)
+        } catch {
+            // the answer may be lost although the old series ended: read it again, and delete the new series only when
+            // the old one surely did not end (so a second Send does not make a third series)
+            guard let now = try? await get(calendarID: cal, eventID: master) else { throw error }
+            guard now.recurrence == m.recurrence else { return g }
+            if let id = g.id {
+                do { try await delete(calendarID: cal, eventID: id, notify: notify) } catch { Log.error(.google, "google undo of new series failed", .id(id), .error(error)) }
+            }
+            throw error
+        }
+        return g
+    }
+
+    /// The series ends the second before `cut`.
+    func endSeries(_ cal: String, series master: String, rule: [String], before cut: Date, notify: Bool) async throws {
+        _ = try await patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(rule, until: cut.addingTimeInterval(-1))), notify: notify, conference: false)
+    }
+}
