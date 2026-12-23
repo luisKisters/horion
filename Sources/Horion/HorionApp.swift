@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let errors = m.services.google.writeErrors      // before anything is saved or a dialog waits
             guard Self.askAboutInvite(m) else { return Self.stay() }
             if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
+            if m.edits.recurringEdit != nil { return Self.stay() }      // a time typed last: "All events?" is asked in the window
             let n = m.edits.unsent.count
             guard n > 0 else { return Self.afterWrites(m, errors: errors) }
             let a = NSAlert()

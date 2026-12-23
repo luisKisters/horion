@@ -16,6 +16,7 @@ extension AppModel {
     func columnChanged(from old: ColumnMode) {
         if let d = draft, selectedEventID != d.id { settleDraft() }
         guard column != old else { return }
+        if let id = selectedEventID, let e = index.event(id: id) { opened = e }
         if old == .search {
             chromeState.columnQuery = ""
             chromeState.searchFocused = false
@@ -103,6 +104,7 @@ extension AppModel {
         if column == .search { column = .agenda }
         resignTextFocus()
         guard let place else { return }
+        gridState.room = nil
         go(to: place.anchor)
         if leftAligned != place.leftAligned { leftAligned = place.leftAligned; reload() }
         gridState.scrollTarget = place.scrollY
@@ -112,6 +114,7 @@ extension AppModel {
     /// Menu bar: open main window at that event.
     func open(event e: CalendarEvent) {
         openSearchResult(e)
+        fitRoom()      // it was open already, and the period went back to where it is covered
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -127,7 +130,7 @@ extension AppModel {
 
     // MARK: Opening and closing
 
-    private var mouseIsDown: Bool { chromeState.pointer.down && NSEvent.pressedMouseButtons & 1 != 0 }
+    var mouseIsDown: Bool { chromeState.pointer.down && NSEvent.pressedMouseButtons & 1 != 0 }
 
     /// Under 980 pt the column covers days, so it closes there and comes back with the room.
     func setNarrow(_ narrow: Bool) {

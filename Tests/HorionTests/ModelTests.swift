@@ -56,7 +56,7 @@ struct ModelBehaviourTests {
         #expect(m.layout.timed[5].contains { $0.event.id == created!.id })
         // The draft cannot be dragged; the panel saves it first.
         m.updateSelected { $0.title = "Run" }
-        m.draftEventID = nil
+        m.settleDraft()
         // Move it to Thursday 14:30 (free).
         let id = created!.id
         m.gridMouseDown(CGPoint(x: 5.5 * g.dayWidth, y: g.yPos(17 * 60 + 50)))
@@ -275,7 +275,7 @@ struct WritePathTests {
         let start = m.math.date(on: day0, minutes: 22 * 60), end = m.math.date(on: m.visibleDays[1], minutes: 2 * 60)
         let ev = m.createEvent(start: start, end: end)!
         m.updateSelected { $0.title = "Night shift" }
-        m.draftEventID = nil
+        m.settleDraft()
         let g = m.gridGeometry
         let x = 1.5 * g.dayWidth
         m.gridMouseDown(CGPoint(x: x, y: g.yPos(30)))

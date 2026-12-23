@@ -103,7 +103,7 @@ if [ $FAST -eq 0 ]; then
   fi
 
   step "real app launch (demo mode)"
-  "$BIN" --demo --print-launch
+  queue_screen "$BIN" --demo --print-launch
 
   step "DMG: build, mount, check app + Applications link + codesign, launch from the volume, detach"
   scripts/make-dmg.sh 2>&1 | tail -8

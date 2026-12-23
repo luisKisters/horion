@@ -16,11 +16,13 @@ public struct CalendarInfo: Identifiable, Hashable, Sendable {
     public var isDefault: Bool
     public var isVisibleByDefault: Bool
     public var isWritable: Bool
+    /// Somebody else's busy times, without titles.
+    public var isBusyOnly: Bool
 
     public init(id: String, accountID: String, title: String, colorHex: String, icon: CalendarKindIcon = .standard,
-                isDefault: Bool = false, isVisibleByDefault: Bool = true, isWritable: Bool = true) {
+                isDefault: Bool = false, isVisibleByDefault: Bool = true, isWritable: Bool = true, isBusyOnly: Bool = false) {
         self.id = id; self.accountID = accountID; self.title = title; self.colorHex = colorHex; self.icon = icon
-        self.isDefault = isDefault; self.isVisibleByDefault = isVisibleByDefault; self.isWritable = isWritable
+        self.isDefault = isDefault; self.isVisibleByDefault = isVisibleByDefault; self.isWritable = isWritable; self.isBusyOnly = isBusyOnly
     }
 }
 

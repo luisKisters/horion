@@ -41,6 +41,8 @@ struct AppSettings: Codable, Equatable {
     var remindsOf = RemindsOf.all
     /// Also a Join notification 1 min before a call when no reminder is that close.
     var notifyOneMinuteBefore = true
+    /// A new invitation shows once as a notification, with Yes, Maybe and No.
+    var showsInvitations = true
     /// Calendars shown or hidden by hand, by calendar id. A calendar without an entry follows its default (Google: hidden when unticked).
     var calendarShown: [String: Bool] = [:]
 
@@ -76,6 +78,7 @@ struct AppSettings: Codable, Equatable {
         let old = try? decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Bool.self, forKey: .meetingNotifications)
         remindsOf = (try? c.decodeIfPresent(RemindsOf.self, forKey: .remindsOf)) ?? (old == false ? .nothing : d.remindsOf)
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
+        showsInvitations = try c.decodeIfPresent(Bool.self, forKey: .showsInvitations) ?? d.showsInvitations
         calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
         macCalendars = try? c.decodeIfPresent(Bool.self, forKey: .macCalendars)
     }

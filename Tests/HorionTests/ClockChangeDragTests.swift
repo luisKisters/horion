@@ -19,7 +19,7 @@ struct ClockChangeDragTests {
         let id = m.selectedEvent!.id
         #expect(m.fmt.time(m.selectedEvent!.start) == "01:00")
         m.updateSelected { $0.title = "Night shift" }
-        m.draftEventID = nil
+        m.settleDraft()
         m.gridMouseDown(CGPoint(x: x, y: g.yPos(70)))
         m.gridMouseDragged(CGPoint(x: x, y: g.yPos(190)))
         #expect(m.dragPreview?.startMinute == 180)

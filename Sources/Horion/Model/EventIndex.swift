@@ -79,6 +79,7 @@ final class EventIndex {
     func show(_ range: DateInterval) {
         guard range != view else { return }
         view = range
+        store.shows(range)
         // the first days are read at once: the window opens with its events
         if days.isEmpty { read([range] + [today].compactMap { $0 }) }
         need(pad(range, 7))

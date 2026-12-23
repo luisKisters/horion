@@ -19,9 +19,11 @@ extension GoogleStore {
         return (GoogleMapping.cutoff(placed, appZone: zone, calendarZone: own), own)
     }
 
-    /// A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
+    /// Where an event is at Google when it is no longer in the list: an older one whose piece was let go is known by its own id. A
+    /// series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
     func insertedSeries(_ id: String) -> (cal: String, gid: String)? {
-        guard let key = aliases.first(where: { $0.value == id })?.key, let slash = key.lastIndex(of: "/") else { return nil }
+        let own = "google:\(email)/"
+        guard let key = aliases.first(where: { $0.value == id })?.key ?? (id.hasPrefix(own) ? String(id.dropFirst(own.count)) : nil), let slash = key.lastIndex(of: "/") else { return nil }
         return (String(key[..<slash]), String(key[key.index(after: slash)...]))
     }
 

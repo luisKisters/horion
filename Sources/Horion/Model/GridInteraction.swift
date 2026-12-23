@@ -113,7 +113,7 @@ extension AppModel {
         let had = column != .agenda || draftEventID != nil || visibleDayList != nil
         gridState.dayList = nil
         deselect()
-        draftEventID = nil
+        settleDraft()
         return had
     }
 

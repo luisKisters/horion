@@ -31,7 +31,9 @@ protocol CalendarStore: AnyObject {
     /// The Mac is in another time zone now: all-day events begin at other instants. The caller reads the events again.
     func timeZoneChanged(to zone: TimeZone)
     func events(in range: DateInterval) -> [CalendarEvent]
-    /// The same, off the main thread.
+    /// The days on screen, with their margins: a store that keeps only some years loads what is missing there, then reports a change.
+    func shows(_ range: DateInterval)
+    /// The same as `events(in:)`, off the main thread.
     func loadEvents(in range: DateInterval) async -> [CalendarEvent]
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent]
     /// `notify`: guests get the invitation, the update or the cancellation by email. Stores that cannot choose ignore it.
@@ -64,6 +66,7 @@ protocol CalendarStore: AnyObject {
 
 extension CalendarStore {
     func timeZoneChanged(to zone: TimeZone) {}
+    func shows(_ range: DateInterval) {}
     var coalescesTextEdits: Bool { false }
     var readsInBackground: Bool { false }
     var canSendUpdates: Bool { false }
@@ -76,6 +79,8 @@ extension CalendarStore {
     func canCreateMeetLinks(calendarID: String) -> Bool { isDemo }
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { allDay ? [] : [10] }
     func repeats(_ event: CalendarEvent) -> Bool { occurrence(of: event, after: true) != nil || occurrence(of: event, after: false) != nil }
+    /// Short forms: nobody is told. No store has its own.
+    @discardableResult func create(_ event: CalendarEvent) throws -> CalendarEvent { try create(event, notify: false) }
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool = false) throws -> CalendarEvent {
         try update(event, base: nil, span: span, notify: notify, done: nil)
     }

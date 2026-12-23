@@ -25,9 +25,13 @@ final class CompositeStore: CalendarStore {
     func add(_ g: GoogleStore) {
         google.removeAll { $0.email.lowercased() == g.email.lowercased() }
         google.append(g)
+        if let shown { g.shows(shown) }
         wire()
         onChange?()
     }
+
+    private var shown: DateInterval?
+    func shows(_ range: DateInterval) { shown = range; for g in google { g.shows(range) } }
 
     func remove(email: String) {
         google.removeAll { $0.email.lowercased() == email.lowercased() }
@@ -56,7 +60,7 @@ final class CompositeStore: CalendarStore {
         for (g, a) in zip(google, accounts) {
             for c in a.calendars {
                 let id = g.googleCalendar(c.id) ?? c.id
-                byID[id, default: []].append(((g.hasSynced(id) ? 8 : 0) + (g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0), c))
+                byID[id, default: []].append(((g.hasSynced(id) ? 8 : 0) + (g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0) - (g.calendars.first { $0.id == id }?.isBusyOnly == true ? 1 : 0), c))
             }
         }
         var same: [String: [CalendarInfo]] = [:], copies: Set<String> = []
@@ -129,6 +133,10 @@ final class CompositeStore: CalendarStore {
     }
     /// The events I can answer: Google's (EventKit cannot write a reply).
     func answerableEvents(in range: DateInterval) -> [CalendarEvent] { googleEvents { $0.events(in: range) } }
+    /// New invitations since the last call: by iCalUID, the calendar.
+    func takeNewInvitations() -> [String: String] {
+        google.reduce(into: [:]) { $0.merge($1.newInvitations) { a, _ in a }; $1.newInvitations = [:] }
+    }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
     func loadEvents(in range: DateInterval) async -> [CalendarEvent] {
         let b = showsBase ? await base.loadEvents(in: range) : []

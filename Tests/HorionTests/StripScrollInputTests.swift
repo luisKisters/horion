@@ -141,4 +141,17 @@ struct StripScrollInputTests {
         send(.began, dx: -20); send(.changed, dx: -40); send(.ended)
         #expect(m.gridScroll.x == top + 2)
     }
+
+    @Test func theWheelOverAMenuOrTheColumnIsNotForTheDays() {
+        m.select(eventID: m.flatTimed.first?.event.id)
+        m.panelMenus.menuFrame = CGRect(x: 500, y: 200, width: 200, height: 200)      // the pointer is at 600, 300
+        #expect(send(dx: -30))
+        m.panelMenus.open = .timeZone
+        #expect(!send(dx: -30))
+        m.panelMenus.open = nil
+        m.setNarrow(true)
+        #expect(m.rightColumnVisible && !send(dx: -30), "the column covers the last 308 pt of 752")
+        m.deselect()
+        #expect(!m.rightColumnVisible && send(dx: -30))
+    }
 }

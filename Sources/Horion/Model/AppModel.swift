@@ -94,11 +94,7 @@ final class AppModel {
     /// Everything edited and not in the store yet, undo, and every write to the store.
     let edits: EditSession
     var draft: CalendarEvent? { edits.draft }
-    /// Setting nil settles the draft (kept with a title, dropped without).
-    var draftEventID: String? {
-        get { draft?.id }
-        set { if newValue == nil { settleDraft() } }
-    }
+    var draftEventID: String? { draft?.id }
     var gridState = GridState()
     var chromeState = ChromeState()
     var panelState = PanelState()
@@ -132,8 +128,10 @@ final class AppModel {
     private(set) var dayCount = 7
     /// Every loaded event. Views and keys read events here (or with `shownEvents`), never from the store.
     let index: EventIndex
-    /// An event opened from outside the loaded days, or dragged far from them.
+    /// The open event as it was last read: it may be outside the loaded days (a search result, a far drag), or get another id.
     @ObservationIgnored var opened: CalendarEvent?
+    /// Our own write is running: `keepOpen` says which event stays open.
+    @ObservationIgnored var isWriting = false
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
 
@@ -173,6 +171,7 @@ final class AppModel {
         miniMonth = m.startOfMonth(n)
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
+        macAccess = macStore.authorization
         shownAccounts = store.accounts
         store.onChange = { [weak self] in self?.storeNoticed() }
         index.onChange = { [weak self] in self?.eventsChanged() }
@@ -185,7 +184,8 @@ final class AppModel {
         refreshUpcoming()
         followToday()
         clock.onMinute = { [weak self] in self?.refreshUpcoming(); self?.followToday() }
-        if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() }) }
+        if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() },
+                                              cameToFront: { [weak self] in self?.rereadCalendarAccess() }) }
     }
 
     func localeChanged() {      // Language and Region, or the week start in Settings
@@ -237,6 +237,8 @@ final class AppModel {
             }
         }
     }
+    /// The Calendar permission as of the last read of the Mac's calendars. `authState` does not have it once a Google account is connected.
+    @ObservationIgnored var macAccess = StoreAuthorization.authorized
     @ObservationIgnored private var noticed = false
     @ObservationIgnored private var shownAccounts: [CalendarAccount] = []
 
@@ -251,6 +253,7 @@ final class AppModel {
     /// The loaded events changed: everything drawn from them again.
     private func eventsChanged() {
         storeVersion += 1
+        followOpenEvent()
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }
@@ -301,8 +304,8 @@ final class AppModel {
         let today = math.startOfDay(now)
         let days = DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 8))
         index.pin(today: days)
-        let evs = index.events(in: days)
-            .filter { !hiddenCalendars.contains($0.calendarID) }
+        let others = notMine
+        let evs = index.events(in: days).filter { !others.contains($0.calendarID) }
         upcoming = Upcoming.summarize(events: evs, now: now, fmt: fmt)
         refreshPanelToday(evs)
         refreshMeetingAlerts(near: evs)
@@ -312,7 +315,7 @@ final class AppModel {
         if old.menuShortcut != settings.menuShortcut || old.appShortcut != settings.appShortcut || old.joinShortcut != settings.joinShortcut {
             MenuBarHotKey.update(settings)
         }
-        if old.remindsOf != settings.remindsOf || old.notifyOneMinuteBefore != settings.notifyOneMinuteBefore {
+        if old.remindsOf != settings.remindsOf || old.notifyOneMinuteBefore != settings.notifyOneMinuteBefore || old.showsInvitations != settings.showsInvitations {
             refreshUpcoming()
         }
         if persist { settings.save() }

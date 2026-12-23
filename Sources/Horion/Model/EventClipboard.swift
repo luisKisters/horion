@@ -7,7 +7,7 @@ extension AppModel {
     /// The event to paste. Nil when something else was copied since, here or in another app.
     var copiedEvent: CalendarEvent? {
         guard let c = panelState.copied else { return nil }
-        return c.change == nil || c.change == NSPasteboard.general.changeCount ? c.event : nil
+        return c.change == nil || c.change == pasteboard.changeCount ? c.event : nil
     }
 
     /// ⌘C: Horion keeps the event; other apps get it as text.
@@ -15,7 +15,7 @@ extension AppModel {
     func copyEvent(_ e: CalendarEvent? = nil) -> Bool {
         guard let e = e ?? selectedEvent else { return false }
         copyToPasteboard([title(e), chromeDay(e.start) + (e.isAllDay ? "" : ", \(fmt.timeRange(e.start, e.end))"), e.location].filter { !$0.isEmpty }.joined(separator: "\n"))
-        panelState.copied = .init(event: e, change: opensOutside ? NSPasteboard.general.changeCount : nil)
+        panelState.copied = .init(event: e, change: opensOutside ? pasteboard.changeCount : nil)
         showToast("Copied \(quoted(e))")
         return true
     }

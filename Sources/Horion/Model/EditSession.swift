@@ -96,10 +96,14 @@ final class EditSession {
     /// `base`: the event as it was when the edit began; only what differs is written. `old`: undo goes back to it.
     @discardableResult
     func update(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
+        let span = takesSeriesAlong(e, from: base) ? .all : span
         let saved = try logged("save event failed", e, span) { try store.update(e, base: base, span: span, notify: false, done: nil) }
         if let old { undoStack.push(.updated(old: old, new: saved)) }
         return saved
     }
+
+    /// A calendar takes a series only as a whole.
+    func takesSeriesAlong(_ e: CalendarEvent, from base: CalendarEvent) -> Bool { e.calendarID != base.calendarID && store.repeats(base) }
 
     func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool) throws {
         // undo brings back what was saved, without a change that was never sent
@@ -156,9 +160,10 @@ final class EditSession {
             return try logged("undo delete failed", e) { try store.create(single, notify: false) }
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
-            var cur = current(new.id) ?? new
+            let now = current(new.id) ?? new
+            var cur = now
             cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
-            return try logged("undo move failed", cur) { try store.update(cur, span: .this) }
+            return try logged("undo move failed", cur) { try store.update(cur, base: now, span: takesSeriesAlong(cur, from: now) ? .all : .this, notify: false, done: nil) }
         case .discarded: return nil
         }
     }

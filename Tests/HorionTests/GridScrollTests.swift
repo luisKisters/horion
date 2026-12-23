@@ -330,4 +330,65 @@ struct GridScrollTests {
         let items = m.monthLayout(date(m, 10, 5), size: CGSize(width: 700, height: 120)).items.filter { $0.event?.title == "Trip" }
         #expect(items.count == 1 && items.first?.kind == .bar && items.first?.rect.width == 3 * 100 - 8)
     }
+
+    /// 818 pt for the days: the column covers the last three of a week.
+    func narrowModel() -> AppModel {
+        let m = model()
+        m.gridScroll.startClock = nil
+        m.setGridWidth(818)
+        m.setNarrow(true)
+        return m
+    }
+    func open(_ m: AppModel, _ month: Int, _ day: Int) {
+        m.select(eventID: m.dayLayout(date(m, month, day)).timed.first?.event.id)
+        m.fitRoom()
+    }
+
+    @Test func inANarrowWindowTheOpenEventIsNotUnderTheColumn() {
+        let m = narrowModel()
+        open(m, 10, 1)
+        #expect(m.selectedEventID != nil && m.visibleStart == date(m, 9, 28), "Thursday is in sight")
+        open(m, 10, 2)
+        #expect(m.visibleStart == date(m, 9, 29), "Friday needs one day")
+        open(m, 10, 3)
+        #expect(m.visibleStart == date(m, 9, 30))
+        open(m, 10, 1)
+        #expect(m.visibleStart == date(m, 9, 30), "it is in sight here too")
+        m.deselect(); m.fitRoom()
+        #expect(m.visibleStart == date(m, 9, 28) && m.gridScroll.lead == m.strip.index(of: date(m, 9, 28)))
+        // another number of days fits after the window changed: the way back stays known
+        m.setMode(.custom(7))
+        m.lead(from: date(m, 9, 28)); m.reload()
+        open(m, 10, 2)
+        m.setGridWidth(500); m.setGridWidth(818)
+        m.deselect(); m.fitRoom()
+        #expect(m.visibleStart == date(m, 9, 28))
+        m.setMode(.week)
+        // gone somewhere else meanwhile: nothing brings it back
+        open(m, 10, 2); m.next(); m.deselect(); m.fitRoom()
+        #expect(m.visibleStart == date(m, 10, 6))
+    }
+
+    @Test func inANarrowMonthTheDaysSlideUnderTheColumn() {
+        let m = narrowModel()
+        m.setMode(.month)
+        open(m, 9, 28)
+        #expect(m.selectedEventID != nil && m.gridState.monthShift == 0)
+        open(m, 10, 2)
+        let friday = m.gridState.monthShift
+        #expect(friday > 0 && friday < 300)
+        open(m, 10, 1)
+        #expect(m.gridState.monthShift == friday, "in sight already")
+        m.deselect(); m.fitRoom()
+        #expect(m.gridState.monthShift == 0)
+    }
+
+    @Test func aWideWindowMovesNothingForAnEvent() {
+        let m = narrowModel()
+        open(m, 10, 2)
+        m.setNarrow(false); m.fitRoom()
+        #expect(m.visibleStart == date(m, 9, 28) && m.selectedEventID != nil)
+        open(m, 10, 3)
+        #expect(m.visibleStart == date(m, 9, 28))
+    }
 }

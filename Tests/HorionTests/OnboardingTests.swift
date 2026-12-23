@@ -24,6 +24,30 @@ struct CalendarsShownTests {
         return s
     }
 
+    /// The permission given or taken away in System Settings, with a fake one. Coming to the front without a change reads nothing.
+    @Test func aPermissionChangedInSystemSettingsIsNoticed() async {
+        for google in [false, true] {
+            let mac = DemoStore(authorization: .denied)
+            let c = CompositeStore(base: mac)
+            if google { c.add(await account("a@x.example") { [GCalendarListEntry(id: "main", accessRole: "owner", primary: true)] }) }
+            let m = AppModel(store: c, options: LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"]), persist: false)
+            m.settings.macCalendars = true; c.showsBase = true; m.storeChanged()
+            #expect(m.macCalendarsBlocked && (google || m.authState == .denied))
+            m.rereadCalendarAccess()
+            #expect(mac.refreshCount == 0)
+            let version = m.storeVersion
+            mac.authorization = .authorized
+            m.storeChanged()        // a Google sync in between must not hide the change
+            m.rereadCalendarAccess()
+            #expect(!m.macCalendarsBlocked && m.authState == .authorized && mac.refreshCount == 1 && m.storeVersion > version)
+            m.rereadCalendarAccess()
+            #expect(mac.refreshCount == 1)
+            mac.authorization = .denied
+            m.rereadCalendarAccess()
+            #expect(m.macCalendarsBlocked && mac.refreshCount == 2 && (google || m.authState == .denied))
+        }
+    }
+
     /// Google leaves `selected` out for a calendar the user unticked: it starts hidden here too. The main calendar always shows.
     @Test func aCalendarUntickedAtGoogleStartsHidden() async {
         let s = await account("a@x.example") { [GCalendarListEntry(id: "main", accessRole: "owner", primary: true), GCalendarListEntry(id: "on", accessRole: "owner", selected: true),

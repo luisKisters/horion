@@ -11,9 +11,11 @@ public struct MeetingAlert: Identifiable, Equatable, Sendable {
     public var firedAt: Date
     /// From 5 min before the start of a call: the notification has Join.
     public var canJoin: Bool
+    /// A new invitation (`Invitations.active`): the notification has Yes, Maybe and No.
+    public var isInvitation: Bool
 
-    public init(id: String, event: CalendarEvent, call: CallLink?, firedAt: Date, canJoin: Bool) {
-        self.id = id; self.event = event; self.call = call; self.firedAt = firedAt; self.canJoin = canJoin
+    public init(id: String, event: CalendarEvent, call: CallLink?, firedAt: Date, canJoin: Bool, isInvitation: Bool = false) {
+        self.id = id; self.event = event; self.call = call; self.firedAt = firedAt; self.canJoin = canJoin; self.isInvitation = isInvitation
     }
 }
 

@@ -18,7 +18,7 @@ struct PanelFoot: View {
                     .panelStop(.saveQuiet, radius: Radius.control, inset: 0)
                     .padding(.leading, -Space.m)
                 Spacer(minLength: 0)
-                HButton(title: isDraft ? "Send invite" : "Send update", kind: .primary, help: "\u{2318}\u{21A9}") { model.activatePanelStop(.save) }
+                HButton(title: isDraft || model.edits.unsent[e.id].map { !EditorRows.hasGuests($0.base) } == true ? "Send invite" : "Send update", kind: .primary, help: "\u{2318}\u{21A9}") { model.activatePanelStop(.save) }
                     .panelStop(.save, radius: Radius.control)
             } else {
                 HButton(title: "Discard", kind: .ghost, keys: offers ? [] : ["esc"]) { model.throwAwayDraft() }.padding(.leading, -Space.m)

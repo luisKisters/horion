@@ -8,6 +8,8 @@ import HorionKit
 @MainActor
 final class EventKitStore: CalendarStore {
     private let store = EKEventStore()
+    /// An event store made before the permission keeps giving nothing: it is reset once the permission is there.
+    private var hadAccess = false
     private var math: CalendarMath
     private(set) var accounts: [CalendarAccount] = []
     var teammates: [Teammate] { [] }
@@ -42,7 +44,7 @@ final class EventKitStore: CalendarStore {
                 self?.onChange?()
             }
         }
-        if authorization == .authorized { reloadCalendars() }
+        if authorization == .authorized { hadAccess = true; reloadCalendars() }
     }
 
     func requestAccess() async {
@@ -63,7 +65,8 @@ final class EventKitStore: CalendarStore {
     // MARK: Calendars
 
     private func reloadCalendars() {
-        guard authorization == .authorized else { accounts = []; return }
+        guard authorization == .authorized else { accounts = []; hadAccess = false; return }
+        if !hadAccess { hadAccess = true; store.reset() }
         let cals = store.calendars(for: .event)
         var rawSources: [String: RawSource] = [:]
         var rawCals: [RawCalendar] = []

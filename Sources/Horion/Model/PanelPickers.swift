@@ -43,13 +43,14 @@ extension AppModel {
 
     func timeChoices(_ m: PanelMenu) -> [Int] {
         guard let e = selectedEvent else { return [] }
-        return m == .endTime ? TimeSlots.ends(after: math.minutesSinceMidnight(e.start)) : TimeSlots.starts
+        guard m == .endTime else { return TimeSlots.starts }
+        return lastDay(e).isLong ? TimeSlots.starts.dropFirst() + [1440] : TimeSlots.ends(after: math.minutesSinceMidnight(e.start))
     }
 
     private func currentMinutes(_ m: PanelMenu, _ e: CalendarEvent) -> Int {
         if m == .endTime {
             let end = math.minutesSinceMidnight(e.end)
-            return end == 0 && e.end > e.start ? 1440 : end
+            return end == 0 || !lastDay(e).isLong && end <= math.minutesSinceMidnight(e.start) && e.end > e.start ? end + 1440 : end
         }
         return math.minutesSinceMidnight(e.start)
     }
@@ -63,8 +64,8 @@ extension AppModel {
 
     /// "3 h 15 min" after an end time in the end list.
     func timeLength(_ endMinutes: Int) -> String? {
-        guard let e = selectedEvent else { return nil }
-        return PanelText.listLength(endMinutes - math.minutesSinceMidnight(e.start))
+        guard let e = selectedEvent, let end = endDate(e, endMinutes) else { return nil }
+        return PanelText.listLength(Int(end.timeIntervalSince(e.start) / 60))
     }
 
     /// A row clicked, or Return on the highlighted one.
@@ -143,7 +144,9 @@ extension AppModel {
             if let e = selectedEvent, let d = PanelText.parseDay(text, now: now, event: e.start, math: math) { showPickDay(math.startOfDay(d)) }
             return
         }
-        if let t = TimeParser.parse(text), let s = TimeSlots.slot(for: t, in: timeChoices(m)) { panelMenus.highlight = timeKey(s) }
+        let list = timeChoices(m)
+        // "02:00" after 22:00 is the row of the next morning
+        if let t = TimeParser.parse(text), let s = TimeSlots.slot(for: list.contains(t + 1440) ? t + 1440 : t, in: list) { panelMenus.highlight = timeKey(s) }
     }
 
     /// Keys while a field's picker is open and its field has the keyboard. True when the key was used.
@@ -319,16 +322,11 @@ extension AppModel {
     }
 
     func saveRecurrence(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan) {
-        let r = e.recurrence
         do {
+            isWriting = true; defer { isWriting = false }
             let saved = try edits.update(e, base: base, span: span)
             storeChanged(near: saved)
-            // the occurrence on screen stays selected when the new rule still has it
-            if selectedEventID == e.id, event(id: e.id) == nil {
-                let day = DateInterval(start: math.startOfDay(e.start), end: math.addDays(math.startOfDay(e.start), 1))
-                let same = index.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
-                selectedEventID = same?.id ?? saved.id
-            }
+            if selectedEventID == e.id { keepOpen(saved, for: e) }
         } catch { showToast("Could not save the repeat rule") }
     }
 
