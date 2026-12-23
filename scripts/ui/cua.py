@@ -65,7 +65,7 @@ class Spaces:
     def click(self, x, y, count=1, button="left", behind=False):
         self.do("dclick" if count == 2 else "click", *self.px(x, y), *([button] if button != "left" else []))
 
-    def drag(self, x1, y1, x2, y2, hold=None):
+    def drag(self, x1, y1, x2, y2, hold=None, outside=False):
         self.do("drag", *self.px(x1, y1, x2, y2))
 
     def scroll(self, x, y, direction, amount):
@@ -127,8 +127,9 @@ class Driver:
         # its double_click knows no desktop points
         self.act("click", count=count, button=button, **({"delivery_mode": "foreground"} if behind else {}), **self.at(x, y))
 
-    def drag(self, x1, y1, x2, y2, hold=None):
-        self.act("drag", **({"modifier": [hold]} if hold else {}), **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
+    def drag(self, x1, y1, x2, y2, hold=None, outside=False):
+        """outside: the end is not over Horion."""
+        self.act("drag", **({"delivery_mode": "foreground"} if outside else {}), **({"modifier": [hold]} if hold else {}), **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
 
     def scroll(self, x, y, direction, amount):
         self.act("scroll", direction=direction, amount=amount, **self.at(x, y))

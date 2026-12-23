@@ -8,10 +8,11 @@
 # Exit: 0 passed, 1 a check failed, 2 it could not run, 3 Cua is not set up on this Mac (say so in the PR),
 #       4 someone uses the Mac, 5 every check was skipped: nothing was tested.
 #
-# It moves the real mouse and takes the keyboard for about 3 minutes, or seconds for one check. So it runs only when nobody touched the Mac for 5 minutes
+# It moves the real mouse and takes the keyboard for about 5 minutes, or seconds for one check. So it runs only when nobody touched the Mac for 5 minutes
 # (HORION_UI_IDLE_MIN; 0 on the MacBook Air, where nobody sits), and it stops when somebody
 # takes the mouse. An installed Horion is quit first and started again at the end: two Horions would answer the same shortcuts. Turn on Do Not Disturb: a banner over the window cannot be seen.
 #
+# HORION_UI_FRAME="0 100 1680 919 0 0 1680 1019 " starts Horion at another place (x y width height from the bottom left, then the screen).
 # A new check is a file scripts/ui/checks/<name>.py: one line that says what it checks, and `def check(app)`. See horion.py.
 set -uo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # the screen has its own line
