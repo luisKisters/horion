@@ -128,6 +128,7 @@ struct CommandMenu: View {
                         }
                         .padding(Space.xs)
                     }
+                    .softEnds()
                     .frame(height: Self.listHeight(rows))
                     .onChange(of: idx) { _, i in if rows.indices.contains(i) { proxy.scrollTo(rows[i].id) } }
                 }

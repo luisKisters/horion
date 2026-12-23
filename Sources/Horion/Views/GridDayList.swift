@@ -121,7 +121,7 @@ struct GridDayListPopover: View {
                     ForEach(events, id: \.id) { GridDayListRow(event: $0) }
                 }
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(.never).softEnds()
         }
         .padding(Space.xs)
         .frame(width: Self.width, height: Self.height(rows: events.count), alignment: .top)

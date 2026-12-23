@@ -30,6 +30,7 @@ struct PanelTimeList: View {
                     }
                 }
             }
+            .softEnds()
             .frame(height: min(CGFloat(slots.count), Self.rows) * Dim.row)
             .onAppear { if let hl { p.scrollTo(hl, anchor: .center) } }
             .onChange(of: hl) { _, v in if let v { p.scrollTo(v, anchor: .center) } }
@@ -155,6 +156,7 @@ struct PanelZoneList: View {
                         }
                     }
                 }
+                .softEnds()
                 .frame(height: min(CGFloat(list.count), Self.rows) * Dim.row)
                 .onAppear { if let h = hl { p.scrollTo(String(h.dropFirst(3)), anchor: .center) } }
                 .onChange(of: hl) { _, v in if let v { p.scrollTo(String(v.dropFirst(3)), anchor: .center) } }
