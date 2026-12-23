@@ -37,8 +37,11 @@ else
   # macOS hides its menu bar item, also later for the installed Horion, when the terminal is off in System Settings, Menu Bar.
   APP="$PWD/build/Horion.app"
   [ -d "$APP" ] || { echo "$APP not found: run scripts/app.sh --build ..."; exit 1; }
-  trap 'pkill -f "^$APP/Contents/MacOS/Horion( |\$)" || true' EXIT   # `open` ends at the time limit or on ⌃C, Horion does not
-  perl -e 'alarm shift; exec @ARGV' 900 open -n -W "$APP" --args "$@"
+  mkdir -p artifacts/tmp; LOG="$PWD/artifacts/tmp/app.log"; : > "$LOG"
+  # `open` ends at the time limit or on ⌃C, Horion does not: stop it, and wait until it is gone. Then show what it printed.
+  HORION="^$(printf %s "$APP/Contents/MacOS/Horion" | sed 's/[][\.*^$+?(){}|]/\\&/g')( |\$)"
+  trap 'while pkill -f "$HORION"; do sleep 0.2; done; cat "$LOG"' EXIT
+  perl -e 'alarm shift; exec @ARGV' 900 open -n -W --stdout "$LOG" --stderr "$LOG" "$APP" --args "$@"
   exit
 fi
 [ -x "$BIN" ] || { echo "$BIN not found: run scripts/app.sh --build ..."; exit 1; }
