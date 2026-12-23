@@ -1,0 +1,9 @@
+- 2026-12-23 | review | medium | header | In a narrow window a sliver of the Day, Week, Month switch stuck out beside the open column | fixed: yes, the controls under the column are not drawn
+- 2026-12-23 | review | medium | lists | The all-day area, the command menu, Settings, search and other lists were cut through a line of text; the column always faded its last row, also when nothing followed | fixed: yes, one `softEnds` fades an end only where the list goes on
+- 2026-12-23 | review | low | column | "Tomorrow" stood alone at the foot of the column when no event under it fitted | fixed: yes
+- 2026-12-23 | review | low | settings | The General page did not fit its dialog any more, and one explanation took two lines | fixed: yes, at most 720 high, a shorter text
+- 2026-12-23 | review | low | command menu | "Next period" there, "Next day, week or month" in the list of shortcuts | fixed: yes
+- 2026-12-23 | review | low | menu bar | The file was longer than 500 lines | fixed: yes, the drawing of the rows is `MenuBarRowView.swift`; no file is over the limit now
+- 2026-12-23 | review | low | search | A result a day: every row has its own date heading above it, so a long list is twice as high as needed | fixed: no, that is a design choice, not a flaw
+- 2026-12-23 | review | medium | lists | The fade covered half of the row the keyboard had moved to, and the focus ring in Settings | fixed: yes, before the PR: 8 instead of 16 high, and Settings scrolls a little further
+- 2026-12-23 | review | low | column | The only row of "Tomorrow" could stand in the fade | fixed: yes, before the PR

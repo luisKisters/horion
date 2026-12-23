@@ -83,7 +83,7 @@ struct AllDayView: View {
                     .gesture(drag(dw).exclusively(before: SpatialTapGesture(count: 1).onEnded { tap($0.location, dw) }))
                     .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { contentTop = $0 }
                 // Always the same view: a drag that is under way must not lose it when the lane folds.
-                ScrollView(.vertical, showsIndicators: expanded) { content }.scrollPosition($scroll).scrollDisabled(!expanded)
+                ScrollView(.vertical, showsIndicators: expanded) { content }.scrollPosition($scroll).scrollDisabled(!expanded).softEnds()
                 .onChange(of: expanded) { _, _ in scroll = ScrollPosition(y: 0) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { model.gridState.allDayFrame = $0 }
             }

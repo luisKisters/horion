@@ -1,6 +1,6 @@
 #!/bin/bash
 # Regenerates design/icon/AppIcon.icns from icon.svg. (menubar.svg is the master of the menu bar glyph, which the app draws
-# in code: MenuBarStatusItem.swift.) Skips when AppIcon.icns is newer than icon.svg, unless --force is given.
+# in code: MenuBarRowView.swift.) Skips when AppIcon.icns is newer than icon.svg, unless --force is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

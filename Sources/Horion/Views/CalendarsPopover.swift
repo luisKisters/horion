@@ -66,7 +66,7 @@ struct CalendarsPopover: View {
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(.basedOnSize).softEnds()
                 .frame(height: Self.listHeight(model.store.accounts, notes: model.accountsBehind.count))
                 .onChange(of: row) { _, r in if case .calendar(let id)? = r { proxy.scrollTo(id) } }
             }

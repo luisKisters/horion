@@ -5,6 +5,8 @@ import HorionKit
 /// the open event, the search results while the field has text, or the agenda with the small month and the calendars at its foot.
 struct RightPanelView: View {
     @Environment(AppModel.self) private var model
+    /// The height between the search field and the small month.
+    @State private var room: CGFloat = 0
 
     var body: some View {
         // While it is dragged the event shows the time it would get; with ⌥ a copy moves and the event stays.
@@ -27,21 +29,16 @@ struct RightPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     Group {
-                        if let e { PanelDetailView(e: e) } else if searching { ColumnSearchResults() } else { AgendaView() }
+                        if let e { PanelDetailView(e: e) } else if searching { ColumnSearchResults() } else { AgendaView(room: room) }
                     }
                     .id(key)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
                 }
+                .softEnds()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
                 // also when older results come in above it; what ran before it stays in sight
                 .onChange(of: [model.highlightedResult?.id, model.columnResults.first?.events.first?.id]) { _, ids in
                     if let id = ids[0] { proxy.scrollTo(id, anchor: model.chromeState.searchMoved == nil ? UnitPoint(x: 0.5, y: 0.3) : nil) }
-                }
-            }
-            // Rows fade out at the foot instead of being cut by the small month.
-            .mask {
-                VStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Space.m)
                 }
             }
             if let e {

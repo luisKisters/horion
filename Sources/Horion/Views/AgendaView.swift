@@ -5,47 +5,57 @@ import HorionKit
 struct AgendaView: View {
     @Environment(AppModel.self) private var model
     @State private var showsAllDay = false
+    /// The height it has without scrolling.
+    var room: CGFloat
+    @State private var today: CGFloat = 0
 
     var body: some View {
         let t = model.panelState.today
         VStack(alignment: .leading, spacing: Space.m) {
-            ColumnNotices()
-            if let first = t.allDay.first {
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        AgendaRow(event: first)
-                        if t.allDay.count > 1 {
-                            HButton(title: showsAllDay ? "Less" : "+\(t.allDay.count - 1)", kind: .ghost) { showsAllDay.toggle() }
-                                .accessibilityLabel(showsAllDay ? "Fewer all-day events" : "\(t.allDay.count - 1) more all-day events")
-                                .padding(.trailing, ColumnDim.pad)
+            VStack(alignment: .leading, spacing: Space.m) {
+                ColumnNotices()
+                if let first = t.allDay.first {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            AgendaRow(event: first)
+                            if t.allDay.count > 1 {
+                                HButton(title: showsAllDay ? "Less" : "+\(t.allDay.count - 1)", kind: .ghost) { showsAllDay.toggle() }
+                                    .accessibilityLabel(showsAllDay ? "Fewer all-day events" : "\(t.allDay.count - 1) more all-day events")
+                                    .padding(.trailing, ColumnDim.pad - Space.xs)      // ends where the rows' icons end
+                            }
                         }
+                        if showsAllDay { ForEach(t.allDay.dropFirst()) { AgendaRow(event: $0) } }
                     }
-                    if showsAllDay { ForEach(t.allDay.dropFirst()) { AgendaRow(event: $0) } }
+                }
+                if t.live != nil || !t.alsoLive.isEmpty {
+                    section("Now") {
+                        if let live = t.live { AgendaCard(event: live, live: true) }
+                        ForEach(t.alsoLive) { AgendaRow(event: $0) }
+                    }
+                }
+                if let next = t.next {
+                    let minutes = Countdown.minutes(from: model.now, to: next.start)
+                    section("Next", note: "in \(MenuBarMenu.span(minutes))") {
+                        // Close to its start a call is one click away; before that the row is enough.
+                        if minutes <= Self.joinAhead && CallLink.parse(next) != nil { AgendaCard(event: next, live: false) } else { AgendaRow(event: next) }
+                    }
+                }
+                if !t.later.isEmpty { section("Later") { ForEach(t.later) { AgendaRow(event: $0) } } }
+                if t.live == nil && t.alsoLive.isEmpty && t.next == nil && t.later.isEmpty && t.allDay.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
+                    Text("Nothing else today").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg3)
+                        .padding(.horizontal, ColumnDim.content).padding(.top, Space.xs)
                 }
             }
-            if t.live != nil || !t.alsoLive.isEmpty {
-                section("Now") {
-                    if let live = t.live { AgendaCard(event: live, live: true) }
-                    ForEach(t.alsoLive) { AgendaRow(event: $0) }
-                }
-            }
-            if let next = t.next {
-                let minutes = Countdown.minutes(from: model.now, to: next.start)
-                section("Next", note: "in \(MenuBarMenu.span(minutes))") {
-                    // Close to its start a call is one click away; before that the row is enough.
-                    if minutes <= Self.joinAhead && CallLink.parse(next) != nil { AgendaCard(event: next, live: false) } else { AgendaRow(event: next) }
-                }
-            }
-            if !t.later.isEmpty { section("Later") { ForEach(t.later) { AgendaRow(event: $0) } } }
-            if t.live == nil && t.alsoLive.isEmpty && t.next == nil && t.later.isEmpty && t.allDay.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
-                Text("Nothing else today").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg3)
-                    .padding(.horizontal, ColumnDim.content).padding(.top, Space.xs)
-            }
-            if !t.tomorrow.isEmpty { section("Tomorrow") { ForEach(t.tomorrow) { AgendaRow(event: $0) } } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { today = $0 }
+            // Not as a heading alone at the foot, where no row of it fits.
+            if !t.tomorrow.isEmpty && (today > room || today + Self.tomorrowLeast <= room) { section("Tomorrow") { ForEach(t.tomorrow) { AgendaRow(event: $0) } } }
         }
-        .padding(.top, Space.xs).padding(.bottom, Space.l)
+        .padding(.top, Space.xs)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
+
+    /// The gap, the heading and one row.
+    static let tomorrowLeast = Space.xs + Space.m + 24 + Dim.row
 
     /// Minutes before the start from which Next shows its Join button.
     static let joinAhead = 15

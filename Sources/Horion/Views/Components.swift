@@ -270,7 +270,33 @@ struct Hairline: View {
 
 // MARK: Surfaces and rows
 
+/// Where a list goes on, its rows fade out instead of being cut through a line of text. The fade is as high as the room over a row's
+/// text, so the row the keyboard is on stays readable at the edge.
+private struct SoftEnds: ViewModifier {
+    private struct Beyond: Equatable { var above = false, below = false }
+    @State private var beyond = Beyond()
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Beyond.self) {
+                Beyond(above: $0.visibleRect.minY > 1, below: $0.contentSize.height - $0.visibleRect.maxY > 1)
+            } action: { beyond = $1 }
+            .mask {
+                VStack(spacing: 0) {
+                    end(beyond.above, from: .bottom)
+                    Rectangle()
+                    end(beyond.below, from: .top)
+                }
+            }
+    }
+    private func end(_ goesOn: Bool, from: UnitPoint) -> some View {
+        LinearGradient(colors: [.black, goesOn ? .clear : .black], startPoint: from, endPoint: from == .top ? .bottom : .top).frame(height: Space.s)
+    }
+}
+
 extension View {
+    /// For the `ScrollView` of a list in the window (`SoftEnds`).
+    func softEnds() -> some View { modifier(SoftEnds()) }
+
     /// The 2 pt focus ring, 1 pt outside the control it is on. `inset` 0 for a control with no room around it.
     func focusRing(_ on: Bool, radius: CGFloat = Radius.control, inset: CGFloat = -3) -> some View {
         overlay {

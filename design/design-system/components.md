@@ -35,7 +35,7 @@ A brand's mark stands before the words (`mark`: Google, a call's logo), 16 high.
 - Field: 32 high, `raised`, corner 8 (`card()`, as the column's cards).
 
 ## Floating surfaces (`.surface()`)
-`raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8 and content 8 in (`menuRow`); only the command menu, a search with a big field, has rows of 32 and content 12 in. Its headings are section labels, an account is its full address. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, at most 480 wide, 16 above the bottom; a long title loses its middle.
+`raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8 and content 8 in (`menuRow`); only the command menu, a search with a big field, has rows of 32 and content 12 in. Its headings are section labels, an account is its full address. Where a list goes on, its rows fade out over 8 (`softEnds`), never cut through a line. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, at most 480 wide, 16 above the bottom; a long title loses its middle.
 
 ## Event panel (`PanelDetailView`)
 - On a 12-hour clock the times stand on a line of their own under the date.
@@ -62,4 +62,4 @@ A dragged event shows at the place it would get, in its solid colour, and its da
 A system menu with our rows: the event's dot (its own colour, or its calendar's), a ring when tentative, two halves for two calendars; start, title, Join on today's calls.
 
 ## Settings (`AppModel.settingsForm`, `SettingsSheet`)
-A dialog 600 wide and as high as its page (at most 600, the top edge stays) with three pages behind one segmented control: General, Calendars, Shortcuts. Rows are 40 high (calendars 32) in groups on `groupFill`: the name on the left, the control on the right, an explanation only where the name is not enough. Tab and the arrows reach every control; the focus ring shows where the keyboard is.
+A dialog 600 wide and as high as its page (at most 720, the top edge stays) with three pages behind one segmented control: General, Calendars, Shortcuts. Rows are 40 high (calendars 32) in groups on `groupFill`: the name on the left, the control on the right, an explanation only where the name is not enough. Tab and the arrows reach every control; the focus ring shows where the keyboard is.

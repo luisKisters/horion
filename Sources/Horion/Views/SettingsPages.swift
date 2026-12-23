@@ -6,7 +6,7 @@ import HorionKit
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
     /// The height is the most it takes: a short page makes a short dialog, and its top edge stays where it is.
-    static let size = CGSize(width: 600, height: 600)
+    static let size = CGSize(width: 600, height: 720)
 
     var body: some View {
         GeometryReader { geo in
@@ -24,7 +24,7 @@ struct SettingsSheet: View {
                 ScrollViewReader { proxy in
                     ViewThatFits(in: .vertical) {
                         page
-                        ScrollView(.vertical) { page }
+                        ScrollView(.vertical) { page }.softEnds()
                     }
                     .id(model.services.settingsPage)
                     .onChange(of: model.settingsFocus.at) { _, id in if let id { proxy.scrollTo(id) } }
@@ -107,7 +107,7 @@ private struct SettingsControlView: View {
         .fixedSize().accessibilityHint(name)
         .disabled(!control.enabled).opacity(control.enabled ? 1 : 0.4)
         .focusRing(focused && !isToggle)
-        .id(control.id)
+        .padding(.vertical, Space.s).id(control.id).padding(.vertical, -Space.s)      // scrolled to, its ring is clear of the edge
     }
     private var isToggle: Bool { if case .toggle = control.kind { true } else { false } }
 }

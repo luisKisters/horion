@@ -54,14 +54,17 @@ struct ToolbarView: View {
             HeaderTitle()
             ForEach(model.shownTeammates) { MateChip(mate: $0).fixedSize() }
             Spacer(minLength: 0)
-            ViewTabs()
-            PeriodButtons()
-            HStack(spacing: 2) {
-                if !open && model.syncNote == .behind {
-                    IconButton(icon: .warn, name: "A calendar account is not up to date") { model.rightColumnVisible = true; model.openCalendars() }
+            // In a narrow window the open column lies here: nothing sticks out beside it.
+            if !(open && model.chromeState.narrow) {
+                ViewTabs()
+                PeriodButtons()
+                HStack(spacing: 2) {
+                    if !open && model.syncNote == .behind {
+                        IconButton(icon: .warn, name: "A calendar account is not up to date") { model.rightColumnVisible = true; model.openCalendars() }
+                    }
+                    if !open { IconButton(icon: .search, name: "Search events  /") { model.focusColumnSearch() } }
+                    IconButton(icon: .sideRight, name: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
                 }
-                if !open { IconButton(icon: .search, name: "Search events  /") { model.focusColumnSearch() } }
-                IconButton(icon: .sideRight, name: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
             }
         }
         .padding(.leading, model.chromeState.fullScreen ? ChromeDim.headerLeadingFullScreen : ChromeDim.headerLeading)
