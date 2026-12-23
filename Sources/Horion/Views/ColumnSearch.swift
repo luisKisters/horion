@@ -10,7 +10,7 @@ struct ColumnSearchField: View {
     var body: some View {
         let q = model.chromeState.columnQuery
         HStack(spacing: Space.s) {
-            ChromeIcon(name: .search, size: Dim.iconGlyphSmall, color: Theme.fg3)
+            PanelIcon(name: .search)
             TextField("", text: Binding(get: { model.chromeState.columnQuery }, set: { model.setColumnQuery($0) }),
                       prompt: Text("Search").foregroundStyle(Theme.fg3))
                 .textFieldStyle(.plain).font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg).tint(Theme.fg)
@@ -20,18 +20,14 @@ struct ColumnSearchField: View {
                 .disabled(model.column != .search && !focused)
                 .allowsHitTesting(model.column == .search)
             if !q.isEmpty {
-                Button { model.endSearch() } label: {
-                    SFIcon(name: "xmark.circle.fill", size: 11, color: Theme.fg3).frame(width: 16, height: 16).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).named("Clear  esc")
+                IconButton(icon: .x, name: "Clear  esc", small: true) { model.endSearch() }.padding(.trailing, PanelMetrics.smallIconBleed)
             } else {
                 Keycap(text: "/")
             }
         }
         .padding(.horizontal, Space.s).frame(height: Dim.field)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control + 2).strokeBorder(focused ? Theme.focus : Color.clear, lineWidth: 2).padding(-2))
+        .card()
+        .focusRing(focused)
         .contentShape(Rectangle())
         .onTapGesture { model.focusColumnSearch() }
         .help("Search events  /")

@@ -27,12 +27,12 @@ struct PanelMenuLayer: View {
                     let size = sizes[m]
                     PanelMenuContent(menu: m)
                         .padding(Space.xs)
-                        .frame(width: Self.width(m), alignment: .topLeading)
+                        .frame(width: Self.width(m, use24h: model.use24h), alignment: .topLeading)
                         .surface()
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[m] = $0 }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { menus.menuFrame = $0 }
                         .opacity(size == nil ? 0 : 1)
-                        .offset(Self.origin(m, anchor: a, size: size ?? .zero, in: geo.size))
+                        .offset(Self.origin(anchor: a, size: size ?? .zero, in: geo.size))
                         .transition(.opacity.combined(with: .offset(y: -4)))
                 }
             }
@@ -41,7 +41,7 @@ struct PanelMenuLayer: View {
         .onChange(of: frames, initial: true) { _, f in menus.frames = f }
     }
 
-    static func width(_ m: PanelMenu) -> CGFloat {
+    static func width(_ m: PanelMenu, use24h: Bool = true) -> CGFloat {
         switch m {
         case .calendar: 224
         case .guests: 400
@@ -51,8 +51,8 @@ struct PanelMenuLayer: View {
         case .color, .reminders: 176
         case .availability, .visibility: 136
         case .call: 190
-        case .startTime: 64
-        case .endTime: 136
+        case .startTime: use24h ? 64 : 84
+        case .endTime: use24h ? 144 : 164
         case .datePicker: 236
         case .timeZone: 296
         case .repeats: 264
@@ -61,8 +61,8 @@ struct PanelMenuLayer: View {
 
     /// Every panel menu opens left of the panel, over the grid (v21 `popPlace: left`): it ends 8 pt left of the right column,
     /// 6 above its anchor, so its first row is level with the field or button. Always 8 pt inside the window.
-    static func origin(_ m: PanelMenu, anchor r: CGRect, size: CGSize, in win: CGSize) -> CGSize {
-        let w = width(m), h = size.height
+    static func origin(anchor r: CGRect, size: CGSize, in win: CGSize) -> CGSize {
+        let w = size.width, h = size.height
         let x = win.width - PanelMetrics.width - w - 8
         let y = r.minY - 6
         return CGSize(width: max(8, min(x, win.width - w - 8)), height: max(8, min(y, win.height - h - 8)))
@@ -85,7 +85,7 @@ extension View {
     }
 }
 
-/// `.pop .it`: 28 pt, padding 4 x 10, hover fill. An optional check column (14 pt) leads.
+/// `.pop .it`: 28 pt, a `menuRow`. An optional check column (14 pt) leads.
 struct PopItem<Label: View, End: View>: View {
     var check: Bool?
     var danger = false
@@ -99,24 +99,21 @@ struct PopItem<Label: View, End: View>: View {
     @ViewBuilder var end: End
     @State private var hover = false
     @Environment(AppModel.self) private var model
-    @Environment(\.hoverWash) private var wash
 
     var body: some View {
         let h = row.map { $0 == model.panelMenus.highlight } ?? (hover || highlighted)
         Button(action: action) {
-            HStack(alignment: alignTop ? .top : .center, spacing: 10) {
+            HStack(alignment: alignTop ? .top : .center, spacing: Space.s) {
                 if let check {
-                    PanelIcon(name: .check, size: 14, color: Theme.fg).opacity(check ? 1 : 0).frame(width: 14)
+                    PanelIcon(name: .check, color: Theme.fg).opacity(check ? 1 : 0)
                 }
                 // the label takes the free width: no spacer gap after it when the row has no end
                 label.frame(maxWidth: .infinity, alignment: .leading)
                 end
             }
             .font(.text).foregroundStyle(danger ? Theme.replyNo : Theme.fg)
-            .padding(.horizontal, 10).padding(.vertical, alignTop ? 7 : 4)
-            .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.inner).fill(h ? wash : Color.clear))
-            .contentShape(Rectangle())
+            .padding(.vertical, alignTop ? 6 : Space.xs)
+            .menuRow(h)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0; if $0, let row { model.panelMenus.pointAt(row) } }
@@ -134,20 +131,29 @@ extension PopItem where End == EmptyView {
     }
 }
 
-/// `.pop .sec`: small fg3 heading, 8 above and 4 under; `indent` lines it up with the text after a check column.
+/// The heading of a part of a menu, the section label of everywhere else; `indent` lines it up with the text after a check column.
 struct PopSection: View {
     let text: String
     var indent = false
     var body: some View {
-        Text(text).font(.small).foregroundStyle(Theme.fg3).lineLimit(1).truncationMode(.tail)
-            .padding(.leading, indent ? 34 : 10).padding(.trailing, 10).padding(.top, 8).padding(.bottom, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.label).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle)
+            .padding(.leading, Space.s + (indent ? Dim.iconGlyphSmall + Space.s : 0)).padding(.trailing, Space.s)
+            .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
     }
 }
 
-/// `.pop .sep`
+/// A sentence in a menu that has no rows to show.
+struct PopHint: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.small).foregroundStyle(Theme.fg3).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Space.s).frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
+    }
+}
+
+/// The line between the parts of a menu.
 struct PopSep: View {
-    var body: some View { Rectangle().fill(Theme.hair).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 4) }
+    var body: some View { Hairline().padding(Space.xs) }
 }
 
 /// Title and a second line in fg3 (`.mt` with `.sub2`).
@@ -186,16 +192,16 @@ struct PanelMenuContent: View {
         let hl = model.panelMenus.highlight
         ForEach(model.panelMenus.places, id: \.self) { p in
             PopItem(alignTop: true, highlighted: hl == "menu:place:\(p.text)", action: { model.pickPlace(p.text) }) {
-                HStack(alignment: .top, spacing: 10) {
-                    PanelIcon(name: .pin, size: 15).padding(.top, 1)
+                HStack(alignment: .top, spacing: Space.s) {
+                    PanelIcon(name: .pin, size: Dim.iconGlyph).padding(.top, 1)
                     PopTwoLine(title: PanelMenuContent.highlight(p.title, q), sub: p.subtitle)
                 }
             }
         }
         PopSep()
         PopItem(highlighted: hl == "menu:asis", action: { model.pickPlace(model.panelMenus.placeQuery) }) {
-            HStack(spacing: 10) {
-                PanelIcon(name: .notes, size: 15)
+            HStack(spacing: Space.s) {
+                PanelIcon(name: .notes, size: Dim.iconGlyph)
                 Text("Use \u{201C}\(model.panelMenus.placeQuery)\u{201D} as written").foregroundStyle(Theme.fg2).lineLimit(1)
             }
         }
@@ -217,13 +223,14 @@ struct PanelChoiceList: View {
             if c.separated { PopSep() }
             if let s = c.section { PopSection(text: s, indent: c.check != nil) }
             PopItem(check: c.check, danger: c.danger, alignTop: !c.sub.isEmpty, row: c.key, action: { pick(c) }) {
-                HStack(alignment: c.sub.isEmpty ? .center : .top, spacing: 10) {
+                HStack(alignment: c.sub.isEmpty ? .center : .top, spacing: Space.s) {
                     if let m = c.mark { mark(m).padding(.top, c.sub.isEmpty ? 0 : 2) }
                     PopTwoLine(title: Text(c.title).font(.textTab), sub: c.sub)
                 }
             } end: {
                 if let v = c.value { Text(v).font(.small).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
-                if c.opens != nil { PanelIcon(name: .down, size: 12).rotationEffect(.degrees(-90)) }
+                if let k = c.shortcut { Keycap(text: k) }
+                if c.opens != nil { PanelIcon(name: .right) }
             }
         }
     }
@@ -251,32 +258,32 @@ struct PanelGuestMenu: View {
         let q = model.panelMenus.guestQuery
         let list = model.guestSuggestions(q)
         if q.trimmingCharacters(in: .whitespaces).isEmpty { PopSection(text: "Recent") }
-        else if list.isEmpty { PopSection(text: "Nobody found. Type a full address to invite it.").padding(.bottom, 4) }
+        else if list.isEmpty { PopHint(text: "Nobody found. Type a full address to invite it.") }
         ForEach(Array(list.enumerated()), id: \.element) { i, t in
             let key = "menu:guest:\(t.email)"
             PopItem(highlighted: model.panelMenus.highlight.map { $0 == key } ?? (i == 0), action: { model.addGuest(t) }) {
                 PopTwoLine(title: PanelMenuContent.highlight(t.name, q.trimmingCharacters(in: .whitespaces)), sub: t.email)
             } end: {
                 switch model.peopleSource(t) {
-                case .recent: PanelIcon(name: .history, size: 14).help("Recent guest")
-                case .contacts: PanelIcon(name: .contacts, size: 14).help("macOS Contacts")
-                case .google: PanelIcon(name: .google, size: 14).help("Google contacts")
+                case .recent: PanelIcon(name: .history).help("Recent guest")
+                case .contacts: PanelIcon(name: .contacts).help("macOS Contacts")
+                case .google: PanelIcon(name: .google).help("Google contacts")
                 }
             }
         }
         PopSep()
         if !model.services.contacts.isAllowed {
             PopItem(action: { model.closePanelMenu(); model.allowContacts() }) {
-                HStack(spacing: 10) { PanelIcon(name: .contacts, size: 15, color: Theme.fg2); Text("Allow Contacts access to find more people").foregroundStyle(Theme.fg2) }
+                HStack(spacing: Space.s) { PanelIcon(name: .contacts, size: Dim.iconGlyph, color: Theme.fg2); Text("Allow Contacts access to find more people").foregroundStyle(Theme.fg2) }
             }
         } else {
             // the legend of the source icons (mockup: recent, Contacts, Google)
-            HStack(spacing: 12) {
-                HStack(spacing: 4) { PanelIcon(name: .history, size: 12, color: Theme.fg3); Text("recent") }
-                HStack(spacing: 4) { PanelIcon(name: .contacts, size: 12, color: Theme.fg3); Text("Contacts") }
-                if !model.services.googlePeople.isEmpty { HStack(spacing: 4) { PanelIcon(name: .google, size: 12, color: Theme.fg3); Text("Google") } }
+            HStack(spacing: Space.m) {
+                HStack(spacing: Space.xs) { PanelIcon(name: .history); Text("recent") }
+                HStack(spacing: 4) { PanelIcon(name: .contacts); Text("Contacts") }
+                if !model.services.googlePeople.isEmpty { HStack(spacing: 4) { PanelIcon(name: .google); Text("Google") } }
             }
-            .font(.small).foregroundStyle(Theme.fg3).padding(.horizontal, 10).frame(height: 26)
+            .font(.small).foregroundStyle(Theme.fg3).padding(.horizontal, Space.s).frame(height: Dim.row)
         }
     }
 }

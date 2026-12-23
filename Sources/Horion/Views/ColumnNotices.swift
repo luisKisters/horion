@@ -38,9 +38,7 @@ private struct NoticeCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) { content }
             .padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
-            .shade(.raised)
+            .card()
     }
 }
 

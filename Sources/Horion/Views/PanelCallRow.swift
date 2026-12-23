@@ -26,14 +26,14 @@ struct PanelCallRow: View {
                     CopyLinkButton { model.copyCallLink(e) }
                 }
                 if let call {
-                    JoinBigButton(call: call) { model.joinCall(e) }.panelStop(.join, radius: Radius.control, inset: -2)
+                    JoinButton(call: call) { model.joinCall(e) }.panelStop(.join, inset: -3)
                 }
             } else if let gone, model.panelMenus.opened != .call {
                 line {
                     Text(gone.kind == .meet ? "Google Meet \(gone.code ?? "")" : gone.display).strikethrough().foregroundStyle(Theme.fg3).lineLimit(1)
                 } end: {
                     UnsentDot(removed: true)
-                    PanelIconButton(icon: .history, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.restoreCall() }.help("Keep the call").accessibilityLabel("Keep the call")
+                    IconButton(icon: .history, name: "Keep the call", small: true) { model.restoreCall() }
                         .panelStop(.callButton, radius: Radius.small, inset: 0)
                 }
             } else {
@@ -43,7 +43,7 @@ struct PanelCallRow: View {
     }
 
     private var remove: some View {
-        PanelIconButton(icon: .x, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.removeCall() }.help("Remove call").accessibilityLabel("Remove call")
+        IconButton(icon: .x, name: "Remove call", small: true) { model.removeCall() }
     }
 
     private func line<A: View, B: View>(@ViewBuilder _ text: () -> A, @ViewBuilder end: () -> B) -> some View {
@@ -52,38 +52,6 @@ struct PanelCallRow: View {
             HStack(spacing: 2) { end() }.padding(.trailing, PanelMetrics.smallIconBleed)
         }
         .frame(height: 20)
-    }
-}
-
-/// `.joinbig`: the whole width, a Primary button (`Dim.button`). design/call-link round 3: the filled ink Join (act fill, onAct 600 text, the call
-/// logo, "Join Google Meet") with the ⌘ J keycaps tinted into the fill.
-struct JoinBigButton: View {
-    let call: CallLink
-    let action: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            JoinFillLabel(call: call, hot: hover)
-        }
-        .buttonStyle(PressStyle(scale: 0.98))
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hover)
-        .help("Join \(call.name)  \u{2318}J")
-    }
-}
-
-/// The filled ink Join's face, shared by the event's Join and the right column's (design/call-link `.btn--fill.jw`).
-struct JoinFillLabel: View {
-    let call: CallLink
-    var height: CGFloat?
-    var hot = false
-    var body: some View {
-        HStack(spacing: 7) {
-            CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onKey)
-            Text(call.kind == .other ? "Join call" : "Join \(call.name)").font(.textSemibold).tracking(TypeTrack.text)
-            Keycap(text: "\u{2318}J", onAct: true)
-        }
-        .buttonFace(.primary, hot: hot, fullWidth: true, height: height)
     }
 }
 

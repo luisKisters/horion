@@ -227,7 +227,7 @@ private struct LaneGround: View {
                 guard more > 0 else { return }
                 let r = AllDayView.moreRect(0, fold, width)
                 if hot { cg.addPath(EventPainter.roundedPath(r, Radius.small)); cg.setFillColor(ink.hover); cg.fillPath() }
-                EventPainter.text(cg, "+\(more) more", .more, x: r.minX + EventPainter.textInset(width: r.width), top: r.minY, box: r.height, color: hot ? ink.fg : ink.fg2)
+                EventPainter.text(cg, "+\(more) more", .more, x: r.minX + EventPainter.textInset(width: r.width), top: r.minY, box: r.height, color: hot ? ink.fg : ink.fg3)
             }
         }
         .frame(width: width, height: height)

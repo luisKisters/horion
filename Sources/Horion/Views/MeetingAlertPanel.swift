@@ -153,14 +153,6 @@ struct MeetingAlertStack: View {
     }
 }
 
-private extension View {
-    func alertSurface() -> some View {
-        background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
-            .popShadow()
-    }
-}
-
 /// "2 more": shows the rest of the notifications.
 private struct MoreAlertsButton: View {
     @Environment(AppModel.self) private var model
@@ -171,7 +163,7 @@ private struct MoreAlertsButton: View {
                 .frame(maxWidth: .infinity).padding(.vertical, Space.s).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .alertSurface()
+        .surface()
     }
 }
 
@@ -188,8 +180,8 @@ struct MeetingAlertView: View {
             if alert.isInvitation { InvitationAnswers(event: alert.event) }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
-        .alertSurface()
+        .padding(Space.m)
+        .surface()
     }
 
     private var row: some View {
@@ -204,8 +196,12 @@ struct MeetingAlertView: View {
                     .buttonStyle(.plain)
                     .help("Open in Horion")
             }
-            MeetingCloseButton { model.closeMeetingAlert(alert) }
-            if alert.canJoin, let call = alert.call { MeetingJoinButton(alert: alert, call: call, showsKey: showsKey) }
+            IconButton(icon: .x, name: "Close notification") { model.closeMeetingAlert(alert) }
+            if alert.canJoin, let call = alert.call {
+                let key = model.settings.joinShortcut
+                HButton(title: "Join", kind: .primary, mark: .call(call.kind), keys: showsKey && key.on ? [key.display] : [],
+                        help: call.kind == .other ? "Join call" : "Join \(call.name)") { model.joinMeetingAlert(alert) }.fixedSize()
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -239,41 +235,5 @@ struct MeetingAlertView: View {
                 .lineLimit(1).truncationMode(.tail).frame(height: 14)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The Primary Join button: the call's logo, "Join", and on the top notification the Join key's cap.
-private struct MeetingJoinButton: View {
-    @Environment(AppModel.self) private var model
-    let alert: MeetingAlert
-    let call: CallLink
-    let showsKey: Bool
-    @State private var hover = false
-
-    var body: some View {
-        let key = model.settings.joinShortcut
-        Button { model.joinMeetingAlert(alert) } label: {
-            HStack(spacing: 7) {
-                CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onKey)
-                Text("Join").font(.textSemibold).tracking(TypeTrack.text)
-                if showsKey && key.on { Keycap(text: key.display, onAct: true) }
-            }
-            .buttonFace(.primary, hot: hover)
-        }
-        .buttonStyle(PressStyle(scale: 0.97))
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hover)
-        .fixedSize()
-        .help(call.kind == .other ? "Join call" : "Join \(call.name)")
-    }
-}
-
-/// The ghost ✕.
-private struct MeetingCloseButton: View {
-    let action: () -> Void
-    var body: some View {
-        PanelIconButton(icon: .x, action: action)
-            .help("Close")
-            .accessibilityLabel("Close notification")
     }
 }

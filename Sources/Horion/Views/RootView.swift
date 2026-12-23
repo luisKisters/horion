@@ -6,6 +6,9 @@ import HorionKit
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
+    /// "Increase contrast" of macOS changed: everything is drawn again with the other lines and greys.
+    @State private var strong = InkRGB.strongContrast
+
     var body: some View {
         let narrow = model.chromeState.narrow, open = model.rightColumnVisible
         ZStack(alignment: .trailing) {
@@ -33,7 +36,20 @@ struct RootView: View {
         .ignoresSafeArea()
         .preferredColorScheme(model.isPaper ? .light : .dark)
         .font(.text)
-        .onAppear { PanelClickAway.shared.install(model: model) }
+        .id(strong)
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification).receive(on: RunLoop.main)) { _ in
+            readContrast()
+        }
+        // also when the window opens again: closed, it hears nothing
+        .onAppear { PanelClickAway.shared.install(model: model); if !model.options.isHeadless { readContrast() } }
+    }
+
+    private func readContrast() {
+        let now = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        InkRGB.strongContrast = now
+        guard now != strong else { return }
+        model.gridState.scrollTarget = Double(model.gridScrollY)      // the grid that is drawn again starts where this one is
+        strong = now
     }
 }
 
@@ -47,14 +63,14 @@ struct AccessEmptyState: View {
             Text("They come from the Calendar app and stay on this Mac.")
                 .font(.text).foregroundStyle(Theme.fg2).padding(.top, 8)
             Group {
-                if model.authState == .notDetermined { PrimaryButton(title: "Allow access") { model.requestAccess() } }
-                else { PrimaryButton(title: "Open Privacy Settings") { model.openPrivacySettings() } }
+                if model.authState == .notDetermined { HButton(title: "Allow access", kind: .primary) { model.requestAccess() } }
+                else { HButton(title: "Open Privacy Settings", kind: .primary) { model.openPrivacySettings() } }
             }.padding(.top, Space.l)
             if model.services.google.config.clientID != nil {
                 HButton(title: "Continue with Google instead", kind: .ghost) { model.continueWithGoogle() }.padding(.top, Space.s)
             }
             HStack(spacing: 6) {
-                SFIcon(name: "lock", size: 11, color: Theme.fg3)
+                PanelIcon(name: .lock)
                 Text("System Settings, Privacy & Security, Calendars").font(.small).foregroundStyle(Theme.fg3)
             }.padding(.top, Space.l)
         }

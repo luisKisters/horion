@@ -60,6 +60,8 @@ public enum BlockText {
     public static let inlineTimeWidth = 120.0
     /// Narrower than this the time is the start only.
     public static let rangeWidth = 84.0
+    /// The same on a 12-hour clock: "10:30 AM–12:30 PM".
+    public static let rangeWidth12 = 122.0
     public static let thinBelow = 30.0
     /// Narrower than this a block is squeezed: one title line and no time when it is one line, else it wraps.
     public static let squeezedBelow = 66.0
@@ -73,12 +75,12 @@ public enum BlockText {
     ///   - isShort: an event of 15 minutes or less (shows only its start).
     ///   - continuesFromPrevious: the event began on an earlier day.
     public static func plan(height: Double, width: Double, isShort: Bool = false,
-                            continuesFromPrevious: Bool = false) -> BlockTextPlan {
+                            continuesFromPrevious: Bool = false, use24h: Bool = true) -> BlockTextPlan {
         let one = height < minTwo || width < wrapFrom
         let most = width < rangeWidth ? narrowLines : 2
         func fitting(_ room: Double) -> Int { one ? 1 : max(1, min(most, Int((room / titleLine).rounded(.down)))) }
         let lines = fitting(height - padTop - timeLine)
-        var time: BlockTextPlan.Time = continuesFromPrevious ? .until : (one || width < rangeWidth || isShort) ? .start : .range
+        var time: BlockTextPlan.Time = continuesFromPrevious ? .until : (one || width < (use24h ? rangeWidth : rangeWidth12) || isShort) ? .start : .range
         if one && width < inlineTimeWidth { time = .none }
         return BlockTextPlan(lines: one ? .one : .stacked, maxTitleLines: lines, titleLinesWithoutTime: fitting(height - padTop), time: time, centered: one && height < tallOne,
                              thin: width < thinBelow)

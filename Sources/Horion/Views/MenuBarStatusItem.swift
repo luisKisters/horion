@@ -185,7 +185,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         let m = model.menuBarMenu
         let lines = MenuBarMenu.lines(m, maxHeight: maxHeight)
-        let width = MenuBarRowView.width(for: lines)
+        let width = MenuBarRowView.width(for: lines, use24h: model.use24h)
         for (i, l) in lines.enumerated() {
             switch l {
             case .header(let t): menu.addItem(header(t, countdown: i == 0 ? m.focus?.text : nil))
@@ -232,7 +232,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let it = NSMenuItem(title: "\(r.start)\t\(r.title)", action: #selector(openEvent(_:)), keyEquivalent: "")
         it.target = self
         it.representedObject = r.event
-        let v = MenuBarRowView(content: .event(r), width: width)
+        let v = MenuBarRowView(content: .event(r), width: width, use24h: model.use24h)
         v.onClick = { [weak self] in self?.menu.cancelTracking(); self?.show(r.event) }
         v.onJoin = { [weak self] in self?.menu.cancelTracking(); self?.model.joinCall(r.event) }
         if r.join, let call = r.call { it.toolTip = "Join \(call.name)" }
@@ -248,11 +248,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// The day after, or the rows that did not fit: one row, its list in a submenu.
     private func fold(_ title: String, detail: String?, sections: [MenuBarMenuModel.Section], width: CGFloat) -> NSMenuItem {
         let it = NSMenuItem(title: title + (detail.map { "\t" + $0 } ?? ""), action: nil, keyEquivalent: "")
-        it.view = MenuBarRowView(content: .fold(title: title, detail: detail), width: width)
+        it.view = MenuBarRowView(content: .fold(title: title, detail: detail), width: width, use24h: model.use24h)
         let sub = NSMenu()
         sub.autoenablesItems = false
         sub.delegate = self
-        let w = MenuBarRowView.width(for: sections.flatMap { $0.rows.map(MenuBarLine.row) })
+        let w = MenuBarRowView.width(for: sections.flatMap { $0.rows.map(MenuBarLine.row) }, use24h: model.use24h)
         for s in sections {
             sub.addItem(header(s.title))
             for r in s.rows { sub.addItem(row(r, width: w)) }
@@ -355,10 +355,10 @@ final class MenuBarRowView: NSView {
     static let maxTitle: CGFloat = 220
     /// The menu's highlight inset and the text start, matching the native items around the rows.
     static let inset: CGFloat = 5, dotX: CGFloat = 14, timeX: CGFloat = 30, trailing: CGFloat = 14
-    static let timeWidth = max(width("all day", timeFont), width("00:00", timeFont))
-    static var titleX: CGFloat { timeX + timeWidth + 8 }
+    private static let timeWidth24 = max(width("all day", timeFont), width("00:00", timeFont)), timeWidth12 = max(timeWidth24, width("12:00 PM", timeFont))
+    static func timeWidth(_ use24h: Bool) -> CGFloat { use24h ? timeWidth24 : timeWidth12 }; static func titleX(_ use24h: Bool) -> CGFloat { timeX + timeWidth(use24h) + 8 }
 
-    let content: Content
+    let content: Content, use24h: Bool
     var onClick: (() -> Void)?
     /// The Join pill on a row of today with a call (design/mockup-v4 "Call logo and Join"); clicking it joins.
     var onJoin: (() -> Void)?
@@ -369,8 +369,8 @@ final class MenuBarRowView: NSView {
     static let pillHeight: CGFloat = 18, logoSize: CGFloat = 13
     static var pillWidth: CGFloat { 7 + logoSize + 4 + width("Join", pillFont) + 8 }
 
-    init(content: Content, width: CGFloat) {
-        self.content = content
+    init(content: Content, width: CGFloat, use24h: Bool) {
+        self.content = content; self.use24h = use24h
         if case .event(let r) = content, r.join, let call = r.call {
             let render = ImageRenderer(content: CallLogo(kind: call.kind, size: Self.logoSize, glyphColor: .black))
             render.scale = NSScreen.main?.backingScaleFactor ?? 2
@@ -390,15 +390,15 @@ final class MenuBarRowView: NSView {
     static func width(_ s: String, _ f: NSFont) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: f]).width) }
 
     /// One width for every row of a menu: the widest title (cut at `maxTitle`) plus its icon.
-    static func width(for lines: [MenuBarLine]) -> CGFloat {
+    static func width(for lines: [MenuBarLine], use24h: Bool) -> CGFloat {
         let widest = lines.map { l -> CGFloat in
             switch l {
             case .row(let r): return min(width(r.title, font), maxTitle) + (r.join && r.call != nil ? 12 + pillWidth : r.hint == nil ? 0 : 6 + 15) + chevronWidth + chevronGap
-            case .fold(let t, let d, _): return width(t, font) - (timeWidth + 8) + (d.map { 24 + width($0, smallFont) } ?? 0) + 20
+            case .fold(let t, let d, _): return width(t, font) - (timeWidth(use24h) + 8) + (d.map { 24 + width($0, smallFont) } ?? 0) + 20
             default: return 0
             }
         }.max() ?? 0
-        return ceil(titleX + max(widest, 120) + trailing)
+        return ceil(titleX(use24h) + max(widest, 120) + trailing)
     }
 
     /// The submenu arrow at the right edge, like a native item with a submenu. Returns its width.
@@ -439,8 +439,8 @@ final class MenuBarRowView: NSView {
             _ = text(r.start, Self.timeFont, dim, x: Self.timeX)
             let joins = logo != nil
             let right = bounds.width - Self.trailing - drawChevron(dim, mid: mid) - Self.chevronGap
-            let room = right - Self.titleX - (joins ? 12 + Self.pillWidth : r.hint == nil ? 0 : 21)
-            let w = text(r.title, Self.font, fg, x: Self.titleX, maxWidth: min(Self.maxTitle, room))
+            let titleX = Self.titleX(use24h), room = right - titleX - (joins ? 12 + Self.pillWidth : r.hint == nil ? 0 : 21)
+            let w = text(r.title, Self.font, fg, x: titleX, maxWidth: min(Self.maxTitle, room))
             if let logo {
                 pill = NSRect(x: right - Self.pillWidth, y: mid - Self.pillHeight / 2, width: Self.pillWidth, height: Self.pillHeight)
                 NSColor.white.withAlphaComponent(hl ? 1 : 0.92).setFill()
@@ -452,7 +452,7 @@ final class MenuBarRowView: NSView {
             } else if let hint = r.hint, let img = NSImage(systemSymbolName: hint == .call ? "video" : "person.2", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 10, weight: .regular)) {
                 let tinted = img.tinted(dim)
-                tinted.draw(in: NSRect(x: Self.titleX + w + 6, y: mid - tinted.size.height / 2, width: tinted.size.width, height: tinted.size.height))
+                tinted.draw(in: NSRect(x: titleX + w + 6, y: mid - tinted.size.height / 2, width: tinted.size.width, height: tinted.size.height))
             }
         case .fold(let title, let detail):
             _ = text(title, Self.font, detail == nil ? dim : fg, x: Self.timeX)

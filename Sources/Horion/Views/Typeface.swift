@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import SwiftUI
+import HorionKit
 
 /// Geist (the variable `Geist[wght].ttf`, 100–900, SIL OFL 1.1, `Resources/Fonts` with `Geist-OFL.txt`), registered for this process
 /// before anything renders. It is the only face of the UI (v11, locked 2026-11-20); the system menu bar keeps the system font.
@@ -99,6 +100,11 @@ enum Typeface {
         let d = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)
         return CTFontCreateWithFontDescriptor(d, k.size, nil)
     }
+}
+
+extension Fmt {
+    /// The column of start times in a list ("17:00", "12:30 PM", "all day"), 11 pt.
+    var timeColumn: CGFloat { use24h ? 36 : 52 }
 }
 
 // MARK: Type tokens (v11 design system, the locked "three" scale: 15 / 12 / 11, weights 400 / 500 / 600)

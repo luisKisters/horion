@@ -5,8 +5,8 @@ import HorionKit
 
 extension View {
     /// The tooltip of an icon button, and its name. The key after two spaces ("Close  esc") is not part of the name.
-    func named(_ tip: String) -> some View {
-        help(tip).accessibilityLabel(tip.components(separatedBy: "  ")[0])
+    func named(_ tip: String, tooltip: Bool = true) -> some View {
+        help(tooltip ? tip : "").accessibilityLabel(tip.components(separatedBy: "  ")[0])
     }
 
     /// Gives every event drawn in a canvas an element of its own, at its place in the canvas. `id`: of the drawn block; an event over

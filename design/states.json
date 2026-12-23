@@ -74,6 +74,7 @@
       "mockup": "edit-recurring"
     },
     "toast": {},
+    "toast-long": {},
     "empty-access": {},
     "create-event": {},
     "call-link": {},

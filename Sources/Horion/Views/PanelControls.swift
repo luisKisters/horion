@@ -20,35 +20,6 @@ enum PanelMetrics {
 
 enum PanelFocus: Hashable { case title, date, start, end, place, guest, video, notes }
 
-/// `.in`: a field that looks like text until hovered (wash) or focused (window colour, 1.5 pt ring).
-/// Its text stays on the column line: the 7 pt padding hangs out to the left.
-struct PanelInputChrome: ViewModifier {
-    var focused: Bool
-    var editable: Bool
-    var bad = false
-    var hang = true
-    var height: CGFloat? = 26
-    @State private var hover = false
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, 7)
-            .frame(height: height)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(focused ? Theme.raised : (hover && editable ? Theme.hoverRail : Color.clear)))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(bad ? Theme.live : (focused ? Theme.focus : Color.clear), lineWidth: 1.5))
-            .padding(.vertical, 1)
-            .padding(.leading, hang ? -7 : 0)
-            .onHover { hover = $0 }
-            .animation(Motion.fast, value: hover)
-            .animation(Motion.fast, value: focused)
-    }
-}
-
-extension View {
-    func panelInput(focused: Bool, editable: Bool, bad: Bool = false, hang: Bool = true, height: CGFloat? = 26) -> some View {
-        modifier(PanelInputChrome(focused: focused, editable: editable, bad: bad, hang: hang, height: height))
-    }
-}
-
 extension View {
     /// Placeholder in fg3 at regular weight (a TextField prompt takes the field's font and the system colour).
     func panelPlaceholder(_ text: String, when empty: Bool, font: Font = .text) -> some View {
@@ -115,7 +86,7 @@ struct PanelCommitField: View {
                         .panelPlaceholder(placeholder ?? "", when: placeholder != nil && text.isEmpty)
                 }
             }
-        .panelInput(focused: focused && editable, editable: editable, bad: bad, hang: !centered)
+        .frame(height: 20).editorField(focused: focused, editable: editable, bad: bad, hang: centered ? [] : .leading)
         .modifier(PanelShake(travel: shakes))
         .onAppear { text = value }
         .onChange(of: value) { _, v in if !focused || !editable || accepted { text = v; accepted = false } }
@@ -149,79 +120,47 @@ struct PanelSwitch: View {
     /// The keyboard is on it: a 2 pt focus ring around the track, 2 pt out.
     var focused = false
     let action: () -> Void
-    @State private var hover = false
     /// A 26 x 16 track without an edge, ink when on; a 12 pt knob
-    /// that travels 10; the label in `small` fg2, fg1 under the pointer. An empty label leaves the switch alone.
+    /// that travels 10. An empty label leaves the switch alone.
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 ZStack(alignment: .leading) {
                     Capsule().fill(isOn ? Theme.act : Theme.switchOff)
                         .frame(width: 26, height: 16)
-                        .overlay { if focused { Capsule().strokeBorder(Theme.focus, lineWidth: 2).padding(-3) } }
+                        .focusRing(focused, radius: 8)
                     Circle().fill(isOn ? Theme.onAct : Theme.knob).frame(width: 12, height: 12).offset(x: isOn ? 12 : 2)
                 }
-                if !label.isEmpty { Text(label).font(.small).foregroundStyle(hover ? Theme.fg : Theme.fg2) }
+                if !label.isEmpty { Text(label).font(.text).foregroundStyle(Theme.fg) }
             }
             .frame(height: 26).contentShape(Rectangle())
             .animation(Motion.base, value: isOn)
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
         // A Toggle as its representation has no element of its own in the window's tree: nobody could find the switch.
         .accessibilityAddTraits(.isToggle).accessibilityValue(isOn ? "On" : "Off")
     }
 }
 
-/// `.ibtn`: 26 pt square, radius 6, fg2, a Ghost: the hover fill of the shade it sits on.
-struct PanelIconButton: View {
-    let icon: PanelIcon.Name
-    var size = Dim.iconButton
-    var glyph = Dim.iconGlyph
-    let action: () -> Void
-    @State private var hover = false
-    @Environment(\.hoverWash) private var wash
-    var body: some View {
-        Button(action: action) {
-            PanelIcon(name: icon, size: glyph, color: hover ? Theme.fg : Theme.fg2)
-                .frame(width: size, height: size)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : Color.clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hover)
-    }
-}
-
-/// design/call-link round 3 `.cp--sm`: a small copy icon (22 pt, fg3, no fill until hovered), always shown. Hovering shows a
+/// design/call-link round 3 `.cp--sm`: a small copy icon, always shown. Hovering shows a
 /// "Copy link" tip above it; a click copies and turns the icon into a check, with the tip saying "Copied", for 1.5 s.
 struct CopyLinkButton: View {
     let copy: () -> Bool
     @State private var hover = false
-    @Environment(\.hoverWash) private var wash
     @State private var copiedAt: Date?
     static let feedback: TimeInterval = 1.5
 
     var body: some View {
         let copied = copiedAt != nil
         let tip = copied ? "Copied" : "Copy link"
-        Button {
+        IconButton(icon: copied ? .check : .copy, name: tip, small: true, tooltip: false) {
             guard copy() else { return }
             let now = Date()
             copiedAt = now
             after(Self.feedback) { if copiedAt == now { copiedAt = nil } }
-        } label: {
-            PanelIcon(name: copied ? .check : .copy, size: Dim.iconGlyphSmall, color: hover || copied ? Theme.fg : Theme.fg3)
-                .frame(width: Dim.iconButtonSmall, height: Dim.iconButtonSmall)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : Color.clear))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(PressStyle())
         .onHover { hover = $0 }
         .iconTip(hover || copied ? tip : nil, .topTrailing)
-        .animation(Motion.fast, value: hover)
-        .accessibilityLabel(tip)
     }
 }
 
@@ -231,10 +170,10 @@ extension View {
         overlay(alignment: edge) {
             if let text {
                 Text(text).font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg).fixedSize()
-                    .padding(.horizontal, 7).frame(height: 20)
+                    .padding(.horizontal, 6).frame(height: 20)
                     .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
                     .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.raised))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Theme.hair2, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
                     .offset(x: edge == .topTrailing ? 4 : 0, y: edge.vertical == .top ? -(20 + 6) : 20 + 6)
                     .allowsHitTesting(false).accessibilityHidden(true)
                     .transition(.opacity)
@@ -250,18 +189,16 @@ extension View {
 struct PanelStopMark: ViewModifier {
     @Environment(AppModel.self) private var model
     let stop: PanelStop
-    var radius: CGFloat = Radius.row
-    var inset: CGFloat = -3
+    var radius: CGFloat = Radius.control
+    /// Of a button. Nil: a row or a value, whose ring is where its hover fill is.
+    var inset: CGFloat?
 
     func body(content: Content) -> some View {
         let ring = model.panelMenus.stop == stop && !stop.isText
         let letter = model.panelMenus.jumpLetters ? stop.jumpLetter : nil
         content
-            .overlay {
-                if ring {
-                    RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.focus, lineWidth: 2).padding(inset).allowsHitTesting(false)
-                }
-            }
+            .focusRing(ring && inset != nil, radius: radius, inset: inset ?? 0)
+            .overlay { if ring && inset == nil { Color.clear.focusRing(true, inset: 0).padding(.horizontal, -Space.s).padding(.vertical, -Space.xs) } }
             .overlay(alignment: .topLeading) {
                 if let letter {
                     Text(String(letter).uppercased()).font(.smallTabSemibold).foregroundStyle(Theme.window)
@@ -277,7 +214,7 @@ struct PanelStopMark: ViewModifier {
 }
 
 extension View {
-    func panelStop(_ s: PanelStop, radius: CGFloat = Radius.row, inset: CGFloat = -3) -> some View {
+    func panelStop(_ s: PanelStop, radius: CGFloat = Radius.control, inset: CGFloat? = nil) -> some View {
         modifier(PanelStopMark(stop: s, radius: radius, inset: inset))
     }
 }

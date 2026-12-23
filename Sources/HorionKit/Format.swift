@@ -32,8 +32,12 @@ public struct Fmt: Sendable {
         return "\(h12):\(pad(mm)) \(h < 12 ? "AM" : "PM")"
     }
 
-    /// "05:00" style hour label for the grid gutter.
-    public func hourLabel(_ hour: Int) -> String { time(minutes: hour * 60) }
+    /// Times in the hour gutter, which has room for five figures. 12-hour clock: "5 PM" on an hour, else "5:15" (the hours around it say AM or PM).
+    public func gutter(minutes m: Int) -> String {
+        if use24h { return time(minutes: m) }
+        let t = time(minutes: m)
+        return m % 60 == 0 ? t.replacingOccurrences(of: ":00", with: "") : String(t.prefix { $0 != " " })
+    }
 
     public func timeRange(_ s: Date, _ e: Date) -> String { "\(time(s))\u{2013}\(time(e))" }
 

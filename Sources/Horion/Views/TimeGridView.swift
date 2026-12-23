@@ -121,7 +121,7 @@ private struct GutterPicture: View, @MainActor Equatable {
     }
 
     var body: some View {
-        let nowY = nowMinute.map { g.yPos($0) }, nowText = nowMinute.map { fmt.time(minutes: $0) } ?? ""
+        let nowY = nowMinute.map { g.yPos($0) }, nowText = nowMinute.map { fmt.gutter(minutes: $0) } ?? ""
         Canvas { ctx, size in
             let ink = EventPainter.Ink.of(dark)
             let right = size.width
@@ -134,14 +134,14 @@ private struct GutterPicture: View, @MainActor Equatable {
                     if y - lastY < 20 { continue }
                     lastY = y
                     if let nm = nowMinute, abs(h * 60 - nm) <= 20 { continue }
-                    let s = TextCache.time(fmt, minutes: h * 60)
+                    let s = TextCache.gutter(fmt, minutes: h * 60)
                     let w = TextCache.line(s, .hour).width
                     EventPainter.text(cg, s, .hour, x: right - 8 - w, top: y - 7, box: 14, color: ink.hourLabel)
                 }
                 cg.restoreGState()
                 if let ny = nowY, ![anchor, hover].contains(where: { $0.map { abs(g.yPos($0) - ny) < 17 } ?? false }) { pill(cg, nowText, .hourBold, y: ny, right: right - 4, fill: ink.live, color: ink.onLive) }
-                if let m = anchor { pill(cg, TextCache.time(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
-                if let m = hover { pill(cg, TextCache.time(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
+                if let m = anchor { pill(cg, TextCache.gutter(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
+                if let m = hover { pill(cg, TextCache.gutter(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
             }
         }
         .allowsHitTesting(false)
