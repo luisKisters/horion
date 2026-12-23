@@ -56,8 +56,8 @@ extension GoogleStore {
 }
 
 extension GoogleCalendarAPI {
-    /// This and following: a new series from `start` with the change, then the old one ends the second before `cut`. Returns the new one.
-    func split(_ cal: String, series master: String, at cut: Date, change: GEvent, start: GDateTime, end: GDateTime, defaults: [GReminder], zone: TimeZone, notify: Bool) async throws -> GEvent {
+    /// This and following: a new series from the moved occurrence with the change, then the old one ends the second before `cut`. Returns the new one.
+    func split(_ cal: String, series master: String, at cut: Date, change: GEvent, shift: SeriesShift, defaults: [GReminder], zone: TimeZone, notify: Bool) async throws -> GEvent {
         let m = try await get(calendarID: cal, eventID: master)
         let lines = m.recurrence ?? []
         var past = 0
@@ -66,7 +66,13 @@ extension GoogleCalendarAPI {
             let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
             past = RRule.positions(instances: try await instanceCount(calendarID: cal, eventID: master, before: cut, zone: rz), lines: lines, before: cut, zone: rz)
         }
-        let made = GoogleMapping.following(m, change: GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), start: start, end: end, past: past)
+        var change = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), first = shift.new
+        if let r = try GoogleMapping.moved(m, by: shift, following: true, newRule: change.recurrence != nil) {
+            first = r.event
+            if let lines = r.lines { change.recurrence = RRule.counted(lines, minus: past) }
+        }
+        let (start, end) = GoogleMapping.times(first, zone: shift.math.timeZone)
+        let made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
         let g = try await insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
         do {
             try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)

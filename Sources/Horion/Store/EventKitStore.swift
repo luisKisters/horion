@@ -235,7 +235,7 @@ final class EventKitStore: CalendarStore {
         // what the fields cannot hold (a count, "first Monday", days of the month ...): kept as text, so the rule is read-only
         var parts: [String] = []
         if let n = r.recurrenceEnd?.occurrenceCount, n > 0 { parts.append("COUNT=\(n)") }
-        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && f != .weekly) {
+        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && (f != .weekly || !parts.isEmpty)) {
             let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
             parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
         }
@@ -243,6 +243,8 @@ final class EventKitStore: CalendarStore {
                        ("BYYEARDAY", r.daysOfTheYear), ("BYSETPOS", r.setPositions)] {
             if let v, !v.isEmpty { parts.append(k + "=" + v.map { "\($0)" }.joined(separator: ",")) }
         }
+        if !parts.isEmpty, r.interval > 1 { parts.append("INTERVAL=\(r.interval)") }
+        if !parts.isEmpty, let u = x.until { parts.append("UNTIL=" + RRule.stamp(u)) }
         if !parts.isEmpty { x.original = ["RRULE:" + (["FREQ=" + f.rawValue.uppercased()] + parts).joined(separator: ";")] }
         return x
     }
@@ -254,6 +256,19 @@ final class EventKitStore: CalendarStore {
         return EKRecurrenceRule(recurrenceWith: f, interval: r.interval, daysOfTheWeek: days.isEmpty ? nil : days, daysOfTheMonth: nil,
                                 monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
                                 end: r.until.map { EKRecurrenceEnd(end: $0) })
+    }
+
+    /// A rule from its line, also one that the fields of `Recurrence` cannot hold.
+    nonisolated static func rule(line: String) -> EKRecurrenceRule {
+        guard let r = RRule.parse(line) else { return rule(Recurrence(frequency: .weekly)) }
+        let kv = Dictionary(RRule.parts(line).map { ($0.key, $0.value) }, uniquingKeysWith: { $1 }), simple = rule(r)
+        func numbers(_ key: String) -> [NSNumber]? { kv[key]?.split(separator: ",").compactMap { Int($0).map { NSNumber(value: $0) } } }
+        let days = kv["BYDAY"]?.split(separator: ",").compactMap { d in
+            RRule.days.firstIndex(of: String(d.suffix(2))).flatMap { EKWeekday(rawValue: $0 + 1) }.map { EKRecurrenceDayOfWeek($0, weekNumber: Int(d.dropLast(2)) ?? 0) }
+        }
+        return EKRecurrenceRule(recurrenceWith: simple.frequency, interval: r.interval, daysOfTheWeek: days, daysOfTheMonth: numbers("BYMONTHDAY"), monthsOfTheYear: numbers("BYMONTH"),
+                                weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: numbers("BYSETPOS"),
+                                end: kv["COUNT"].flatMap(Int.init).map { EKRecurrenceEnd(occurrenceCount: $0) } ?? simple.recurrenceEnd)
     }
 
     // MARK: Writing
@@ -271,13 +286,11 @@ final class EventKitStore: CalendarStore {
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
-            var shifted = event
-            (shifted.start, shifted.end) = SeriesShift.first(master.startDate, allDay: master.isAllDay, old: convert(ek), new: event, math: math)
-            apply(shifted, to: master)
+            try apply(event, to: master, series: ek, first: convert(master).start)
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             return convert(master)
         }
-        apply(event, to: ek)
+        if span == .future, ek.hasRecurrenceRules { try apply(event, to: ek, series: ek, first: nil) } else { apply(event, to: ek) }
         try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true) }
         return convert(ek)
     }
@@ -327,6 +340,24 @@ final class EventKitStore: CalendarStore {
             }
         }
         onChange?()
+    }
+
+    /// All events, or this and following: the days and the rule move as the occurrence `one` did. `first`: the series' first event;
+    /// nil: the series goes on from `one`.
+    private func apply(_ e: CalendarEvent, to ek: EKEvent, series one: EKEvent, first: Date?) throws {
+        let old = convert(one), allDay = ek.isAllDay, zone = ek.timeZone ?? TimeZone(identifier: e.timeZoneID) ?? math.timeZone
+        let place = one.occurrenceDate.map { allDay ? math.startOfDay($0) : $0 }
+        let shift = SeriesShift(old: old, new: e, place: place, math: math)
+        let rules = old.recurrence == e.recurrence ? old.recurrence.map { RRule.lines($0, zone: zone) } ?? [] : []
+        var e = e
+        let r = try shift.moved(first: first, allDay: allDay, zone: zone, rules: rules)
+        (e.start, e.end) = (r.start, r.end)
+        var new = r.rules == rules ? nil : r.rules.first
+        if first == nil, let line = new, RRule.hasCount([line]), let start = one.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }).map({ convert($0).start }) {
+            new = RRule.counted([line], minus: shift.count(first: start, allDay: allDay, zone: zone, rule: rules[0])).first
+        }
+        apply(e, to: ek)
+        if let new { ek.recurrenceRules = [Self.rule(line: new)] }
     }
 
     private func apply(_ e: CalendarEvent, to ek: EKEvent) {

@@ -1,0 +1,2 @@
+- 2026-12-23 | ticket | high | recurring events | An event moved to another weekday with "All events" or "This and following" kept the old weekday in its rule, on Google and in macOS calendars (HORION-82) | fixed: yes, with tests
+- 2026-12-23 | ticket | medium | recurring events | A macOS rule with a number of times lost its weekdays when it was read as text | fixed: yes, with a test
