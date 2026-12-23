@@ -306,6 +306,67 @@ struct ShortcutTests {
     }
 }
 
+/// The same keys on other keyboards. A line is a key: its code, what it types, with ⇧, with ⌘ (as Apple's layouts have it).
+@Suite("Shortcuts on other keyboards")
+struct KeyboardLayoutTests {
+    enum Layout: String, CaseIterable { case us, german, french, russian }
+    struct Key { var code: UInt16, plain: String, shift: String, command: String }
+    static let keys: [Layout: [Key]] = [
+        .us: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 6, plain: "z", shift: "Z", command: "z"),
+              Key(code: 13, plain: "w", shift: "W", command: "w"), Key(code: 46, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+              Key(code: 20, plain: "3", shift: "#", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: ",", shift: "<", command: ","),
+              Key(code: 44, plain: "/", shift: "?", command: "/"), Key(code: 47, plain: ".", shift: ">", command: "."), Key(code: 33, plain: "[", shift: "{", command: "["),
+              Key(code: 24, plain: "=", shift: "+", command: "="), Key(code: 27, plain: "-", shift: "_", command: "-")],
+        .german: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 16, plain: "z", shift: "Z", command: "z"),
+                  Key(code: 13, plain: "w", shift: "W", command: "w"), Key(code: 46, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+                  Key(code: 20, plain: "3", shift: "\u{A7}", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: ",", shift: ";", command: ","),
+                  Key(code: 26, plain: "7", shift: "/", command: "7"), Key(code: 27, plain: "\u{DF}", shift: "?", command: "\u{DF}"), Key(code: 47, plain: ".", shift: ":", command: "."),
+                  Key(code: 33, plain: "\u{FC}", shift: "\u{DC}", command: "\u{FC}"), Key(code: 30, plain: "+", shift: "*", command: "+"), Key(code: 44, plain: "-", shift: "_", command: "-"),
+                  Key(code: 6, plain: "y", shift: "Y", command: "y")],
+        .french: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 13, plain: "z", shift: "Z", command: "z"),
+                  Key(code: 6, plain: "w", shift: "W", command: "w"), Key(code: 41, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+                  Key(code: 20, plain: "\"", shift: "3", command: "\""), Key(code: 18, plain: "&", shift: "1", command: "&"), Key(code: 46, plain: ",", shift: "?", command: ","),
+                  Key(code: 47, plain: ":", shift: "/", command: ":"), Key(code: 43, plain: ";", shift: ".", command: ";"), Key(code: 19, plain: "\u{E9}", shift: "2", command: "\u{E9}")],
+        .russian: [Key(code: 17, plain: "\u{435}", shift: "\u{415}", command: "t"), Key(code: 40, plain: "\u{43B}", shift: "\u{41B}", command: "k"), Key(code: 6, plain: "\u{44F}", shift: "\u{42F}", command: "z"),
+                   Key(code: 13, plain: "\u{446}", shift: "\u{426}", command: "w"), Key(code: 46, plain: "\u{44C}", shift: "\u{42C}", command: "m"), Key(code: 3, plain: "\u{430}", shift: "\u{410}", command: "f"),
+                   Key(code: 20, plain: "3", shift: "\u{2116}", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: "\u{431}", shift: "\u{411}", command: ","),
+                   Key(code: 44, plain: "/", shift: "?", command: "/"), Key(code: 47, plain: "\u{44E}", shift: "\u{42E}", command: ".")],
+    ]
+    func press(_ l: Layout, _ code: UInt16, cmd: Bool = false, shift: Bool = false) -> ShortcutAction? {
+        let k = Self.keys[l]!.first { $0.code == code }!
+        return ShortcutResolver.resolve(KeyInput(characters: shift ? k.shift : k.plain, keyCode: code, command: cmd, shift: shift, withCommand: k.command), textFocused: false)
+    }
+
+    @Test(arguments: Layout.allCases) func lettersAndCommandKeysWorkEverywhere(_ l: Layout) {
+        #expect(press(l, 17) == .today && press(l, 40) == .previousPeriod && press(l, 3) == .meetWith)
+        #expect(press(l, l == .french ? 6 : 13) == .viewWeek && press(l, l == .french ? 41 : 46) == .viewMonth)
+        #expect(press(l, 40, cmd: true) == .commandMenu && press(l, 3, cmd: true) == .searchEvents)
+        let z: UInt16 = switch l { case .german: 16; case .french: 13; default: 6 }
+        #expect(press(l, z, cmd: true) == .undo && press(l, z, cmd: true, shift: true) == nil)
+        #expect(press(l, l == .french ? 46 : 43, cmd: true) == .settings)
+        #expect(press(l, 18, cmd: true, shift: l == .french) == .mainWindow)
+    }
+
+    @Test func signsAndDigitsAreWhereTheKeyboardHasThem() {
+        #expect(press(.us, 44) == .searchEvents && press(.us, 44, shift: true) == .showShortcuts)
+        #expect(press(.german, 26, shift: true) == .searchEvents, "/ is ⇧7")
+        #expect(press(.german, 27, shift: true) == .showShortcuts && press(.german, 26) == .viewDays(7))
+        #expect(press(.french, 47, shift: true) == .searchEvents && press(.french, 46, shift: true) == .showShortcuts)
+        #expect(press(.russian, 44) == .searchEvents && press(.russian, 44, shift: true) == .showShortcuts)
+        #expect(press(.us, 47) == .goToDate && press(.german, 47) == .goToDate && press(.french, 43, shift: true) == .goToDate && press(.russian, 47) == .goToDate)
+        #expect(press(.us, 20) == .viewDays(3) && press(.german, 20) == .viewDays(3) && press(.russian, 20) == .viewDays(3))
+        #expect(press(.french, 20, shift: true) == .viewDays(3) && press(.french, 19, shift: true) == .viewDays(2))
+        #expect(press(.us, 20, shift: true) == nil && press(.german, 20, shift: true) == nil)
+    }
+
+    /// Horion gives [ ] + - and a bare comma no meaning. The keys at their US places on other keyboards must not get one either.
+    @Test func otherSignsDoNothing() {
+        for (l, codes) in [(Layout.us, [33, 24, 27, 43]), (.german, [33, 30, 44, 43]), (.french, [46])] as [(Layout, [UInt16])] {
+            for c in codes { #expect(press(l, c) == nil, "\(l) \(c)") }
+        }
+    }
+}
+
 @Suite("Free slot")
 struct FreeSlotTests {
     @Test func skipsBusyBlocks() {

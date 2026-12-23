@@ -17,6 +17,7 @@ extension AppModel {
         if let d = draft, selectedEventID != d.id { settleDraft() }
         guard column != old else { return }
         if old == .search {
+            keyWait = nil      // its field does not come any more
             chromeState.columnQuery = ""
             chromeState.searchFocused = false
             chromeState.searchMoved = nil

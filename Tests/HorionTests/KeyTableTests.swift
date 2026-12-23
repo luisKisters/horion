@@ -9,8 +9,8 @@ import HorionKit
 @Suite("Keys and the column's modes")
 struct KeyTableTests {
     func event(_ m: AppModel, _ title: String) -> CalendarEvent { m.layout.timed.flatMap { $0 }.first { $0.event.title == title }!.event }
-    func draft(_ m: AppModel, title: String = "") -> CalendarEvent {
-        let s = m.math.date(on: m.visibleDays[3], minutes: 15 * 60)
+    func draft(_ m: AppModel, title: String = "", day: Int = 3) -> CalendarEvent {
+        let s = m.math.date(on: m.visibleDays[day], minutes: 15 * 60)
         let e = m.createEvent(start: s, end: s.addingTimeInterval(3600))!
         if !title.isEmpty { m.updateSelected { $0.title = title } }
         return e
@@ -194,6 +194,59 @@ struct KeyTableTests {
         #expect(m.column == .agenda && m.keyState() == .rest)
         m.setColumnQuery("walk")
         #expect(!m.columnResults.flatMap(\.events).contains { $0.id == e.id })
+    }
+
+    @Test func leavingTheSearchDoesNotKeepKeysWaitingForItsField() {
+        let m = makeModelV4()
+        m.focusColumnSearch()
+        m.keyWait = KeyWait(from: nil, until: .infinity)
+        m.run(.today)
+        #expect(m.column == .search, "the search goes on under the menu's command")
+        m.endSearch()
+        #expect(m.keyWait == nil)
+    }
+
+    /// ⌥→ in day view takes a new event without a title to the next day; it used to be dropped there.
+    @Test func optionArrowsTakeANewEventToAnotherDay() {
+        let m = makeModelV4()
+        m.setMode(.day)
+        let e = m.createEvent(start: m.math.date(on: m.visibleStart, minutes: 600), end: m.math.date(on: m.visibleStart, minutes: 660))!
+        m.nudgeSelected(dx: 1, dy: 0)
+        #expect(m.draft?.id == e.id && m.selectedEventID == e.id && m.visibleStart == m.math.startOfDay(m.math.addDays(e.start, 1)))
+        m.setMode(.custom(3))
+        let next = draft(m, day: 0)
+        for _ in 0..<3 { m.nudgeSelected(dx: 1, dy: 0) }
+        #expect(m.draft?.id == next.id && m.visibleDays.last == m.math.startOfDay(m.draft!.start), "as far as needed")
+    }
+
+    @Test func escEndsANewAllDayEventThatIsStillDragged() {
+        let m = makeModelV4(), d = m.visibleDays
+        m.dragAllDay(anchor: d[1], to: d[1], begin: true)
+        m.dragAllDay(anchor: d[1], to: d[2], begin: false)
+        m.press(.escape)
+        m.dragAllDay(anchor: d[1], to: d[3], begin: false)
+        #expect(m.draft == nil && m.column == .agenda)
+    }
+
+    @Test func overASheetTheMenuBarKeepsItsKeys() {
+        let m = makeModelV4()
+        func taken(_ c: String, command: Bool) -> Bool { KeyRouter().handle(KeyInput(characters: c, command: command), typing: false, window: nil, model: m) }
+        for o in [Overlay.settings, .shortcuts, .deleteRecurring(event(m, "Club committee").id)] {
+            m.overlay = o
+            for c in ["q", "h", "w", "m"] { #expect(!taken(c, command: true), "⌘\(c)") }
+            #expect(taken("q", command: false) && taken("w", command: false) && m.overlay == o)
+        }
+    }
+
+    /// The menu and the key are one action.
+    @Test func goToTodayLeavesTheEventOpenAsTDoes() {
+        let m = makeModelV4()
+        let e = event(m, "Club committee")
+        for id in [CommandID.today, .nextPeriod] {
+            m.select(eventID: e.id)
+            m.run(id)
+            #expect(m.selectedEventID == e.id)
+        }
     }
 
     @Test func searchOverTheDayListTakesTheKeys() {

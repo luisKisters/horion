@@ -358,12 +358,12 @@ extension AppModel {
     func dragAllDay(anchor: Date, to day: Date, begin: Bool) {
         let start = math.startOfDay(min(anchor, day))
         let end = math.addDays(math.startOfDay(max(anchor, day)), 1)
-        if begin || draft == nil || draft?.isAllDay != true || draftEventID != selectedEventID {
+        if begin {
             gridState.dayList = nil
             // nil: a draft with guests asks first, and this drag must not stretch that one
             guard overlay == nil, createEvent(start: start, end: end, allDay: true) != nil else { return }
             gridState.draftMadeAt = ProcessInfo.processInfo.systemUptime
-        } else if overlay == nil, draft?.start != start || draft?.end != end {
+        } else if overlay == nil, let d = draft, d.isAllDay, d.id == selectedEventID, d.start != start || d.end != end {      // Esc has dropped it: none
             updateSelected { $0.start = start; $0.end = end }
         }
     }
