@@ -4,7 +4,7 @@ import HorionKit
 /// Repeating events: their rules, which Google keeps on the series' main event only, the undo of a deleted series, and the calls that
 /// cut a series in two.
 extension GoogleStore {
-    /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
+    /// What a delete took away: one event or a series. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
     struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
 
     /// Where an event is at Google when it is no longer in the list: an older one whose piece was let go is known by its own id. A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
@@ -14,15 +14,26 @@ extension GoogleStore {
         return (String(key[..<slash]), String(key[key.index(after: slash)...]))
     }
 
-    /// Google keeps a deleted event as "cancelled": the series is confirmed again, or gets its old rule back. Nobody is emailed.
+    /// Google keeps a deleted event as "cancelled": the event or the series is confirmed again, or gets its old rule back. Nobody is emailed.
     func restoreDeletedSeries(_ event: CalendarEvent) {
         guard let d = deletedSeries[event.id] else { return }
-        guard d.taken else { deletedSeries[event.id]?.undone = true; return }     // the delete's own answer starts the undo
+        guard d.taken else {
+            // the delete's own answer starts the undo; it shows at once
+            deletedSeries[event.id]?.undone = true
+            for e in d.events { openWrites[e.id]?.event = e }
+            rebuild(); onChange?()
+            return
+        }
         deletedSeries[event.id] = nil
         for g in d.items { upsert(d.cal, g) }
         let api = api, back = GEvent(status: "confirmed", recurrence: d.rule)
         run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) },
-            shows: Dictionary(d.events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] _ in self?.scheduleResync() },
+            shows: Dictionary(d.events.map { ($0.id, list[$0.id] ?? $0) }, uniquingKeysWith: { a, _ in a }),
+            report: { [weak self] why in if let why { self?.onError?("\u{201C}\(event.title.isEmpty ? "(No title)" : event.title)\u{201D} is still deleted: \(why)") } },
+            done: { [weak self] g in
+                if d.items.count == 1, d.items[0].id == g.id { self?.upsert(d.cal, g) }     // one event: as Google has it now
+                self?.scheduleResync()
+            },
             failed: { [weak self] in for g in d.items { if let id = g.id { self?.removeG(d.cal, id) } } })
         rebuild()
         onChange?()

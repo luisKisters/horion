@@ -150,11 +150,7 @@ public enum EventKitMapping {
     public static func reminders(alarms: [RawAlarm]) -> [Int] {
         Array(Set(alarms.filter(isReminder).map { Int((-$0.relativeOffset / 60).rounded()) })).sorted()
     }
-    /// EventKit stores relative alarms as offsets in seconds, negative before the start. Alarms after the start are dropped.
-    public static func reminders(alarmOffsetSeconds: [Double]) -> [Int] {
-        reminders(alarms: alarmOffsetSeconds.map { RawAlarm(relativeOffset: $0) })
-    }
-    /// One alarm offset per reminder.
+    /// One alarm offset per reminder: seconds, negative before the start.
     public static func alarmOffsets(reminders: [Int]) -> [Double] { reminders.map { -Double($0) * 60 } }
 
     /// What saving `reminders` does to an event's alarms: nil when they already give these reminders (nothing is rewritten, so

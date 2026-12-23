@@ -1,0 +1,174 @@
+import Testing
+import Foundation
+import EventKit
+import HorionKit
+@testable import Horion
+
+@MainActor
+@Suite("Undo and edits keep what an event had")
+struct UndoKeepsTests {
+    let store = RenamingStore()
+    let m: AppModel
+    init() { m = AppModel(store: store, options: LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"]), persist: false) }
+    var ten: Date { m.math.date(on: DemoDataV4.weekStart, minutes: 600) }
+
+    /// A saved event at 10:00, open.
+    func made() throws -> CalendarEvent {
+        m.createEvent(start: ten, end: ten.addingTimeInterval(3600))
+        m.updateSelected { $0.title = "Paint" }
+        m.saveDraft()
+        return try #require(store.events.first)
+    }
+    func shift(_ hours: Double) { m.updateSelected { $0.start += hours * 3600; $0.end += hours * 3600 } }
+
+    @Test func undoOfANewEventWorksAfterItsTimeChanged() throws {
+        _ = try made()
+        shift(2)
+        #expect(store.events.map(\.start) == [ten.addingTimeInterval(7200)])
+        m.undo()
+        #expect(store.events.map(\.start) == [ten])
+        m.undo()
+        #expect(store.events.isEmpty && m.toast?.text != "Could not undo")
+    }
+
+    @Test func everyStepIsUndoneAfterADelete() throws {
+        let e = try made()
+        var moved = e; moved.start += 3600; moved.end += 3600
+        m.commitMove(moved, old: e)
+        #expect(m.delete(try #require(m.selectedEvent), span: .this))
+        m.undo()
+        #expect(store.events.map(\.start) == [ten.addingTimeInterval(3600)])
+        m.undo()
+        #expect(store.events.map(\.start) == [ten])
+        m.undo()
+        #expect(store.events.isEmpty)
+    }
+
+    /// Guests that wait for "Send update" are not written with the old time, and the event on screen moves back.
+    @Test func undoOfAMoveLeavesUnsentGuestsUnsent() throws {
+        store.canSendUpdates = true
+        let e = try made()
+        var moved = e; moved.start += 3600; moved.end += 3600
+        m.commitMove(moved, old: e)
+        let id = try #require(m.selectedEventID)
+        let base = try #require(m.event(id: id))
+        var edited = base
+        edited.attendees = [Attendee(email: "me@example.com", isOrganizer: true, isMe: true, status: .confirmed), Attendee(email: "lea.brandt@example.org", status: .needsAction)]
+        m.edits.unsent[id] = UnsentEdit(base: base, edited: edited)
+        m.undo()
+        #expect(store.events.map(\.start) == [ten] && store.events[0].attendees.isEmpty)
+        let now = try #require(m.selectedEvent)
+        #expect(now.start == ten && now.attendees.count == 2 && m.edits.unsent[now.id] != nil && m.edits.unsent.count == 1)
+    }
+
+    // MARK: Google
+
+    /// Somebody's invitation that Google does not give back: said so, and never replaced by a copy that invites its guests.
+    @Test func anInvitationIsNeverCopied() async throws {
+        let server = DemoGoogleServer()
+        let http = FakeHTTPClient { $0.method == "PATCH" ? (Data(), 403) : server.handle($0) }
+        let g = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: http, token: { "t" }), zone: DemoDataV4.math.timeZone)
+        g.deliver = GoogleStore.taskDeliver
+        g.sync(); await g.idle()
+        var said: String?
+        g.onError = { said = $0 }
+        let e = try #require(g.searchCorpus(around: .now).first { $0.title == "Family dinner" })
+        #expect(!e.iAmOrganizer)
+        try g.delete(e, span: .this); await g.idle()
+        _ = try g.restoreDeleted(e); await g.idle()
+        #expect(said?.contains("Family dinner\u{201D} is still deleted") == true && !http.sent.contains { $0.method == "POST" })
+        #expect(!g.searchCorpus(around: .now).contains { $0.title == "Family dinner" })
+    }
+
+    /// Deleted and undone while Google has not even answered that the event was made.
+    @Test func undoWhileTheNewEventIsOnItsWay() async throws {
+        let server = DemoGoogleServer()
+        let g = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: server.client, token: { "t" }), zone: DemoDataV4.math.timeZone)
+        g.deliver = GoogleStore.taskDeliver
+        g.sync(); await g.idle()
+        let e = try g.create(CalendarEvent(calendarID: g.defaultCalendarID!, title: "Paint", start: ten, end: ten.addingTimeInterval(3600)))
+        try g.delete(e, span: .this)
+        _ = try g.restoreDeleted(e)
+        await g.idle()
+        #expect(g.events(in: DateInterval(start: ten, duration: 3600)).filter { $0.title == "Paint" }.count == 1)
+    }
+
+    /// Undone and deleted again before Google answered the first delete: it stays deleted. Undone once: it shows at once.
+    @Test func undoAndDeleteAgainWhileTheDeleteIsOnItsWay() async throws {
+        let server = DemoGoogleServer()
+        let g = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: server.client, token: { "t" }), zone: DemoDataV4.math.timeZone)
+        g.deliver = GoogleStore.taskDeliver
+        g.sync(); await g.idle()
+        func dinner() -> CalendarEvent? { g.searchCorpus(around: .now).first { $0.title == "Flat dinner" } }
+        let e = try #require(dinner())
+        try g.delete(e, span: .this)
+        _ = try g.restoreDeleted(e)
+        #expect(dinner() == e)
+        try g.delete(e, span: .this)
+        await g.idle()
+        #expect(dinner() == nil)
+        g.sync(); await g.idle()
+        #expect(dinner() == nil)
+    }
+
+    /// A guest that another person added, or that is being sent right now, stays when the move is undone.
+    @Test func undoOfAMoveKeepsGuestsTheStoreHas() throws {
+        store.canSendUpdates = true
+        let e = try made(), lea = Attendee(email: "lea.brandt@example.org", status: .needsAction)
+        var moved = e; moved.start += 3600; moved.end += 3600
+        m.commitMove(moved, old: e)
+        let id = try #require(m.selectedEventID), base = try #require(m.event(id: id))
+        var edited = base; edited.title = "Paint the door"
+        m.edits.unsent[id] = UnsentEdit(base: base, edited: edited)
+        var other = base; other.attendees = [lea]
+        _ = try store.update(other, span: .this)
+        m.undo()
+        #expect(store.events.map(\.start) == [ten] && store.events[0].attendees == [lea] && store.events[0].title == "Paint")
+    }
+
+    /// More requests than the log keeps, while one answer is waited for.
+    @Test func theRequestLogKeepsTheLastOnes() {
+        let log = RequestLog()
+        log.append("a")
+        let before = log.count
+        for i in 0..<60 { log.append("\(i)") }
+        #expect(log.count == 61 && log.lines(after: before).count == 50 && log.lines(after: 60) == ["59"])
+    }
+
+    /// The first read of the contacts fails (offline): a later round reads them. Without the permission it is not asked again.
+    @Test(arguments: [500, 403]) func contactsAreReadAgainAfterAFailure(status: Int) async throws {
+        let server = DemoGoogleServer(), broken = Broken()
+        let accounts = GoogleAccounts(config: GoogleConfig(clientID: nil), tokens: MemoryTokenStore(), http: server.client)
+        let c = CompositeStore(base: DemoStore())
+        accounts.attach(c, zone: DemoDataV4.math.timeZone, restore: false)
+        let http = FakeHTTPClient { r in r.url.host == GooglePeopleAPI.base.host && broken.on ? (Data(), status) : server.handle(r) }
+        accounts.connectDemo(http: http)
+        try await waitOnMainLoop("the first round is over") { accounts.isIdle }
+        #expect((accounts.accounts.first?.peopleCount ?? 0) == 0)
+        broken.on = false
+        accounts.syncAll()
+        try await waitOnMainLoop("the second round is over") { accounts.isIdle }
+        #expect(((accounts.accounts.first?.peopleCount ?? 0) > 0) == (status == 500))
+    }
+    final class Broken: @unchecked Sendable { private let lock = NSLock(); private var _on = true; var on: Bool { get { lock.withLock { _on } } set { lock.withLock { _on = newValue } } } }
+
+    // MARK: This Mac's calendars. The events are never saved, and no calendar is read.
+
+    /// ("Out of office" goes the same way, but EventKit keeps it only in a real calendar.)
+    @Test func anEditSetsOnlyWhatChanged() throws {
+        let math = DemoDataV4.math, ek = EKEvent(eventStore: EKEventStore())
+        ek.title = "Trip"; ek.startDate = ten; ek.endDate = ten.addingTimeInterval(3600); ek.timeZone = nil
+        ek.location = "Pier 4"
+        let was = EventKitStore.makeEvent(ek, math: math)
+        var e = was
+        e.title = "Boat trip"
+        EventKitStore.apply(e, to: ek, was: was)
+        #expect(ek.title == "Boat trip" && ek.timeZone == nil && ek.location == "Pier 4" && ek.startDate == ten)
+        // from all day to a time it gets a zone, and back it has none
+        var day = e; day.isAllDay = true; day.start = math.startOfDay(ten); day.end = math.addDays(day.start, 1)
+        EventKitStore.apply(day, to: ek, was: e)
+        #expect(ek.isAllDay && ek.timeZone == nil)
+        EventKitStore.apply(e, to: ek, was: day)
+        #expect(!ek.isAllDay && ek.timeZone == math.timeZone)
+    }
+}

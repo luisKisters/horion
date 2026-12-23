@@ -7,8 +7,11 @@ protocol HTTPClient: Sendable {
 }
 
 struct URLSessionHTTPClient: HTTPClient {
+    /// Nothing of an answer stays on disk.
+    static let session = URLSession(configuration: .ephemeral)
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
-        let (d, r) = try await URLSession.shared.data(for: request)
+        let (d, r) = try await Self.session.data(for: request)
         return (d, (r as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }

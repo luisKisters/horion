@@ -106,7 +106,7 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
                 start: Date, end: Date, isAllDay: Bool = false,
                 status: ResponseStatus = .confirmed, location: String = "", notes: String = "",
                 recurrence: Recurrence? = nil, participants: [String] = [], attendees: [Attendee]? = nil, conferencing: String = "",
-                reminderMinutes: Int? = nil, reminders: [Int]? = nil, availability: Availability = .busy,
+                reminders: [Int] = [], availability: Availability = .busy,
                 visibility: EventVisibility = .standard, timeZoneID: String = "Europe/Berlin",
                 ownerEmail: String? = nil, colorHex: String? = nil, secondaryBarHex: String? = nil) {
         self.id = id; self.seriesID = seriesID; self.calendarID = calendarID; self.title = title
@@ -115,7 +115,7 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
         self.attendees = attendees ?? participants.compactMap { Attendee.parse($0) }
         if let i = self.attendees.firstIndex(where: \.isMe) { self.attendees[i].status = status }
         self.conferencing = conferencing
-        self.reminders = Self.normalized(reminders ?? reminderMinutes.map { [$0] } ?? [])
+        self.reminders = Self.normalized(reminders)
         self.availability = availability; self.visibility = visibility; self.timeZoneID = timeZoneID
         self.ownerEmail = ownerEmail; self.colorHex = colorHex; self.secondaryBarHex = secondaryBarHex
     }
@@ -129,35 +129,8 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
 
     static func normalized(_ r: [Int]) -> [Int] { Array(Set(r.filter { $0 >= 0 })).sorted() }
 
-    /// The smallest reminder (the one closest to the start). Setting it leaves exactly that one reminder, which is what the
-    /// one-reminder editor means; a multi-reminder editor sets `reminders`.
-    public var reminderMinutes: Int? {
-        get { reminders.first }
-        set { reminders = newValue.map { [$0] } ?? [] }
-    }
-
-    /// The other guests' labels (name, else address), my own entry left out. Until the editor works on `attendees`
-    /// (v4 Phase 7), setting it keeps the old entries in order wherever the labels still match one after the other, and adds
-    /// the others as not answered. To remove one of two guests with the same name, use `removeGuest(at:)`.
-    public var participants: [String] {
-        get { attendees.filter { !$0.isMe }.map(\.label) }
-        set {
-            let old = attendees.filter { !$0.isMe }
-            var j = 0
-            let kept: [Attendee] = newValue.compactMap { l in
-                if let k = old[j...].firstIndex(where: { $0.label == l }) { j = k + 1; return old[k] }
-                return Attendee.parse(l)
-            }
-            attendees = attendees.filter(\.isMe) + kept
-        }
-    }
-
-    /// Removes the other guest at `index` of `participants`.
-    public mutating func removeGuest(at index: Int) {
-        let others = attendees.indices.filter { !attendees[$0].isMe }
-        guard others.indices.contains(index) else { return }
-        attendees.remove(at: others[index])
-    }
+    /// The other guests' labels (name, else address), my own entry left out.
+    public var participants: [String] { attendees.filter { !$0.isMe }.map(\.label) }
 
     /// Adds a typed guest ("Name <address>", an address or a name) as not answered.
     public mutating func addGuest(_ text: String) {

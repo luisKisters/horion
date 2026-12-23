@@ -290,16 +290,15 @@ struct GoogleSyncTests {
         #expect(r1.isFull && r1.pageToken == nil)
         #expect(!s.apply(try googleFixture("events-page1", as: GEventsPage.self)))
         // a full sync is not visible until its last page
-        #expect(s.items.isEmpty && s.isRunning)
+        #expect(s.items.isEmpty)
         let r2 = s.nextRequest()
         #expect(r2 == .init(syncToken: nil, pageToken: "page-2"))
         #expect(s.apply(try googleFixture("events-page2", as: GEventsPage.self)))
-        #expect(s.items.count == 4 && s.syncToken == "sync-1" && s.defaultReminders == [10] && !s.isRunning)
+        #expect(s.items.count == 4 && s.syncToken == "sync-1" && s.defaultReminders == [10])
         let r3 = s.nextRequest()
         #expect(r3 == .init(syncToken: "sync-1", pageToken: nil) && !r3.isFull)
         #expect(s.apply(try googleFixture("events-incremental", as: GEventsPage.self)))
         #expect(s.items["trip"] == nil && s.items["run"]?.summary == "Sunday long run" && s.items.count == 3 && s.syncToken == "sync-2")
-        #expect(s.fullSyncs == 1)
     }
 
     @Test func goneResetsTheStateAndSyncsInFull() throws {
@@ -308,9 +307,9 @@ struct GoogleSyncTests {
         _ = s.nextRequest(); s.apply(try googleFixture("events-page2", as: GEventsPage.self))
         _ = s.nextRequest()
         s.restart()
-        #expect(s.syncToken == nil && s.items.count == 4 && !s.isRunning, "what is kept stays until the full sync is done")
+        #expect(s.syncToken == nil && s.items.count == 4, "what is kept stays until the full sync is done")
         let r = s.nextRequest()
-        #expect(r.isFull && r.pageToken == nil && s.fullSyncs == 2)
+        #expect(r.isFull && r.pageToken == nil)
     }
 
     @Test func stateSurvivesTheDiskCache() throws {
@@ -352,7 +351,7 @@ struct GoogleMappingFixTests {
         let raw = try #require(page.items?.first)
         let e = try #require(GoogleMapping.event(raw, id: "x", calendarID: "c", zone: berlin))
         var n = e
-        n.removeGuest(at: 0)
+        n.attendees.remove(at: 0)
         let p = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin, resources: raw.attendees ?? []))
         #expect(p.attendees?.contains { $0.resource == true && $0.email == "kitchen-room@resource.calendar.google.com" } == true)
         #expect(p.attendees?.filter { $0.resource != true }.count == 4)

@@ -64,14 +64,9 @@ struct ModelV4Tests {
     }
 
     @Test func participantsAreTheOtherGuests() {
-        var e = ev(attendees: [Attendee(email: "me@example.com", name: "Me", isOrganizer: true, isMe: true),
+        let e = ev(attendees: [Attendee(email: "me@example.com", name: "Me", isOrganizer: true, isMe: true),
                                Attendee(email: "mara@example.com", name: "Mara", status: .confirmed)])
         #expect(e.participants == ["Mara"])
-        e.participants.append("Theo Park <theo@example.com>")
-        #expect(e.attendees.count == 3 && e.attendees[0].isMe && e.attendees[1].status == .confirmed)
-        #expect(e.attendees[2].email == "theo@example.com" && e.attendees[2].name == "Theo Park" && e.attendees[2].status == .needsAction)
-        e.participants.remove(at: 0)
-        #expect(e.participants == ["Theo Park"] && e.attendees.count == 2)
         // The old `participants:` argument still builds a guest list.
         #expect(CalendarEvent(calendarID: "c", title: "t", start: .now, end: .now, participants: ["Sam Okafor", "a@example.com"]).participants == ["Sam Okafor", "a@example.com"])
     }
@@ -79,21 +74,16 @@ struct ModelV4Tests {
     // MARK: Reminders
 
     @Test func alarmsGiveSortedUniqueReminders() {
-        #expect(EventKitMapping.reminders(alarmOffsetSeconds: [-600, -3600, 60]) == [10, 60])
-        #expect(EventKitMapping.reminders(alarmOffsetSeconds: [-600, -600]) == [10])
+        #expect(EventKitMapping.reminders(alarms: [-600, -3600, 60].map { RawAlarm(relativeOffset: $0) }) == [10, 60])
+        #expect(EventKitMapping.reminders(alarms: [-600, -600].map { RawAlarm(relativeOffset: $0) }) == [10])
         #expect(EventKitMapping.alarmOffsets(reminders: [10, 60]) == [-600, -3600])
     }
 
     @Test func remindersStayUniqueAndSorted() {
         var e = CalendarEvent(calendarID: "c", title: "t", start: .now, end: .now, reminders: [60, 10, 10])
-        #expect(e.reminders == [10, 60] && e.reminderMinutes == 10)
+        #expect(e.reminders == [10, 60])
         e.reminders.append(5)
         #expect(e.reminders == [5, 10, 60])
-        e.reminderMinutes = 30
-        #expect(e.reminders == [30])
-        e.reminderMinutes = nil
-        #expect(e.reminders.isEmpty)
-        #expect(CalendarEvent(calendarID: "c", title: "t", start: .now, end: .now, reminderMinutes: 15).reminders == [15])
     }
 
     // MARK: Call links
@@ -171,14 +161,8 @@ struct ModelV4Tests {
         #expect(e.attendees[1].status == .needsAction)
     }
 
-    @Test func removingOneOfTwoSameNameGuestsRemovesThatOne() {
-        var e = ev(attendees: [Attendee(email: "sam1@example.com", name: "Sam"), Attendee(email: "sam2@example.com", name: "Sam"),
-                               Attendee(email: "me@example.com", isMe: true)])
-        e.removeGuest(at: 0)
-        #expect(e.attendees.map(\.email) == ["sam2@example.com", "me@example.com"])
-        var f = ev(attendees: [Attendee(email: "sam1@example.com", name: "Sam"), Attendee(email: "sam2@example.com", name: "Sam")])
-        f.participants.removeLast()
-        #expect(f.attendees.map(\.email) == ["sam1@example.com"])
+    @Test func aTypedGuestIsAddedAsNotAnswered() {
+        var f = ev(attendees: [Attendee(email: "sam1@example.com", name: "Sam")])
         f.addGuest("Lea <lea@example.org>")
         f.addGuest("   ")
         #expect(f.participants == ["Sam", "Lea"] && f.attendees[1].status == .needsAction)

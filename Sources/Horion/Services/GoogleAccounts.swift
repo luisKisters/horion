@@ -37,10 +37,9 @@ final class GoogleAccounts {
     private(set) var connecting = false
     /// Why the last sign-in did not work and what to do, until the next one starts. Cancel is no problem.
     var connectProblem: String?
-    /// Every finished Google request, newest last (the demo shows it as a debug line).
-    private(set) var lastRequest: String?
     @ObservationIgnored var onError: ((String) -> Void)?
     @ObservationIgnored var onInsertFailed: ((CalendarEvent, String) -> Void)?
+    /// Every finished Google request, newest last (the demo shows it as a debug line).
     @ObservationIgnored var onRequest: ((String) -> Void)?
     /// Remove could not make Google end the account's access (offline, an error, or a token the Keychain did not give back).
     @ObservationIgnored var onRevokeFailed: ((String) -> Void)?
@@ -106,7 +105,7 @@ final class GoogleAccounts {
         s.onError = { [weak self] m in self?.onError?(m) }
         s.onRefused = { [weak self] in self?.writeErrors += 1 }
         s.onInsertFailed = { [weak self] e, temp in self?.onInsertFailed?(e, temp) }
-        s.onRequest = { [weak self] line in self?.lastRequest = line; self?.onRequest?(line) }
+        s.onRequest = { [weak self] line in self?.onRequest?(line) }
         composite?.add(s)
         s.sync()
         loadPeople(s)
@@ -116,20 +115,25 @@ final class GoogleAccounts {
     // MARK: People (Phase 8c)
 
     @ObservationIgnored private var peopleByAccount: [String: [Teammate]] = [:]
+    @ObservationIgnored private var readingPeople: Set<String> = []
     /// Google contacts of every account, merged (the first account wins for an address).
     @ObservationIgnored var onPeople: (([Teammate]) -> Void)?
 
     /// Reads the account's contacts and other contacts (People API) in the background.
     func loadPeople(_ s: GoogleStore) {
+        guard readingPeople.insert(s.email).inserted else { return }
         let api = GooglePeopleAPI(http: s.api.http, token: s.api.token)
         let email = s.email
         s.track(+1)
         Task.detached {
             let r: [Teammate]?
-            do { r = try await api.people() } catch { Log.error(.google, "people read failed", .id(email), .error(error)); r = nil }
+            do { r = try await api.people() }
+            catch GoogleCalendarAPI.APIError.status(403, _) { Log.notice(.google, "people not granted", .id(email)); r = [] }      // asking again changes nothing
+            catch { Log.error(.google, "people read failed", .id(email), .error(error)); r = nil }
             s.deliver { [weak self] in
                 s.track(-1)
-                guard let self, let r else { return }
+                self?.readingPeople.remove(email)
+                guard let self, !s.isClosed, let r else { return }
                 self.peopleByAccount[email] = r
                 self.peopleCounts[email] = r.count
                 self.onPeople?(PeopleMapping.merge(self.stores.map(\.email).compactMap { self.peopleByAccount[$0] }))
@@ -205,6 +209,7 @@ final class GoogleAccounts {
         let unrevoked = unreadable.remove(email) != nil
         if let s = composite?.google.first(where: { $0.email == email }) { s.isClosed = true; s.deleteCache() }
         composite?.remove(email: email)
+        URLCache.shared.removeAllCachedResponses()      // answers that a version before HORION-89 left on disk
         tokens.remove(email)
         peopleCounts[email] = nil
         peopleByAccount[email] = nil
@@ -244,5 +249,10 @@ final class GoogleAccounts {
     }
 
     /// An account whose token the Keychain did not give back waits for "Connect again".
-    func syncAll() { for s in stores where !unreadable.contains(s.email) { s.sync() } }
+    func syncAll() {
+        for s in stores where !unreadable.contains(s.email) {
+            s.sync()
+            if peopleByAccount[s.email] == nil, !s.needsReconnect { loadPeople(s) }      // offline at the start, for example
+        }
+    }
 }

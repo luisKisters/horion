@@ -27,7 +27,6 @@ final class GoogleStore: CalendarStore {
     /// temporary id the app knew the event by.
     var onInsertFailed: ((CalendarEvent, String) -> Void)?
     /// Every finished request, as "PATCH /calendars/…/events/…?sendUpdates=all" (newest last).
-    private(set) var requestLog: [String] = []
     var onRequest: ((String) -> Void)?
 
     private(set) var calendars: [GCalendarListEntry] = []
@@ -44,8 +43,6 @@ final class GoogleStore: CalendarStore {
     /// Invitations that came with a round and that nobody has asked for yet (`Invitations.added`): by iCalUID, the calendar.
     var newInvitations: [String: String] = [:]
     private(set) var lastError: String?
-    /// The last round's errors per Google calendar id (the other calendars still synced).
-    private(set) var calendarErrors: [String: String] = [:]
     /// Google refused the refresh token (revoked, expired, password change): the account must sign in again.
     private(set) var needsReconnect = false
     /// The account was removed: answers still on the way change nothing and write no cache.
@@ -60,7 +57,7 @@ final class GoogleStore: CalendarStore {
     typealias Report = @MainActor (String?) -> Void
     /// Our writes still on the way, by event id (nil: deleted here). Every rebuild lays them over the server's copy, so a change
     /// does not jump back before its own answer arrives. `token` says which write set the entry.
-    private var openWrites: [String: (token: Int, event: CalendarEvent?)] = [:]
+    var openWrites: [String: (token: Int, event: CalendarEvent?)] = [:]
     private var lastToken = 0
     /// Our writes that landed while a sync round ran: the round read the server before them, so they are applied again on top.
     private var writesDuringSync: [(cal: String, gid: String, event: GEvent?)] = []
@@ -161,7 +158,6 @@ final class GoogleStore: CalendarStore {
                 s.checkComplete(refused: res.refused)
                 // a series whose occurrences changed may have a new rule (changed elsewhere): its main event is read again
                 for key in changedSeries where s.seriesRules[key] != nil { s.readRule(key) }
-                s.calendarErrors = res.errors
                 s.lastSync = Date(); s.needsReconnect = false
                 s.lastError = res.errors.isEmpty ? nil : res.offline ? Self.syncReason(URLError(.notConnectedToInternet)) : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
                 // most rounds bring nothing: then nothing is mapped, written or drawn again
@@ -206,7 +202,7 @@ final class GoogleStore: CalendarStore {
             Self.runLoopDeliverOrCustom(self) { s in
                 s.inFlight -= 1
                 for id in shows.keys where s.openWrites[id]?.token == token { s.openWrites[id] = nil }
-                for line in log.lines.dropFirst(before) { s.logRequest(line) }
+                for line in log.lines(after: before) { s.onRequest?(line) }
                 guard !s.isClosed else {
                     report?("\(s.email) was removed")
                     for w in s.waiting.values { w.edit?.report?("\(s.email) was removed") }
@@ -246,11 +242,6 @@ final class GoogleStore: CalendarStore {
         syncs[cal]?.remove(gid)
         older.release(cal, gid); older.written.insert([cal, gid])
         if isSyncing { writesDuringSync.append((cal, gid, nil)) }
-    }
-
-    private func logRequest(_ line: String) {
-        requestLog = requestLog.suffix(49) + [line]
-        onRequest?(line)
     }
 
     private func local(_ e: CalendarEvent) {
@@ -453,18 +444,12 @@ final class GoogleStore: CalendarStore {
         }
         guard let ref = list.refs[event.id] ?? insertedSeries(event.id) else { dropLocal([event.id]); return }
         let api = api, cal = ref.cal, gid = ref.gid
-        if span == .this {
-            dropLocal([event.id])
-            run({ try await api.delete(calendarID: cal, eventID: gid, notify: notify) }, shows: [event.id: nil],
-                done: { [weak self] in self?.removeG(cal, gid) }, failed: {})
-            return
-        }
-        let master = syncs[cal]?.items[gid]?.recurringEventId ?? gid, sid = eventID(cal, master)
-        let removed = list.all.filter { $0.id == event.id || $0.seriesID == sid && (span == .all || $0.start >= event.start) }
+        let master = span == .this ? gid : syncs[cal]?.items[gid]?.recurringEventId ?? gid, sid = eventID(cal, master)
+        let removed = list.all.filter { $0.id == event.id || span != .this && $0.seriesID == sid && (span == .all || $0.start >= event.start) }
         deletedSeries[event.id] = DeletedSeries(cal: cal, master: master, items: removed.compactMap { list.refs[$0.id].flatMap { syncs[cal]?.items[$0.gid] } }, events: removed)
         dropLocal(Set(removed.map(\.id)))
         run({ () -> [String]? in
-            if span == .all { try await api.delete(calendarID: cal, eventID: master, notify: notify); return nil }
+            if span != .future { try await api.delete(calendarID: cal, eventID: master, notify: notify); return nil }
             // this and following: the series ends the second before this occurrence; its old rule is for the undo
             let old = try await api.get(calendarID: cal, eventID: master).recurrence ?? []
             try await api.endSeries(cal, series: master, rule: old, before: event.start, notify: notify)
@@ -475,6 +460,16 @@ final class GoogleStore: CalendarStore {
             self.deletedSeries[event.id]?.taken = true; self.deletedSeries[event.id]?.rule = rule
             self.older.expire(); if d.undone { self.restoreDeletedSeries(event) }
         }, failed: { [weak self] in self?.deletedSeries[event.id] = nil })
+    }
+
+    /// Undo of a delete. The deleted event itself comes back, never a copy: a copy of somebody's invitation would be my own event and
+    /// invite all its guests again.
+    func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
+        if waiting[event.id]?.deleteNotify != nil {
+            waiting[event.id]?.deleteNotify = nil       // Google has not even answered that it was made
+            openWrites[event.id]?.event = event; local(event)
+        } else if deletedSeries[event.id] != nil { restoreDeletedSeries(event) } else if list[event.id] == nil { throw NotGoogle() }
+        return list[event.id] ?? event
     }
 
     /// A series change: the next round brings the changed instances.
