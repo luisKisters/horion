@@ -153,4 +153,21 @@ struct EventClipboardTests {
         let late = held.followMeetLink(c)
         #expect(!early && late && held.edited.conferencing == c.conferencing && held.base.conferencing == c.conferencing)
     }
+
+    /// ⇧⌘C, also while typing.
+    @Test func freeTimesOfTheDaysOnScreen() throws {
+        let m = makeModelV4()
+        #expect(KeyRouter().handle(KeyInput(characters: "C", command: true, shift: true), typing: true, window: nil, model: m))
+        let said = try #require(m.toast?.text)
+        #expect(said.hasPrefix("Copied the free times of "))
+        // a hidden calendar takes no time: with all of them hidden every working day is free
+        for c in m.store.allCalendars { m.settings.calendarShown[c.id] = false }
+        m.storeChanged()
+        m.step(1)
+        m.copyFreeTimes()
+        #expect(m.toast?.text == "Copied the free times of 5 days")
+        m.step(-2)
+        m.copyFreeTimes()
+        #expect(m.toast?.text == "No free time on these days")
+    }
 }

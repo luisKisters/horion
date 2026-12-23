@@ -49,8 +49,23 @@ struct DayHeaderView: View {
                 }))
                 .help(hover.map { "New all-day event on \(model.fmt.inspectorDate(model.strip.day(at: $0)))" } ?? "")
         }
-        .padding(.leading, Theme.gutterWidth)
+        .padding(.leading, model.gutterWidth)
+        .overlay(alignment: .leading) { if let z = model.secondZone { ZoneNames(second: z) } }
         .frame(height: Self.height)
+    }
+}
+
+/// The short names of the two time zones, each over its hours.
+private struct ZoneNames: View {
+    @Environment(AppModel.self) private var model
+    let second: SecondZone
+    var body: some View {
+        let noon = model.math.date(on: model.gutterDay, minutes: 720)
+        HStack(spacing: 0) {
+            Text(SecondZone.shortName(second.zone, at: noon)).foregroundStyle(Theme.fg3).frame(width: model.secondGutterWidth, alignment: .trailing)
+            Text(SecondZone.shortName(model.math.timeZone, at: noon)).foregroundStyle(Theme.fg2).frame(width: Theme.gutterWidth - 8, alignment: .trailing)
+        }
+        .font(.small).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 

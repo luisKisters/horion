@@ -10,6 +10,8 @@ struct PaletteRow: Identifiable, Equatable {
         case event(CalendarEvent)
         case mate(Teammate)
         case calendar(CalendarInfo)
+        /// A second time zone by its identifier; nil: none.
+        case zone(String?)
     }
     var kind: Kind
     var title: String
@@ -29,6 +31,7 @@ struct PaletteRow: Identifiable, Equatable {
         case .event(let e): "e:\(e.id)"
         case .mate(let t): "m:\(t.email)"
         case .calendar(let c): "cal:\(c.id)"
+        case .zone(let z): "z:\(z ?? "")"
         }
     }
     var more: Bool { if case .command(let c) = kind { return c.more }; return false }
@@ -39,6 +42,7 @@ struct PaletteRow: Identifiable, Equatable {
         case .date: "Go"
         case .mate: shown ? "Hide" : "Overlay"
         case .calendar: "Run"
+        case .zone: "Choose"
         case .command(let c): c.more ? "Continue" : "Run"
         }
     }
@@ -61,7 +65,7 @@ extension CommandID {
         case .duplicate, .copy, .cut, .paste: .calendar
         case .deleteSelected: .trash
         case .settings: .gear
-        case .fitWeek: .clock
+        case .fitWeek, .copyFreeTimes, .secondTimeZone: .clock
         case .shortcuts: .keys
         }
     }
@@ -87,7 +91,7 @@ extension AppModel {
         switch chromeState.paletteMode {
         case .search: searchText = t
         case .all: searchText = t.count > 1 ? t : ""
-        case .goTo, .meet: searchText = ""
+        case .goTo, .meet, .zone: searchText = ""
         }
     }
 
@@ -113,7 +117,7 @@ extension AppModel {
     var paletteRows: [PaletteRow] {
         let key = PaletteCache.Key(mode: chromeState.paletteMode, query: chromeState.paletteQuery, hasSelection: selectedEventID != nil,
                                    layoutGeneration: layoutGeneration, searchText: searchText, searchHits: searchGroups.reduce(0) { $0 + $1.events.count },
-                                   teammates: store.teammates.map(\.email), shown: shownTeammates.map(\.email), now: now)
+                                   teammates: store.teammates.map(\.email), shown: shownTeammates.map(\.email), zone: settings.secondTimeZone, now: now)
         return chromeState.paletteCache.rows(for: key, build: buildPaletteRows)
     }
 
@@ -132,6 +136,7 @@ extension AppModel {
             }
         case .search:
             out += eventRows(q, limit: 9)
+        case .zone: out = zoneRows(q)
         case .meet:
             out += store.teammates.compactMap { t in (q.isEmpty ? 1 : FuzzyMatcher.rank(q, in: t.name)).map { (t, $0) } }
                 .enumerated().sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
@@ -192,16 +197,18 @@ extension AppModel {
             toggleMate(t)
             if viewMode == .month { setMode(.week) }
         case .calendar(let c): overlay = nil; toggleCalendar(c.id)
+        case .zone(let z): overlay = nil; settings.secondTimeZone = z
         }
     }
 
     func run(_ id: CommandID) {
         // These replace the menu; the search keeps its field. Everything else closes it first.
-        if ![.goToDate, .searchEvents, .meetWith, .settings, .shortcuts].contains(id) { overlay = nil }
+        if ![.goToDate, .searchEvents, .meetWith, .settings, .shortcuts, .secondTimeZone].contains(id) { overlay = nil }
         switch id {
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
         case .toggleWeekends: settings.hideWeekends.toggle()
         case .fitWeek: fitHourScale()
+        case .secondTimeZone: openPalette(.zone)
         default: if let a = id.action { handle(a) }
         }
     }
@@ -239,6 +246,7 @@ extension AppModel {
         case .cut: return cutEvent()
         case .paste: return pasteEvent()
         case .joinCall: return joinLeadCall()
+        case .copyFreeTimes: copyFreeTimes()
         case .deleteSelection: requestDeleteSelected()
         }
         return true

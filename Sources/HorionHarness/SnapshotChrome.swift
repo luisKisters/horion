@@ -8,7 +8,7 @@ enum SnapshotChrome {
     /// States of this area. "v4-search": the right column's field with "walk", results grouped by day.
     static let v4States = ["v4-search"]
     /// The other chrome states: Meet with, go to date, an empty search, the shortcuts sheet, the undo pill, no calendar access.
-    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "toast-long", "empty-access", "grid-cursor", "month-cursor", "search-preview", "search-many", "search-typo"]
+    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "toast-long", "empty-access", "grid-cursor", "month-cursor", "search-preview", "search-many", "search-typo", "second-zone", "second-zone-12h", "second-zone-menu"]
 
     /// Puts the model into the named state. Returns false for names this area does not define.
     static func apply(_ state: String, _ m: AppModel) -> Bool {
@@ -48,6 +48,11 @@ enum SnapshotChrome {
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "toast-long":      // a title longer than the window
             m.showToast("Deleted \u{201C}" + String(repeating: "Prepare the talk about the long title ", count: 5) + "\u{201D}", undo: true)
+            SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        case "second-zone", "second-zone-12h", "second-zone-menu":
+            m.settings.secondTimeZone = state == "second-zone-12h" ? "Asia/Kolkata" : "America/New_York"
+            if state == "second-zone-12h" { m.use24h = false; m.gridState.pointer.minute = 11 * 60 + 15 }
+            if state == "second-zone-menu" { m.openPalette(.zone) }
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "grid-cursor":      // grown to an hour and a half on Thursday
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)

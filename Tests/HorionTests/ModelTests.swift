@@ -327,12 +327,12 @@ struct TypefaceTests {
     @Test func oneUnreadableSettingResetsOnlyItself() throws {
         var mine = AppSettings()
         mine.appearance = .light; mine.defaultDurationMinutes = 45; mine.showDeclined = false; mine.defaultCalendarID = "work"; mine.showWeekNumbers = true
-        mine.firstWeekday = 1; mine.hideWeekends = true; mine.menuBarDisplay = .icon; mine.hourHeight = 60; mine.remindsOf = .calls
+        mine.firstWeekday = 1; mine.hideWeekends = true; mine.secondTimeZone = "Asia/Tokyo"; mine.menuBarDisplay = .icon; mine.hourHeight = 60; mine.remindsOf = .calls
         mine.notifyOneMinuteBefore = false; mine.showsInvitations = false; mine.calendarShown = ["family": false]; mine.macCalendars = true
         mine.menuShortcut.on = false; mine.appShortcut.on = false; mine.joinShortcut.on = false
         func object(_ s: AppSettings) throws -> [String: AnyHashable] { try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: AnyHashable]) }
         let saved = try object(mine), standard = try object(AppSettings())
-        #expect(saved.count == 17)
+        #expect(saved.count == 18)
         for key in saved.keys {
             var broken = saved
             broken[key] = ["of another": "type"] as [String: String]

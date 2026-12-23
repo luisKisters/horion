@@ -35,6 +35,8 @@ public enum ShortcutAction: Equatable, Sendable {
     case duplicate, copy, cut, paste
     /// ⌘J: joins the call of the right column's lead card (Now, or Up next).
     case joinCall
+    /// ⇧⌘C: the free times of the days on screen, as text.
+    case copyFreeTimes
 }
 
 public enum ShortcutResolver {
@@ -65,6 +67,7 @@ public enum ShortcutResolver {
             case "r": return .refresh
             case "d" where !k.shift && !textFocused: return .duplicate
             case "c" where !k.shift && !textFocused: return .copy
+            case "c" where k.shift: return .copyFreeTimes
             case "x" where !k.shift && !textFocused: return .cut
             case "v" where !k.shift && !textFocused: return .paste
             case "j": return .joinCall

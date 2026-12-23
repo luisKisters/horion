@@ -20,7 +20,7 @@ struct GridCursorPill: View {
         Text(model.fmt.gutter(minutes: c.start)).font(.smallTab).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).frame(height: 16)
             .background(RoundedRectangle(cornerRadius: Radius.mark).fill(Theme.chip))
-            .frame(width: Theme.gutterWidth - 4, alignment: .trailing)
+            .frame(width: model.gutterWidth - 4, alignment: .trailing)
             .offset(y: y - 8)
             .allowsHitTesting(false)
     }

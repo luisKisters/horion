@@ -3,7 +3,7 @@ import Foundation
 /// View state of the CHROME area (CenterView toolbar, the column, Overlays, Components, KeyRouter, HorionKit/Commands and Shortcuts). Stored on `AppModel.chromeState`; the area owns this file and grows the struct.
 struct ChromeState: Equatable {
     /// What the command menu's one field is for. Every mode but `.all` shows a crumb; Backspace on an empty field returns to `.all`.
-    enum PaletteMode: Equatable { case all, goTo, search, meet }
+    enum PaletteMode: Equatable { case all, goTo, search, meet, zone }
     var paletteMode = PaletteMode.all
     var paletteQuery = "" { didSet { if paletteQuery != oldValue { paletteIndex = 0 } } }
     var paletteIndex = 0
@@ -51,6 +51,7 @@ final class PaletteCache {
         var searchHits: Int
         var teammates: [String]
         var shown: [String]
+        var zone: String?
         var now: Date
     }
     var key: Key?
