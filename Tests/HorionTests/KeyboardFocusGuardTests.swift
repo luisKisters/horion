@@ -75,7 +75,7 @@ struct KeyboardFocusGuardTests {
         let m = makeModelV4()
         m.select(eventID: m.layout.timed[0].first!.event.id)
         let esc = KeyInput(characters: "\u{1B}", keyCode: ShortcutResolver.keyEscape)
-        for menu in [PanelMenu.reminders, .send] {
+        for menu in [PanelMenu.reminders, .more] {
             m.openPanelMenu(menu)
             #expect(KeyRouter().handle(esc, typing: true, window: nil, model: m))
             #expect(m.panelMenus.open == nil, "the first Esc must close the \(menu) menu")

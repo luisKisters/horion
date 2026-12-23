@@ -101,6 +101,7 @@ final class CompositeStore: CalendarStore {
     func canRespond(calendarID: String) -> Bool { owner(calendarID).canRespond(calendarID: calendarID) }
     func canEditParticipants(calendarID: String) -> Bool { owner(calendarID).canEditParticipants(calendarID: calendarID) }
     func canCreateMeetLinks(calendarID: String) -> Bool { owner(calendarID).canCreateMeetLinks(calendarID: calendarID) }
+    func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { owner(calendarID).defaultReminders(calendarID: calendarID, allDay: allDay) }
 
     func requestAccess() async { await base.requestAccess() }
     func refresh() { if showsBase { base.refresh() }; for g in google { g.refresh() } }

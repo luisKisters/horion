@@ -30,7 +30,7 @@ struct OverlayHost: View {
                 case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
                 case .deleteRecurring(let id): DeleteRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
                 case .editRecurring(let id): EditRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
-                case .deleteWithGuests(let id): DeleteWithGuestsDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                case .deleteWithGuests(let id), .inviteGuests(let id): GuestMailDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
                 }
             }
         }

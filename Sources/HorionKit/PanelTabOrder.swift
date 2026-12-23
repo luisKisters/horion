@@ -1,11 +1,22 @@
 import Foundation
 
 /// One keyboard stop in the event panel (design/mockup-v20, "Flat Tab"): every field, switch, button and menu, top to bottom.
-/// Delete and Close are not stops.
+/// Close is not a stop (Esc), nor is Delete (it is in the more menu).
 public enum PanelStop: Hashable, Sendable {
-    case title, date, start, end, allDay, timeZone, repeats, editOnWeb, guest, guestsCard, going, addCall, link, join, place, notes, calendar, busy, visibility
-    case reminder(Int)
-    case addReminder
+    case title, date, start, end, allDay, timeZone, going, link, join, place, maps, guest, guestsCard, moreGuests, repeats, editOnWeb, notes
+    case reminders, busy, visibility
+    /// A guest I can remove, by its place in the list.
+    case person(Int)
+    /// A guest taken off in a change that is not sent yet: Return puts them back.
+    case restore(Int)
+    /// The call row's one button: remove a Meet that is not made yet, or put back a call taken off.
+    case callButton
+    /// A button of the add strip (guests: also the "+" of the guest row).
+    case add(EditorRow)
+    /// The "…" menu, and the calendar's dot before the title.
+    case more, calendar
+    /// The foot's two buttons.
+    case saveQuiet, save
 
     /// A text field: the keyboard types into it.
     public var isText: Bool {
@@ -15,15 +26,16 @@ public enum PanelStop: Hashable, Sendable {
         }
     }
 
-    /// Return, Space or Down opens a menu at this stop.
+    /// Return, Space or Down opens a menu (or a new row) at this stop.
     public var opensMenu: Bool {
         switch self {
-        case .timeZone, .repeats, .addCall, .calendar, .busy, .visibility, .reminder, .addReminder: true
+        case .timeZone, .repeats, .maps, .calendar, .busy, .visibility, .reminders, .add, .more: true
         default: false
         }
     }
 
     /// Option + this letter jumps to the stop (Option held shows the letters). No I: Option-I shows and hides the right column.
+    /// An add button has the letter of the row it opens.
     public var jumpLetter: Character? {
         switch self {
         case .title: "t"
@@ -32,80 +44,102 @@ public enum PanelStop: Hashable, Sendable {
         case .end: "e"
         case .allDay: "a"
         case .timeZone: "z"
-        case .repeats, .editOnWeb: "r"
-        case .guest, .guestsCard: "p"
+        case .repeats, .editOnWeb, .add(.repeats): "r"
+        case .guest, .guestsCard, .add(.participants): "p"
         case .going: "g"
-        case .addCall, .link: "c"
+        case .link, .add(.call): "c"
         case .join: "j"
-        case .place: "l"
-        case .notes: "n"
-        case .calendar: "k"
+        case .place, .add(.location): "l"
+        case .notes, .add(.notes): "n"
+        case .reminders: "m"
         case .busy: "b"
         case .visibility: "v"
-        case .addReminder: "m"
-        case .reminder: nil
+        case .more: "o"
+        case .calendar: "k"
+        default: nil
         }
     }
 }
 
 /// What decides which stops the panel has.
 public struct PanelStopContext: Equatable, Sendable {
-    /// The call row: nothing to reach, "Add conferencing", the link field, the link field and Join, or Join only (read-only).
-    public enum Call: Equatable, Sendable { case none, add, link, linkAndJoin, joinOnly }
+    /// The call row: nothing to reach, the link field, the link field and Join, Join only (read-only), or a text with one
+    /// button.
+    public enum Call: Equatable, Sendable { case none, link, linkAndJoin, joinOnly, button }
+    /// The foot: none, Save, or "Save without sending" and Send.
+    public enum Foot: Equatable, Sendable { case none, save, send }
 
+    /// The rows the panel shows and the buttons of its add strip (`EditorRows`).
+    public var rows: [EditorRow]
+    public var adds: [EditorRow] = []
     /// I may change the shared fields (title, time, guests, call, place, notes).
-    public var canEdit: Bool
+    public var canEdit = true
     /// I may change my own fields (calendar, availability, visibility, reminders).
-    public var writable: Bool
+    public var writable = true
     /// The date field takes typing (one day only).
-    public var dateEditable: Bool
-    public var isAllDay: Bool
-    public var going: Bool
-    public var canAddGuests: Bool
-    /// The NoGuestsCard takes the guest field's place (a macOS Calendar event I may change): its "Open Accounts" button is a stop.
-    public var guestsCard: Bool
-    public var call: Call
-    public var reminders: [Int]
+    public var dateEditable = true
+    public var isAllDay = false
+    public var canRespond = false
+    public var call = Call.none
+    public var hasPlace = false
+    /// The guest row has a "+" for one more.
+    public var addsGuest = false
+    /// The places in the list of the guests I can remove, of those on screen.
+    public var guests: [Int] = []
+    public var removedGuests = 0
+    /// The list is cut: "7 more".
+    public var moreGuests = false
+    /// The guest field is open.
+    public var guestField = false
+    /// The NoGuestsCard is open in its place (a macOS Calendar event I may change): its "Open Accounts" button is a stop.
+    public var guestsCard = false
     /// The repeat rule is one Horion can hold (`Recurrence.isHeld`): else the Repeat row is read-only and no stop.
     public var ruleEditable = true
     /// The Repeat row shows "Edit in Google Calendar" (a rule Horion cannot hold): that button is the row's stop.
     public var editOnWeb = false
+    /// The more menu has rows for this event.
+    public var hasMore = true
+    public var foot = Foot.none
 
-    public init(canEdit: Bool, writable: Bool, dateEditable: Bool, isAllDay: Bool, going: Bool, canAddGuests: Bool, guestsCard: Bool = false, call: Call, reminders: [Int]) {
-        self.canEdit = canEdit; self.writable = writable; self.dateEditable = dateEditable; self.isAllDay = isAllDay
-        self.going = going; self.canAddGuests = canAddGuests; self.guestsCard = guestsCard; self.call = call; self.reminders = reminders
-    }
+    public init(rows: [EditorRow]) { self.rows = rows }
 }
 
 public enum PanelTabOrder {
     /// The time zone field is hidden for now (HORION-25); its code stays for the time zone project.
     public static let showsTimeZone = false
 
-    /// The stops in the order the panel shows them (`EditorRows.rows`).
+    /// The stops in the order the panel shows them; the title row's menus come last, so that Tab wraps from them to the title.
     public static func stops(_ c: PanelStopContext) -> [PanelStop] {
-        var s: [PanelStop] = []
-        if c.canEdit { s.append(.title) }
-        if c.dateEditable { s.append(.date) }
-        if c.canEdit && !c.isAllDay { s += [.start, .end] }
-        if c.canEdit { s.append(.allDay) }
-        if c.canEdit && !c.isAllDay && showsTimeZone { s.append(.timeZone) }
-        if c.canEdit && c.ruleEditable { s.append(.repeats) } else if c.editOnWeb { s.append(.editOnWeb) }
-        if c.canAddGuests { s.append(.guest) } else if c.guestsCard { s.append(.guestsCard) }
-        if c.going { s.append(.going) }
-        switch c.call {
+        var s = c.rows.flatMap { stops($0, c) } + c.adds.map(PanelStop.add)
+        if c.hasMore { s.append(.more) }
+        if c.writable { s.append(.calendar) }
+        switch c.foot {
         case .none: break
-        case .add: s.append(.addCall)
-        case .link: s.append(.link)
-        case .linkAndJoin: s += [.link, .join]
-        case .joinOnly: s.append(.join)
-        }
-        if c.canEdit { s += [.place, .notes] }
-        if c.writable {
-            s += [.calendar, .busy, .visibility]
-            s += c.reminders.map(PanelStop.reminder)
-            s.append(.addReminder)
+        case .save: s.append(.save)
+        case .send: s += [.saveQuiet, .save]
         }
         return s
+    }
+
+    private static func stops(_ row: EditorRow, _ c: PanelStopContext) -> [PanelStop] {
+        switch row {
+        case .title: return c.canEdit ? [.title] : []
+        case .when:
+            guard c.canEdit else { return [] }
+            return (c.dateEditable ? [.date] : []) + (c.isAllDay ? [] : [.start, .end]) + [.allDay] + (c.isAllDay || !showsTimeZone ? [] : [.timeZone])
+        case .going: return c.canRespond ? [.going] : []
+        case .call:
+            return switch c.call { case .none: []; case .link: [.link]; case .linkAndJoin: [.link, .join]; case .joinOnly: [.join]; case .button: [.callButton] }
+        case .location: return (c.canEdit ? [.place] : []) + (c.hasPlace ? [.maps] : [])
+        case .participants:
+            return (c.addsGuest ? [.add(.participants)] : []) + c.guests.map(PanelStop.person) + (0..<c.removedGuests).map(PanelStop.restore)
+                + (c.moreGuests ? [.moreGuests] : []) + (c.guestField ? [.guest] : []) + (c.guestsCard ? [.guestsCard] : [])
+        case .repeats: return c.canEdit && c.ruleEditable ? [.repeats] : c.editOnWeb ? [.editOnWeb] : []
+        case .notes: return c.canEdit ? [.notes] : []
+        case .reminders: return c.writable ? [.reminders] : []
+        case .availability: return c.writable ? [.busy] : []
+        case .visibility: return c.writable ? [.visibility] : []
+        }
     }
 
     /// The stop `by` steps from `from`, wrapping at both ends. From nothing (or a stop that is gone), Tab starts at the top and

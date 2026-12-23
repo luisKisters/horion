@@ -3,9 +3,9 @@ import SwiftUI
 /// The mockup's 16-unit stroke icons (app-views.js `I`), drawn from the same path data: 1.4 stroke, round caps and joins.
 struct PanelIcon: View {
     enum Name {
-        case clock, repeats, pin, users, video, help, calendar, notes, trash, x, plus, lock, down, arrow
+        case clock, repeats, pin, users, video, help, calendar, notes, trash, x, plus, lock, down
         // v4 editor (design/mockup-v4 `P`)
-        case bell, reply, mail, more, copy, expand, collapse, history, check, link, contacts, q
+        case bell, reply, more, copy, history, check, link, contacts, open
         // v4 settings (accounts, contacts)
         case google, globe
     }
@@ -25,7 +25,7 @@ struct PanelIcon: View {
     /// The size the icon is drawn at in the mockup.
     static func design(_ n: Name) -> CGFloat {
         switch n {
-        case .x, .plus, .lock, .down, .arrow: 12
+        case .x, .plus, .lock, .down: 12
         default: 14
         }
     }
@@ -48,14 +48,10 @@ struct PanelIcon: View {
         case .plus: svg(&p, "M8 3.2v9.6M3.2 8h9.6")
         case .lock: p.addRoundedRect(in: CGRect(x: 3.4, y: 7, width: 9.2, height: 6.6), cornerSize: CGSize(width: 1.6, height: 1.6)); svg(&p, "M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7")
         case .down: svg(&p, "M4 6.2 8 10l4-3.8")
-        case .arrow: svg(&p, "M3 8h10M9.4 4.4 13 8l-3.6 3.6")
         case .bell: svg(&p, "M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8ZM6.5 14a1.6 1.6 0 0 0 3 0")
         case .reply: circle(&p, 6.5, 5.3, 2.6); svg(&p, "M1.8 13.6c.5-2.6 2.3-4.1 4.7-4.1 1 0 1.9.2 2.7.7"); svg(&p, "M10.2 12.3l1.6 1.6 3-3.3")
-        case .mail: p.addRoundedRect(in: CGRect(x: 1.8, y: 3.5, width: 12.4, height: 9), cornerSize: CGSize(width: 1.5, height: 1.5)); svg(&p, "m2.3 4.3 5.7 4.5 5.7-4.5")
         case .more: circle(&p, 3.5, 8, 0.45); circle(&p, 8, 8, 0.45); circle(&p, 12.5, 8, 0.45)
         case .copy: p.addRoundedRect(in: CGRect(x: 5, y: 5, width: 8.5, height: 8.5), cornerSize: CGSize(width: 1.8, height: 1.8)); svg(&p, "M11 5V3.8A1.3 1.3 0 0 0 9.7 2.5H3.8a1.3 1.3 0 0 0-1.3 1.3v5.9A1.3 1.3 0 0 0 3.8 11H5")
-        case .expand: svg(&p, "m5 6 3-3 3 3M5 10l3 3 3-3")
-        case .collapse: svg(&p, "m5 3 3 3 3-3M5 13l3-3 3 3")
         case .history: svg(&p, "M2.5 8a5.5 5.5 0 1 0 1.7-4M2 2.5v3h3M8 5v3.2l2 1.3")
         case .check: svg(&p, "m3.5 8.3 3 3 6-6.6")
         case .link: svg(&p, "M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2L8 3.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l1-1")
@@ -66,7 +62,7 @@ struct PanelIcon: View {
             svg(&p, "M4.7 9.3a3.6 3.6 0 0 1 0-2.6V5.1h-2a6 6 0 0 0 0 5.8Z")
             svg(&p, "M8 4.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 2.7 5.1l2 1.6A3.5 3.5 0 0 1 8 4.4Z")
         case .globe: circle(&p, 8, 8, 6); svg(&p, "M2 8h12M8 2c1.8 2 2.5 4 2.5 6S9.8 12 8 14c-1.8-2-2.5-4-2.5-6S6.2 4 8 2Z")
-        case .q: svg(&p, "M5.6 5.6a2.4 2.4 0 0 1 4.7.7c0 1.7-2.3 2-2.3 3.4"); circle(&p, 8, 12.6, 0.3)
+        case .open: svg(&p, "M6.6 3.4H4.4A1.4 1.4 0 0 0 3 4.8v6.8A1.4 1.4 0 0 0 4.4 13h6.8a1.4 1.4 0 0 0 1.4-1.4V9.4M9.4 3H13v3.6M13 3 7.8 8.2")
         }
         cache[n] = p
         return p

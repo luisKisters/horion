@@ -1,92 +1,32 @@
 import SwiftUI
 import HorionKit
 
-/// The editor's foot (design/mockup-v4 `.pfoot`, `send: split`): pinned under the column, a hairline on top, 12 x 14 padding.
-/// A new event: Discard and Save (with guests: a split "Send invite | ▾ Save without sending invite"). An event with unsent changes:
-/// "Not sent yet" and a split "Send update | ▾" (Discard changes, Save without sending). ⌘↩ sends.
+/// The panel's foot, pinned under the column: Save for a new event; with guests, or with changes to an event with guests that are not
+/// sent yet, "Save without sending" and Send. ⌘↩ sends. Discard is Esc or Close for a new event, and in the "…" menu for changes.
 struct PanelFoot: View {
     @Environment(AppModel.self) private var model
     let e: CalendarEvent
 
-    static func shows(_ m: AppModel, _ e: CalendarEvent) -> Bool { m.draft?.id == e.id || m.panelState.unsent[e.id] != nil }
+    static func shows(_ m: AppModel, _ e: CalendarEvent) -> Bool { m.panelFoot(e) != .none }
 
     var body: some View {
+        let isDraft = model.draft?.id == e.id
         HStack(spacing: 8) {
-            if model.draft?.id == e.id {
+            if model.panelFoot(e) == .send {
+                HButton(title: "Save without sending", kind: .ghost) { model.activatePanelStop(.saveQuiet) }
+                    .panelStop(.saveQuiet, radius: Radius.control, inset: 0)
+                    .padding(.leading, -Space.m)
                 Spacer(minLength: 0)
-                GhostButton(title: "Discard", key: "esc") { model.throwAwayDraft() }
-                if model.store.canSendUpdates(calendarID: e.calendarID) && e.attendees.contains(where: { !$0.isMe }) {
-                    SplitButton(title: "Send invite", menu: .inviteSend, help: "Send invite  \u{2318}\u{21A9}") { model.saveDraft() }
-                } else {
-                    PanelFillButton(title: "Save", key: "\u{21A9}") { model.saveDraft() }
-                }
+                HButton(title: isDraft ? "Send invite" : "Send update", kind: .primary, help: "\u{2318}\u{21A9}") { model.activatePanelStop(.save) }
+                    .panelStop(.save, radius: Radius.control)
             } else {
-                Text("Not sent yet").font(.small).foregroundStyle(Theme.fg3)
+                HButton(title: "Discard", kind: .ghost, keys: ["esc"]) { model.throwAwayDraft() }.padding(.leading, -Space.m)
                 Spacer(minLength: 0)
-                SplitButton(title: "Send update", menu: .send, help: "Send update  \u{2318}\u{21A9}") { model.sendUnsent(notify: true) }
+                HButton(title: "Save", kind: .primary, keys: ["\u{21A9}"]) { model.activatePanelStop(.save) }
+                    .panelStop(.save, radius: Radius.control)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Theme.rail)
+        .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 12)
         .shade(.window)
-        .overlay(alignment: .top) { Hairline() }
-    }
-}
-
-/// A Ghost `HButton` with one keycap (the editor foot's Discard).
-struct GhostButton: View {
-    let title: String
-    var key: String?
-    let action: () -> Void
-    var body: some View {
-        HButton(title: title, kind: .ghost, keys: key.map { [$0] } ?? [], action: action)
-    }
-}
-
-/// A Secondary `HButton` (the delete dialog's Cancel).
-struct PlainButton: View {
-    let title: String
-    let action: () -> Void
-    var body: some View { HButton(title: title, kind: .secondary, action: action) }
-}
-
-/// `.split`: one button (`Dim.button`) in two parts: the action, and a chevron (28 wide, a 25 % line between) that opens its menu.
-/// Primary, or Danger with `red` (Delete event); each part takes the kind's hover fill.
-struct SplitButton: View {
-    @Environment(AppModel.self) private var model
-    let title: String
-    let menu: PanelMenu
-    var red = false
-    var help = ""
-    let action: () -> Void
-    @State private var hoverA = false
-    @State private var hoverB = false
-
-    var body: some View {
-        let hoverFill = red ? Theme.dangerHover : Theme.actHover
-        let ink = red ? Theme.onDanger : Theme.onKey
-        let hb = hoverB || model.panelMenus.open == menu
-        HStack(spacing: 0) {
-            Button(action: action) {
-                Text(title).font(.textSemibold).foregroundStyle(ink)
-                    .padding(.horizontal, 12).frame(maxHeight: .infinity)
-                    .background(hoverA ? hoverFill : .clear)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(help)
-            .onHover { hoverA = $0 }
-            Rectangle().fill(ink.opacity(0.25)).frame(width: 1)
-            Button { model.openPanelMenu(menu) } label: {
-                PanelIcon(name: .down, size: 14, color: ink).frame(width: 28).frame(maxHeight: .infinity)
-                    .background(hb ? hoverFill : .clear)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hoverB = $0 }
-        }
-        .frame(height: Dim.button)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-        .background { if red { RoundedRectangle(cornerRadius: Radius.control).fill(Theme.danger) } else { KeyFace() } }
-        .panelMenuAnchor(menu)
     }
 }

@@ -65,3 +65,11 @@ struct GoogleCacheFile: Sendable {
     /// Returns once every write so far is on disk (quit, tests).
     static func finish() { queue.sync {} }
 }
+
+extension GoogleStore {
+    /// The calendar's own notifications; its email reminders are Google's business.
+    func defaultReminders(calendarID: String, allDay: Bool) -> [Int] {
+        let cal = calendars.first { calendarKey($0.id) == calendarID }
+        return Array(Set(GoogleMapping.popupMinutes(cal?.defaultReminders ?? []))).sorted()
+    }
+}

@@ -4,36 +4,32 @@ import Testing
 /// design/mockup-v20 round 1: Flat Tab through the event panel.
 @Suite("Panel tab order")
 struct PanelTabOrderTests {
-    func ctx(canEdit: Bool = true, writable: Bool = true, allDay: Bool = false, call: PanelStopContext.Call = .add, reminders: [Int] = [10]) -> PanelStopContext {
-        PanelStopContext(canEdit: canEdit, writable: writable, dateEditable: canEdit, isAllDay: allDay, going: false,
-                         canAddGuests: canEdit, call: call, reminders: reminders)
+    func ctx(_ rows: [EditorRow] = [.title, .when], adds: [EditorRow] = [], _ change: (inout PanelStopContext) -> Void = { _ in }) -> PanelStopContext {
+        var c = PanelStopContext(rows: rows)
+        c.adds = adds
+        change(&c)
+        return c
     }
 
-    @Test func everyControlTopToBottomWithoutDeleteAndClose() {
-        #expect(PanelTabOrder.stops(ctx()) == [.title, .date, .start, .end, .allDay, .repeats, .guest, .addCall, .place, .notes,
-                                              .calendar, .busy, .visibility, .reminder(10), .addReminder])
-        // all day hides the times; a call shows its link and Join
-        #expect(PanelTabOrder.stops(ctx(allDay: true, call: .linkAndJoin, reminders: [])) == [.title, .date, .allDay, .repeats, .guest, .link, .join, .place, .notes,
-                                                                                             .calendar, .busy, .visibility, .addReminder])
-        // an invitation: my own fields and Join only
-        #expect(PanelTabOrder.stops(ctx(canEdit: false, call: .joinOnly, reminders: [])) == [.join, .calendar, .busy, .visibility, .addReminder])
-        #expect(PanelTabOrder.stops(ctx(canEdit: false, writable: false, call: .none)).isEmpty)
-        // a macOS Calendar event: the guest card's Open Accounts button takes the field's place
-        var card = ctx(call: .none, reminders: [])
-        card.canAddGuests = false
-        card.guestsCard = true
-        #expect(PanelTabOrder.stops(card) == [.title, .date, .start, .end, .allDay, .repeats, .guestsCard, .place, .notes,
-                                             .calendar, .busy, .visibility, .addReminder])
+    @Test func everyControlTopToBottomThenTheTitlesMenusAndTheFoot() {
+        #expect(PanelTabOrder.stops(ctx(adds: [.participants, .notes]) { $0.foot = .save })
+                == [.title, .date, .start, .end, .allDay, .add(.participants), .add(.notes), .more, .calendar, .save])
+        let full = ctx(EditorRow.allCases) { c in
+            c.isAllDay = true; c.canRespond = true; c.call = .linkAndJoin; c.hasPlace = true
+            c.addsGuest = true; c.guests = [1, 2]; c.moreGuests = true; c.foot = .send
+        }
+        #expect(PanelTabOrder.stops(full) == [.title, .date, .allDay, .going, .link, .join, .place, .maps, .add(.participants), .person(1), .person(2), .moreGuests,
+                                              .repeats, .notes, .reminders, .busy, .visibility, .more, .calendar, .saveQuiet, .save])
+        // an invitation: my own fields, Join, the map and the more menu
+        let invited = ctx([.title, .when, .call, .location, .notes, .reminders]) { $0.canEdit = false; $0.call = .joinOnly; $0.hasPlace = true }
+        #expect(PanelTabOrder.stops(invited) == [.join, .maps, .reminders, .more, .calendar])
+        #expect(PanelTabOrder.stops(ctx { $0.canEdit = false; $0.writable = false }) == [.more])
     }
 
     @Test func aRuleOnlyTheWebsiteCanChangeKeepsTheRepeatRowAStop() {
-        var c = ctx(call: .none, reminders: [])
-        c.ruleEditable = false
-        #expect(!PanelTabOrder.stops(c).contains(.repeats))
-        c.editOnWeb = true
-        #expect(PanelTabOrder.stops(c) == [.title, .date, .start, .end, .allDay, .editOnWeb, .guest, .place, .notes,
-                                          .calendar, .busy, .visibility, .addReminder])
-        #expect(PanelTabOrder.jump("r", in: PanelTabOrder.stops(c)) == .editOnWeb)
+        #expect(!PanelTabOrder.stops(ctx([.repeats]) { $0.ruleEditable = false }).contains(.repeats))
+        let l = PanelTabOrder.stops(ctx([.repeats]) { $0.ruleEditable = false; $0.editOnWeb = true })
+        #expect(l == [.editOnWeb, .more, .calendar] && PanelTabOrder.jump("r", in: l) == .editOnWeb)
     }
 
     @Test func tabWrapsAndStartsAtTheEnds() {
@@ -46,9 +42,12 @@ struct PanelTabOrderTests {
     }
 
     @Test func jumpLettersAreUniqueAndSkipI() {
-        let l = PanelTabOrder.stops(ctx(call: .linkAndJoin))
+        let l = PanelTabOrder.stops(ctx(EditorRow.allCases) { $0.call = .linkAndJoin; $0.canRespond = true })
         let letters = l.compactMap(\.jumpLetter)
         #expect(Set(letters).count == letters.count && !letters.contains("i"))
         #expect(PanelTabOrder.jump("k", in: l) == .calendar && PanelTabOrder.jump("c", in: l) == .link)
+        // an add button has the letter of the row it opens
+        let bare = PanelTabOrder.stops(ctx(adds: EditorRow.addable))
+        #expect(Set(bare.compactMap(\.jumpLetter)).count == bare.count && PanelTabOrder.jump("l", in: bare) == .add(.location))
     }
 }

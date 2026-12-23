@@ -38,7 +38,7 @@ struct PanelTimeList: View {
 }
 
 /// The mini month under the date field: the month and ‹ ›, weekday letters, six weeks of days. Today on the accent pill, the event's
-/// day on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3.
+/// day on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3. Under it the All day switch.
 struct PanelDatePicker: View {
     @Environment(AppModel.self) private var model
     static let cell = CGSize(width: 32, height: 28)
@@ -73,6 +73,11 @@ struct PanelDatePicker: View {
                     }
                 }
             }
+            PopSep()
+            PanelSwitch(label: "All day", isOn: model.selectedEvent?.isAllDay == true, focused: model.panelMenus.stop == .allDay) {
+                model.setSelectedAllDay(model.selectedEvent?.isAllDay != true)
+            }
+            .padding(.horizontal, 10).frame(height: Dim.row)
         }
     }
 }

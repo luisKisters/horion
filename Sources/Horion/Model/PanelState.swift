@@ -19,6 +19,10 @@ struct PanelState: Equatable {
     var copied: Copied?
     /// The title was edited since the last focus request: later focus nudges must not select what was typed.
     var titleTyped = false
+    /// The focused button of the two dialogs about guests (`PanelGuestMail`).
+    var guestChoice = GuestChoice.quiet
+    /// The new event waits for its guests' answer: when the question goes, the event comes back.
+    var inviteAsked = false
 }
 
 /// app-views.js `upNext`: today's timed events that are not declined, by start.
@@ -85,12 +89,6 @@ enum PanelText {
         let first = location.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ", ").union(.whitespaces)) }
         return first?.isEmpty == false ? first : nil
     }
-    /// Two initials for a guest chip: "Sam Okafor" -> "SO", "mateo.alvarez@x.com" -> "MA".
-    static func initials(_ guest: String) -> String {
-        let name = guest.split(separator: "@").first.map(String.init) ?? guest
-        let words = name.split(whereSeparator: { $0 == " " || $0 == "." || $0 == "_" || $0 == "-" })
-        return words.prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()
-    }
     /// The date field takes words ("fri", "oct 12") and its own text back ("Tue 29 Sep"). Words count from today;
     /// a date typed without a year keeps the event's year ("13 Jan" on a January event does not jump to next year).
     static func parseDay(_ raw: String, now: Date, event: Date, math: CalendarMath) -> Date? {
@@ -121,10 +119,18 @@ extension AppModel {
         if t != panelState.today { panelState.today = t }
     }
 
-    /// Return or Save: write the event (untitled becomes "New event"). It stays open, as a saved event.
-    /// `notify`: guests get the invitation (Send invite), or not yet (Save without sending invite).
-    func saveDraft(notify: Bool = true) {
+    /// An empty event with its calendar's defaults.
+    func newEvent(start: Date, end: Date, allDay: Bool) -> CalendarEvent {
+        let cal = newEventCalendarID ?? ""
+        return CalendarEvent(calendarID: cal, title: "", start: start, end: end, isAllDay: allDay, reminders: store.defaultReminders(calendarID: cal, allDay: allDay),
+                             availability: EditorRows.defaultAvailability(allDay: allDay), timeZoneID: math.timeZone.identifier)
+    }
+
+    /// Writes the event (untitled becomes "New event"). It stays open, as a saved event. `notify`: guests get the invitation: only
+    /// when that was chosen (`PanelGuestMail`).
+    func saveDraft(notify: Bool = false) {
         closePanelMenu()        // the Repeat menu's held steps go into the draft first
+        commitFields()
         guard var d = draft else { return }
         d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if d.title.isEmpty { d.title = "New event" }
@@ -150,15 +156,10 @@ extension AppModel {
         reload()
     }
 
-    /// Clicking elsewhere, navigating, creating another: a draft with a title is saved, an untitled one dropped.
-    func settleDraft() {
-        guard let d = draft else { return }
-        if d.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { discardDraft() } else { saveDraft() }
-    }
-
     private func closeDraft() {
         guard let d = draft else { return }
         draft = nil
+        panelState.inviteAsked = false
         panelState.newMeet.remove(d.id)
         panelMenus.open = nil
         panelState.timedBefore[d.id] = nil
@@ -183,7 +184,8 @@ extension AppModel {
     /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
     func prepareForQuit() -> Bool {
         flushPendingEdit()
-        settleDraft()
+        // one with guests was asked about before (`HorionApp`): still here, its save failed
+        if draft.map(mailsGuests) != true { settleDraft() }
         return draft == nil
     }
 
@@ -229,6 +231,19 @@ extension AppModel {
         if !visibleDays.contains(where: { math.isSameDay($0, d) }) { go(to: d, settling: false) }
     }
 
+    /// A new event that still has its calendar's defaults keeps them when it becomes all-day or moves to another calendar.
+    private func followDefaults(from old: CalendarEvent, to e: inout CalendarEvent) {
+        guard isDraftOpen else { return }
+        if e.reminders == defaultReminders(old) { e.reminders = defaultReminders(e) }
+        if e.availability == EditorRows.defaultAvailability(allDay: old.isAllDay) { e.availability = EditorRows.defaultAvailability(allDay: e.isAllDay) }
+    }
+
+    func defaultReminders(_ e: CalendarEvent) -> [Int] { store.defaultReminders(calendarID: e.calendarID, allDay: e.isAllDay) }
+
+    func setSelectedCalendar(_ id: String) {
+        updateSelected { e in let old = e; e.calendarID = id; followDefaults(from: old, to: &e) }
+    }
+
     func setSelectedAllDay(_ on: Bool) {
         guard let e = selectedEvent, e.isAllDay != on else { return }
         if on { panelState.timedBefore[e.id] = DateInterval(start: e.start, end: e.end) }
@@ -243,6 +258,7 @@ extension AppModel {
             } else {
                 ev.start = math.date(on: day, minutes: 9 * 60); ev.end = ev.start.addingTimeInterval(Double(settings.defaultDurationMinutes) * 60)
             }
+            followDefaults(from: e, to: &ev)
         }
     }
 
@@ -263,7 +279,7 @@ extension AppModel {
     }
 
     /// Opens the event's call (`CallLink`: the conferencing field, else a call link in the notes or the location).
-    /// A website is no call: it gets no Join (`openConferencingLink`).
+    /// A website is no call: it gets no Join.
     func joinCall(_ e: CalendarEvent) {
         guard let call = CallLink.parse(e) else { return }
         if options.isHeadless || options.noOpenLinks { meetingJoined(e); showToast("Opens \(call.name) in your browser"); return }
@@ -284,13 +300,5 @@ extension AppModel {
         guard let e = leadCallEvent else { return false }
         joinCall(e)
         return true
-    }
-
-    /// Opens the web address in the conferencing field that is not a call (a website, a document).
-    func openConferencingLink(_ e: CalendarEvent) {
-        let link = e.conferencing.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !link.isEmpty, let url = URL(string: link.contains("://") ? link : "https://" + link) else { return }
-        if options.isHeadless { showToast("Opens the link in your browser"); return }
-        NSWorkspace.shared.open(url)
     }
 }

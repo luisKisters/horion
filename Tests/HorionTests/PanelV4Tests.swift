@@ -77,7 +77,7 @@ struct PanelV4Tests {
         #expect(m.selectedEvent?.reminders == [0, 10, 30, 1440])
         m.updateSelected { $0.reminders = [30, 5, 30, 5] }
         #expect(m.selectedEvent?.reminders == [5, 30])
-        m.toggleReminder(5); m.removeReminder(30)
+        m.toggleReminder(5); m.toggleReminder(30)
         #expect(m.selectedEvent?.reminders.isEmpty == true)
     }
 
@@ -86,9 +86,8 @@ struct PanelV4Tests {
         let e = open(m, "wg")
         m.requestDeleteSelected()
         #expect(m.overlay == .deleteWithGuests(e.id) && stored(m, e.id) != nil)
-        m.openPanelMenu(.deleteSend)
-        m.deleteWithGuests(e.id, notify: false)
-        #expect(stored(m, e.id) == nil && m.overlay == nil && m.panelMenus.open == nil)
+        m.chooseGuests(m.panelState.guestChoice)
+        #expect(stored(m, e.id) == nil && m.overlay == nil)
         #expect(store(m).notices.last.map { $0.kind == "delete" && !$0.notify } == true)
     }
 
@@ -228,14 +227,14 @@ struct PanelV4Tests {
 
     @Test func editorStateDoesNotCarryOverToAnotherEvent() {
         let m = makeModelV4()
-        let wg = open(m, "wg")
-        m.panelMenus.expandedGuest = "\(wg.id)|guest:me"
+        _ = open(m, "wg")
+        m.panelMenus.allGuests = true
         m.panelMenus.guestQuery = "the"
         m.searchPlaces("Mark")
         m.openPanelMenu(.places)
         let other = open(m, "c2")
-        #expect(m.panelMenus.open == nil && m.panelMenus.expandedGuest == nil && m.panelMenus.guestQuery.isEmpty)
-        #expect(m.panelMenus.places.isEmpty && m.panelMenus.placeQuery.isEmpty && !m.panelMenus.pastingLink)
+        #expect(m.panelMenus.open == nil && !m.panelMenus.allGuests && m.panelMenus.guestQuery.isEmpty)
+        #expect(m.panelMenus.places.isEmpty && m.panelMenus.placeQuery.isEmpty && m.panelMenus.opened == nil)
         #expect(stored(m, other.id)?.location.isEmpty == true)
     }
 

@@ -1,8 +1,8 @@
 import SwiftUI
 import HorionKit
 
-/// The location field (design/mockup-v4 `loc: list`, `locopen: menu`). Typing suggests places (`MKLocalSearchCompleter`, the demo list in
-/// demo mode); a click on a filled field opens Apple Maps, Google Maps and Copy.
+/// The location field. Typing suggests places (`MKLocalSearchCompleter`, the demo list in demo mode); the button at its end opens
+/// Apple Maps, Google Maps or copies the address.
 struct PanelLocationRow: View {
     @Environment(AppModel.self) private var model
     let e: CalendarEvent
@@ -10,24 +10,23 @@ struct PanelLocationRow: View {
     var focus: FocusState<PanelFocus?>.Binding
 
     var body: some View {
-        let focused = focus.wrappedValue == .place
-        let open = model.panelMenus.open
-        TextField("", text: Binding(get: { model.selectedEvent?.location ?? "" }, set: { model.setLocationText($0) }), axis: .vertical)
-            .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...3)
-            .panelPlaceholder(EditorRow.location.placeholder!, when: e.location.isEmpty)
-            .focused(focus, equals: .place).disabled(!canEdit)
-            .onSubmit {
-                if open == .places, let first = model.panelMenus.places.first { model.pickPlace(first.text) } else { model.movePanelStop(1) }
+        HStack(alignment: .top, spacing: 10) {
+            TextField("", text: Binding(get: { model.selectedEvent?.location ?? "" }, set: { model.setLocationText($0) }), axis: .vertical)
+                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...3)
+                .panelPlaceholder(EditorRow.location.placeholder!, when: e.location.isEmpty)
+                .focused(focus, equals: .place).disabled(!canEdit)
+                .onSubmit { if model.panelMenus.open == .places { model.pickHighlighted(.places) } else { model.movePanelStop(1) } }
+                .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                .editorField(focused: focus.wrappedValue == .place, editable: canEdit)
+                .panelStop(.place)
+                .panelMenuAnchor(.places)
+            if !e.location.isEmpty {
+                PanelIconButton(icon: .open, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.openPanelMenu(.maps) }
+                    .help("Open in Maps").accessibilityLabel("Open in Maps")
+                    .panelStop(.maps, radius: Radius.small, inset: 0)
+                    .panelMenuAnchor(.maps)
+                    .padding(.vertical, -1).padding(.trailing, PanelMetrics.smallIconBleed)
             }
-            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-            .editorField(focused: focused && open != .maps, editable: canEdit || !e.location.isEmpty, held: open == .maps)
-            .panelStop(.place)
-            .panelMenuAnchor(.maps)
-            .panelMenuAnchor(.places)
-            .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded {
-                if !e.location.isEmpty && open != .places { model.openPanelMenu(.maps) }
-            })
-            .onChange(of: focused) { _, f in if !f && open == .places { model.closePanelMenu() } }
+        }
     }
 }

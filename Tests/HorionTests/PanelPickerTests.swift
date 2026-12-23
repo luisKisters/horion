@@ -206,8 +206,8 @@ struct PanelPickerTests {
     @Test func repeatMenuByKeyboardMakesASeries() throws {
         let m = makeModelV4()
         let e = open(m)
-        #expect(e.recurrence == nil && m.panelStops.contains(.repeats))
-        m.focusPanelStop(.repeats)
+        #expect(e.recurrence == nil && m.panelStops.contains(.add(.repeats)))
+        m.focusPanelStop(.add(.repeats))
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
         #expect(m.panelMenus.open == .repeats && m.panelMenus.highlight == "rep:none")
         #expect(key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown))
@@ -406,6 +406,7 @@ struct PanelPickerTests {
     @Test func guestsByKeyboard() throws {
         let m = makeModelV4()
         let e = open(m)
+        m.addRow(.participants)
         #expect(m.panelStops.contains(.guest))
         focus(m, .guest)
         m.guestQueryChanged("")
@@ -429,11 +430,8 @@ struct PanelPickerTests {
         try #require(m.store is DemoStore)
         (m.store as! DemoStore).canEditParticipants = false
         _ = open(m)
-        #expect(!m.panelStops.contains(.guest), "no guest field to Tab to")
-        // the card's Open Accounts button is a stop where the field was, Option-P reaches it
-        let stops = m.panelStops
-        let i = try #require(stops.firstIndex(of: .guestsCard))
-        #expect(stops[i - 1] == .repeats && PanelTabOrder.jump("p", in: stops) == .guestsCard)
+        m.addRow(.participants)
+        #expect(!m.panelStops.contains(.guest) && m.panelStops.contains(.guestsCard), "the card in place of the field")
         m.focusPanelStop(.guestsCard)
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
         #expect(m.overlay == .settings && m.services.settingsPage == .calendars)

@@ -333,7 +333,7 @@ final class GoogleStore: CalendarStore {
         guard let cal = googleCalendar(event.calendarID) else { throw NotGoogle() }
         if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
         let meet = event.conferencing == GoogleMapping.newMeetLink
-        let body = GoogleMapping.body(event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil)
+        let body = GoogleMapping.body(event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, defaults: calendars.first { $0.id == cal }?.defaultReminders)
         var temp = event
         temp.id = eventID(cal, "local-" + UUID().uuidString)
         let tempID = temp.id

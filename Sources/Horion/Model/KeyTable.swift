@@ -55,7 +55,7 @@ extension AppModel {
         case .leaveField: leaveField()
         case .moveField(let d): movePanelStop(d)
         case .nudge(let dx, let dy): nudgeSelected(dx: dx, dy: dy)
-        case .saveDraft: saveDraft()
+        case .saveDraft: submitDraft()
         case .discardDraft: throwAwayDraft()
         case .send:
             _ = sendShortcut()
@@ -76,10 +76,10 @@ extension AppModel {
         resignTextFocus()
     }
 
-    /// Return in a one-line field of the event, after the field has written its text: a new event is saved and stays open, any
-    /// other field gives the keyboard back.
+    /// Return in a one-line field of the event, after the field has written its text: a new event is saved and stays open
+    /// (with guests the question comes first), any other field gives the keyboard back.
     func returnInField() {
-        if isDraftOpen { saveDraft() } else { leaveField() }
+        if isDraftOpen { submitDraft() } else { leaveField() }
     }
 
     /// Esc, the close button or ⌫ on a new event: it goes, and the cursor stands where it was. What was typed can come back.

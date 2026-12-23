@@ -17,7 +17,8 @@ enum Overlay: Equatable {
     case calendars                 // the column's list of calendars
     case deleteRecurring(String)   // event id
     case editRecurring(String)     // event id: which occurrences a held change (`recurringEdit`) goes to
-    case deleteWithGuests(String)  // event id: the v4 dialog with the guest list
+    case deleteWithGuests(String)  // event id: is a cancellation email sent?
+    case inviteGuests(String)      // the new event's id: is the invitation sent? (`PanelGuestMail`)
 
     /// Dialogs and sheets take every key; the command menu and the calendars popover do not dim the toast.
     var isSheet: Bool { self != .command && self != .calendars }
@@ -102,6 +103,7 @@ final class AppModel {
             if oldValue == .command && overlay != .command { searchText = chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
             // The recurring-edit dialog closed without a choice (Esc, the scrim): the held change goes, the event is back where it was.
             if case .editRecurring? = oldValue, overlay != oldValue, recurringEdit != nil { recurringEdit = nil; storeChanged() }
+            if overlay == nil && panelState.inviteAsked { returnToDraft() }
             if overlay == nil && oldValue != nil {
                 // Submitting with Return re-focuses the field after the action returns, so resign now and again once the event is done.
                 resignTextFocus()
@@ -586,7 +588,7 @@ final class AppModel {
     // MARK: Selection & mutation
 
     func select(eventID: String?, focusTitle: Bool = false) {
-        if eventID != selectedEventID { flushPendingEdit() }
+        if eventID != selectedEventID { commitFields(); flushPendingEdit() }
         selectedEventID = eventID
         if focusTitle && eventID != nil { requestTitleFocus() }
     }
@@ -608,7 +610,7 @@ final class AppModel {
     }
 
     func deselect() {
-        flushPendingEdit()
+        commitFields(); flushPendingEdit()
         settleDraft()
         column = .agenda
         gridCursor = nil
@@ -618,8 +620,8 @@ final class AppModel {
     @discardableResult
     func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
         settleDraft()
-        if let d = draft { select(eventID: d.id); return nil }      // its save failed: it stays, the new one waits
-        let e = CalendarEvent(calendarID: newEventCalendarID ?? "", title: "", start: start, end: end, isAllDay: allDay, reminderMinutes: 10, timeZoneID: math.timeZone.identifier)
+        if let d = draft { select(eventID: d.id); return nil }      // its save failed, or it asks about its guests: it stays
+        let e = newEvent(start: start, end: end, allDay: allDay)
         draft = e
         select(eventID: e.id, focusTitle: true)
         reload()
@@ -702,12 +704,12 @@ final class AppModel {
     func requestDeleteSelected() {
         guard let e = selectedEvent, isWritable(e) else { return }
         if isDraftOpen { throwAwayDraft(); return }
-        if store.repeats(e) { deleteNotify = true; spanChoice = .this; overlay = .deleteRecurring(e.id); return }
-        if deleteNeedsGuestDialog(e) { overlay = .deleteWithGuests(e.id) } else { delete(e, span: .this) }
+        if store.repeats(e) { deleteNotify = deleteNeedsGuestDialog(e); spanChoice = .this; overlay = .deleteRecurring(e.id); return }
+        if deleteNeedsGuestDialog(e) { askGuests(.deleteWithGuests(e.id)) } else { delete(e, span: .this) }
     }
 
     @discardableResult
-    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = true) -> Bool {
+    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = false) -> Bool {
         flushPendingEdit()
         // undo brings back what was saved, without a change that was never sent
         let saved = panelState.unsent[e.id]?.base ?? e

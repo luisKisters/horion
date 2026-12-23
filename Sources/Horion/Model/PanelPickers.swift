@@ -36,7 +36,7 @@ extension AppModel {
 
     /// The field lost the keyboard: its picker closes.
     func closeFieldPicker(_ f: PanelFocus) {
-        if let m = fieldPicker(f), panelMenus.open == m { closePanelMenu() }
+        if let m = fieldPicker(f), panelMenus.open == m, panelMenus.stop != .allDay { closePanelMenu() }
     }
 
     // MARK: Times
@@ -80,6 +80,15 @@ extension AppModel {
     }
 
     // MARK: Date
+
+    /// The All day switch is in the date's menu: the menu opens with it (Tab after the times, or a click on the length).
+    func openAllDayPicker() {
+        guard let e = selectedEvent else { return }
+        blurTick += 1
+        panelMenus.open = .datePicker
+        panelMenus.picking = false
+        showPickDay(math.startOfDay(e.start))
+    }
 
     /// The mini month's day under the keyboard; the month follows it.
     func showPickDay(_ d: Date) {
@@ -207,10 +216,10 @@ extension AppModel {
         let until = e.recurrence?.until, math = math
         return RepeatChoice.allCases.map { c in
             // staysOpen: `pickRepeat` drops the held custom rule before it closes the menu
-            PanelMenuChoice(key: "rep:\(c.rawValue)", run: { [weak self] in
+            PanelMenuChoice(key: "rep:\(c.rawValue)", staysOpen: true) { [weak self] in
                 self?.pickRepeat(RepeatRules.rule(c, start: e.start, math: math, until: c == .none ? nil : until))
-            }, staysOpen: true)
-        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0, run: {}) }      // Return closes the menu: the held rule is written
+            }
+        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0) }      // Return closes the menu: the held rule is written
     }
 
     /// The row the menu opens on: the event's rule, or the custom rows.
@@ -222,7 +231,8 @@ extension AppModel {
     func openRepeatMenu(byKeyboard: Bool = false) {
         if panelMenus.open == .repeats && !byKeyboard { closePanelMenu(); return }
         guard let e = selectedEvent, ruleEditable(e) else { return }
-        panelMenus.stop = .repeats
+        blurTick += 1
+        panelMenus.stop = EditorRows.rows(editorContext(e)).contains(.repeats) ? .repeats : .add(.repeats)
         openPanelMenuByKeyboard(.repeats)
     }
 
@@ -310,9 +320,8 @@ extension AppModel {
 
     func saveRecurrence(_ e: CalendarEvent, before: CalendarEvent, span: EditSpan) {
         let r = e.recurrence
-        let guests = e.attendees.contains { !$0.isMe }
         do {
-            let saved = try store.update(e, span: span, notify: guests && store.canSendUpdates(calendarID: e.calendarID))
+            let saved = try store.update(e, span: span, notify: false)
             storeChanged(near: saved)
             // the occurrence on screen stays selected when the new rule still has it
             if selectedEventID == e.id, event(id: e.id) == nil {
@@ -341,6 +350,21 @@ extension AppModel {
     var highlightedGuest: Teammate? {
         guard panelMenus.open == .guests, let h = panelMenus.highlight else { return nil }
         return guestSuggestions(panelMenus.guestQuery).first { guestKey($0) == h }
+    }
+
+    /// Before a save, or before another event opens: what the fields have typed goes into the event first.
+    func commitFields() {
+        let p = panelMenus.pending
+        panelMenus.pending = nil
+        p?()
+        settleGuestQuery()
+    }
+
+    /// The guest field is left with a whole address typed: that guest is added.
+    func settleGuestQuery() {
+        let q = panelMenus.guestQuery.trimmingCharacters(in: .whitespaces)
+        panelMenus.guestQuery = ""
+        if q.contains("@") { addGuest(q) }
     }
 
     func guestQueryChanged(_ q: String) {

@@ -6,7 +6,7 @@ import HorionKit
 /// The editor's menus (design/mockup-v4 `popHTML`): one open at a time, drawn by `PanelMenuLayer` over the window and anchored to
 /// the control that opened it.
 enum PanelMenu: String, Hashable, CaseIterable {
-    case calendar, reminders, maps, places, call, guests, send, inviteSend, deleteSend, availability, visibility
+    case more, calendar, color, reminders, maps, places, call, guests, availability, visibility
     /// The lists under the start and end fields (`PanelPickers.swift`).
     case startTime, endTime
     /// The mini month under the date field.
@@ -27,7 +27,15 @@ struct UnsentEdit: Equatable {
 /// re-render only the menu layer, not every view that reads `panelState`.
 @MainActor @Observable
 final class PanelMenuState {
-    var open: PanelMenu? { didSet { if let o = oldValue, o != open { onClose?(o) } } }
+    var open: PanelMenu? {
+        didSet {
+            guard open != oldValue else { return }
+            fromMore = oldValue == .more && open.map(AppModel.moreMenus.contains) == true
+            if let o = oldValue { onClose?(o) }
+        }
+    }
+    /// The open menu came from the more menu: it stays in its place, and Left goes back.
+    private(set) var fromMore = false
     /// Called with the menu that closed (the Repeat menu writes its held rule).
     @ObservationIgnored var onClose: ((PanelMenu) -> Void)?
     /// The location field's suggestions (`places` menu).
@@ -38,10 +46,12 @@ final class PanelMenuState {
     var completer: PlaceCompleting?
     /// The guest field's text (`guests` menu).
     var guestQuery = ""
-    /// The participant row that shows its details (my own: Going · Maybe · Decline).
-    var expandedGuest: String?
-    /// "Paste a link…" was chosen: the call row shows a link field.
-    var pastingLink = false
+    /// "7 more" was pressed: the whole guest list shows.
+    var allGuests = false
+    /// What a date, time or link field has typed and not written yet: a save or another event takes it along (`commitFields`).
+    @ObservationIgnored var pending: (() -> Void)?
+    /// The row the add strip opened, or whose field has the keyboard: it shows while it is empty (`.call`: the field for a pasted link).
+    var opened: EditorRow?
 
     /// Frames (window points, top-left origin) of the control each menu opens from. Written by `PanelMenuLayer`; not observed.
     @ObservationIgnored var frames: [PanelMenu: CGRect] = [:]
@@ -116,12 +126,20 @@ extension AppModel {
     }
 
     func editorContext(_ e: CalendarEvent) -> EditorContext {
-        EditorContext(e, canEdit: editorCanEdit(e), isDraft: draft?.id == e.id)
+        EditorContext(e, base: panelState.unsent[e.id]?.base, canEdit: editorCanEdit(e), isDraft: draft?.id == e.id,
+                      newMeet: panelState.newMeet.contains(e.id), defaultReminders: defaultReminders(e),
+                      // its own row stays under its menu while the last reminder is unchecked
+                      opened: panelMenus.opened ?? (panelMenus.open == .reminders && !panelMenus.fromMore ? .reminders : nil))
+    }
+
+    /// The panel has a foot: a new event, or changes that wait to be sent.
+    func panelFoot(_ e: CalendarEvent) -> PanelStopContext.Foot {
+        draft?.id == e.id ? (mailsGuests(e) ? .send : .save) : panelState.unsent[e.id] != nil ? .send : .none
     }
 
     /// Edits to an event I organise with guests wait for "Send update" when the store can send updates (Google). EventKit saves at once.
     func buffersUpdates(_ e: CalendarEvent) -> Bool {
-        store.canSendUpdates(calendarID: e.calendarID) && e.iAmOrganizer && e.attendees.contains { !$0.isMe } && draft?.id != e.id
+        deleteNeedsGuestDialog(e) && draft?.id != e.id
     }
 
     /// The store writes my reply (Google). EventKit shows Going? read-only.
@@ -131,11 +149,13 @@ extension AppModel {
 
     // MARK: Menus
 
+    /// A click opens (or closes) a menu. The keyboard goes to the menu, not to the field it was in.
     func openPanelMenu(_ m: PanelMenu) {
+        blurTick += 1
         panelMenus.open = panelMenus.open == m ? nil : m
         panelMenus.highlight = nil
     }
-    func closePanelMenu() { panelMenus.open = nil }
+    func closePanelMenu() { if panelMenus.open != nil { keepingStop { panelMenus.open = nil } } }
     /// Esc: as `closePanelMenu`, but the Repeat menu's held custom steps are dropped, not written.
     func cancelPanelMenu() {
         if panelMenus.open == .repeats { heldRule = nil }
@@ -145,11 +165,11 @@ extension AppModel {
     /// Another event (or none) is selected: menus, the expanded row, typed queries and suggestions belong to the old one.
     func resetEditorTransients() {
         panelMenus.open = nil
-        panelMenus.expandedGuest = nil
+        panelMenus.allGuests = false
+        panelMenus.opened = nil
         panelMenus.guestQuery = ""
         panelMenus.places = []
         panelMenus.placeQuery = ""
-        panelMenus.pastingLink = false
         panelMenus.stop = nil
         panelMenus.highlight = nil
         panelMenus.picking = false
@@ -188,6 +208,7 @@ extension AppModel {
     func sendUnsent(notify: Bool) {
         guard let id = selectedEventID else { return }
         closePanelMenu()
+        commitFields()
         if let u = panelState.unsent[id], u.base.recurrence != u.edited.recurrence
             ? askRuleSpan(base: u.base, edited: u.edited, notify: notify) : askSpan(base: u.base, edited: u.edited, old: nil, notify: notify) { return }
         sendUnsent(id, notify: notify)
@@ -245,23 +266,13 @@ extension AppModel {
 
     /// ⌘↩: send the held change, or save (and invite) the event being created.
     func sendShortcut() -> Bool {
+        commitFields()
         if selectedUnsent != nil { sendUnsent(notify: true); return true }
-        if isDraftOpen { saveDraft(); return true }
+        if isDraftOpen { saveDraft(notify: true); return true }
         return false
     }
 
-    // MARK: Delete with guests
-
-    /// Deleting an event I organise with guests asks first: guests get a cancellation email, or not.
-    func deleteNeedsGuestDialog(_ e: CalendarEvent) -> Bool {
-        store.canSendUpdates(calendarID: e.calendarID) && e.iAmOrganizer && e.attendees.contains { !$0.isMe }
-    }
-
-    func deleteWithGuests(_ id: String, notify: Bool) {
-        closePanelMenu()
-        guard let e = event(id: id) else { overlay = nil; return }
-        delete(e, span: .this, notify: notify)
-    }
+    // MARK: Delete a repeating event
 
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
     /// is "All events") and one after it (else it is "This event").
@@ -361,9 +372,7 @@ extension AppModel {
     func setSelectedNotes(_ text: String) { updateSelected { $0.notes = MeetNotes.replacingVisible(in: $0.notes, with: text) } }
 
     func toggleReminder(_ m: Int) { updateSelected { $0.reminders = Reminders.toggled($0.reminders, m) } }
-    func removeReminder(_ m: Int) { updateSelected { $0.reminders.removeAll { $0 == m } } }
 
-    func setSelectedCalendar(_ id: String) { updateSelected { $0.calendarID = id } }
     /// Nil: the calendar's colour.
     func setSelectedColor(_ hex: String?) { updateSelected { $0.colorHex = hex } }
 
@@ -387,6 +396,7 @@ extension AppModel {
         panelMenus.completer?.onResults = { [weak self] list in
             guard let self, self.panelMenus.placeQuery == text, self.selectedEventID == id else { return }
             self.panelMenus.places = list
+            self.panelMenus.highlight = list.first.map { "menu:place:\($0.text)" }
             if !list.isEmpty { self.panelMenus.open = .places } else if self.panelMenus.open == .places { self.panelMenus.open = nil }
         }
         panelMenus.completer?.search(text)
@@ -448,27 +458,31 @@ extension AppModel {
         return String(letters[0..<3]) + "-" + String(letters[3..<7]) + "-" + String(letters[7..<10])
     }
 
-    func startPastingLink() { closePanelMenu(); panelMenus.pastingLink = true }
+    func startPastingLink() { closePanelMenu(); openRow(.call, .video) }
 
     /// The link field under Join: a web address replaces the call; empty text removes it. Returns false for anything else.
     func setCallLink(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { removeCall(); return true }
-        panelMenus.pastingLink = false
-        return setVideoLink(t)
+        guard setVideoLink(t) else { return false }
+        if panelMenus.opened == .call { panelMenus.opened = nil }
+        return true
     }
 
     func removeCall() {
         guard let e = selectedEvent else { return }
         panelState.newMeet.remove(e.id)
-        panelMenus.pastingLink = false
-        updateSelected { ev in
-            // the call goes everywhere it was found, or the next parse would bring it back from the notes or the location
-            ev.conferencing = ""
-            ev.notes = CallLink.removingCalls(from: MeetNotes.visible(ev.notes).text)
-            ev.location = CallLink.removingCalls(from: ev.location)
-        }
+        updateSelected { $0 = withoutCall($0) }
         reload()
+    }
+
+    /// The call goes everywhere it was found, or the next parse would bring it back from the notes or the location.
+    func withoutCall(_ e: CalendarEvent) -> CalendarEvent {
+        var e = e
+        e.conferencing = ""
+        e.notes = CallLink.removingCalls(from: MeetNotes.visible(e.notes).text)
+        e.location = CallLink.removingCalls(from: e.location)
+        return e
     }
 
     /// The link Copy puts on the pasteboard: the parsed call's URL, else the trimmed text in the call field (nil when there is none).
@@ -493,46 +507,9 @@ extension AppModel {
         return true
     }
 
-    // MARK: Participants
-
-    func removeSelectedGuest(email: String, name: String?) {
-        updateSelected { ev in
-            if let i = ev.attendees.firstIndex(where: { !$0.isMe && $0.email == email && $0.name == name }) { ev.attendees.remove(at: i) }
-        }
-    }
-
-    /// Puts back a guest removed in the unsent change.
-    func restoreGuest(_ a: Attendee) { updateSelected { ev in if !ev.attendees.contains(a) { ev.attendees.append(a) } } }
-
     func restoreCall() {
         guard let u = selectedUnsent else { return }
         updateSelected { $0.conferencing = u.base.conferencing }
-    }
-
-    /// The people the guest field suggests: the store's people, then Contacts and Google contacts (`peopleDirectory`), not on the list
-    /// yet, matched by name or address.
-    func guestSuggestions(_ q: String) -> [Teammate] {
-        guard let e = selectedEvent else { return [] }
-        let on = Set(e.attendees.map { $0.email.lowercased() })
-        let list = peopleDirectory().filter { !on.contains($0.email.lowercased()) }
-        let query = q.trimmingCharacters(in: .whitespaces)
-        // empty field: the four most recent people (the demo order stands in for recency)
-        return query.isEmpty ? Array(list.prefix(4)) : Array(FuzzyMatcher.filter(list, query: query) { "\($0.name) \($0.email)" }.prefix(6))
-    }
-
-    func addGuest(_ t: Teammate) {
-        updateSelected { $0.attendees.append(Attendee(email: t.email, name: t.name)) }
-        panelMenus.guestQuery = ""
-        panelMenus.highlight = nil
-        closePanelMenu()
-    }
-
-
-
-    func copyGuestAddress(_ a: Attendee) {
-        guard !a.email.isEmpty else { return }
-        copyToPasteboard(a.email)
-        showToast("Copied \(a.email)")
     }
 }
 
