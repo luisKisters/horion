@@ -52,7 +52,7 @@ struct GridV5Tests {
         m.gridMouseUp(b)
         let saved = m.layout.timed[0].first { $0.event.id == m.draftEventID }!.placement
         let walk = m.layout.timed[0].first { $0.id == walkID }!.placement
-        #expect(saved.left == ghost.left && saved.width == ghost.width && saved.level == ghost.level && saved.indent == ghost.indent)
+        #expect(saved.left == ghost.left && saved.width == ghost.width)
         #expect(walk.left == previewWalk.left && walk.width == previewWalk.width)
     }
 

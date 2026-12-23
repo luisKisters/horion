@@ -17,24 +17,6 @@ public struct V5Item: Equatable, Sendable {
     }
 }
 
-/// Where an item goes. `left` and `width` are fractions of the day column; `indent` is extra points from the left
-/// (the cascade); `level` orders the drawing (higher on top); `cut` items draw a gap line on their left edge.
-public struct V5Placement: Equatable, Sendable {
-    public var id: String
-    public var left: Double
-    public var width: Double
-    public var indent: Double
-    public var level: Int
-    public var cut: Bool
-    /// The drawn span: a short item spans `OverlapV5.shortSpan` minutes.
-    public var startMinute: Int
-    public var endMinute: Int
-    public init(id: String, left: Double, width: Double, indent: Double, level: Int, cut: Bool, startMinute: Int, endMinute: Int) {
-        self.id = id; self.left = left; self.width = width; self.indent = indent; self.level = level; self.cut = cut
-        self.startMinute = startMinute; self.endMinute = endMinute
-    }
-}
-
 public enum OverlapV5 {
     /// An item this long or shorter is short.
     public static let shortLimit = 15

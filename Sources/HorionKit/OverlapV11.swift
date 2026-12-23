@@ -40,9 +40,9 @@ public enum OverlapV11 {
         init(id: String, order: Int, s: Int, en: Int) { self.id = id; self.order = order; self.s = s; self.en = en }
     }
 
-    /// `placements` are in drawing order (each later one on top); `cut` is set on every block but the first of its cluster
+    /// `placements` are in drawing order (each later one on top); `over` is set on every block but the first of its cluster
     /// (`.ev.stk`: the 1 pt window-coloured ring). `width` is the day column in points.
-    public static func layout(_ input: [V5Item], width: Double = defaultWidth) -> [V5Placement] {
+    public static func layout(_ input: [V5Item], width: Double = defaultWidth) -> [Placement] {
         let W = max(width, 1)
         var w = input.enumerated().map { i, it in
             Block(id: it.id, order: i, s: it.startMinute,
@@ -61,13 +61,10 @@ public enum OverlapV11 {
             clusters[clusters.count - 1].append(x)
             end = max(end, x.en)
         }
-        var out: [V5Placement] = []
+        var out: [Placement] = []
         for cluster in clusters {
             let c = place(cluster, W: W)
-            for (k, x) in c.enumerated() {
-                out.append(V5Placement(id: x.id, left: x.a / W, width: (x.b - x.a) / W, indent: 0, level: 0, cut: k > 0,
-                                       startMinute: x.s, endMinute: x.en))
-            }
+            for (k, x) in c.enumerated() { out.append(Placement(id: x.id, left: x.a / W, width: (x.b - x.a) / W, over: k > 0, drawEndMinute: x.en)) }
         }
         return out
     }

@@ -144,7 +144,6 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     /// The other guests' labels (name, else address), my own entry left out.
     public var participants: [String] { attendees.filter { !$0.isMe }.map(\.label) }
 
-    /// Adds a typed guest ("Name <address>", an address or a name) as not answered.
     /// The organizer's entry, when the guest list has one.
     public var organizer: Attendee? { attendees.first { $0.isOrganizer } }
     /// My own entry is the organizer's.

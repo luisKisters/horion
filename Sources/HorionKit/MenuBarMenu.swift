@@ -84,15 +84,9 @@ public enum MenuBarSubItem: Equatable, Sendable {
 
 public enum MenuBarMenu {
     /// Builds the menu from the events around `now` (hidden calendars already left out). Declined events are left out.
-    /// `canRespond` and `guestAddresses` are what `submenu` gets, so a row has a menu exactly when it has something in it.
-    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespond: Bool = false,
-                             guestAddresses: (CalendarEvent) -> [String] = MenuBarMenu.guestAddresses,
-                             colorHex: (CalendarEvent) -> String) -> MenuBarMenuModel {
-        build(events: events, now: now, fmt: fmt, canRespondTo: { _ in canRespond }, guestAddresses: guestAddresses, colorHex: colorHex)
-    }
-
-    /// `canRespondTo`: per event (a mix of Google calendars, which take a reply, and EventKit ones, which do not).
-    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespondTo canRespond: (CalendarEvent) -> Bool,
+    /// `canRespondTo` (per event: Google calendars take a reply, EventKit ones do not) and `guestAddresses` are what `submenu` gets, so
+    /// a row has a menu exactly when it has something in it.
+    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespondTo canRespond: (CalendarEvent) -> Bool = { _ in false },
                              guestAddresses: (CalendarEvent) -> [String] = MenuBarMenu.guestAddresses,
                              colorHex: (CalendarEvent) -> String) -> MenuBarMenuModel {
         let math = fmt.math

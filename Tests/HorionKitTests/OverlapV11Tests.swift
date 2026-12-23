@@ -22,7 +22,7 @@ struct OverlapV11Tests {
         #expect(near(p["review"]!.a, 0) && near(p["review"]!.b, 178))
         #expect(near(p["hiring"]!.a, 12) && near(p["hiring"]!.b, 178))
         let l = OverlapV11.layout([it("review", "16:30", "18:45"), it("hiring", "17:00", "18:00")], width: Self.W)
-        #expect(l.map(\.id) == ["review", "hiring"] && !l[0].cut && l[1].cut && l.allSatisfy { $0.indent == 0 })
+        #expect(l.map(\.id) == ["review", "hiring"] && !l[0].over && l[1].over)
     }
 
     @Test func similarLengthsWithinOneTitleLineShareTheWidth() {
@@ -52,7 +52,7 @@ struct OverlapV11Tests {
         let items = (0..<12).map { V5Item(id: "e\($0)", startMinute: 600 + $0 * 5, endMinute: 720) } + [it("later", "13:00", "14:00")]
         let r = OverlapV11.layout(items)
         #expect(r.count == items.count)
-        #expect(r.first { $0.id == "later" }!.left == 0 && !r.first { $0.id == "later" }!.cut && r.first { $0.id == "later" }!.width == 1)
+        #expect(r.first { $0.id == "later" }!.left == 0 && !r.first { $0.id == "later" }!.over && r.first { $0.id == "later" }!.width == 1)
     }
 
     /// The example days of design/mockup-v18 give the same spans as the mockup's `layoutF`, in the same paint order.

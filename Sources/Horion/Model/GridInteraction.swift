@@ -29,18 +29,17 @@ struct GridGeometry: Equatable {
     var blockWidth: Double { dayWidth - 1 - Self.createStrip(dayWidth - 1) }
 
     /// A block inside its day column (mockup-v11 `evBlock`): `left` and `width` are fractions of the column inside its 1 pt day
-    /// divider, `indent` points of cascade. `top: s/60·H + 1`, `height: max(span/60·H - 2, 16)`, `left: calc(left + 2px + px)`,
-    /// `width: calc(width - 4px - px)`.
-    func rect(day: Int, start: Int, end: Int, left: Double = 0, width: Double = 1, indent: Double = 0) -> CGRect {
+    /// divider. `top: s/60·H + 1`, `height: max(span/60·H - 2, 16)`, `left: calc(left + 2px)`, `width: calc(width - 4px)`.
+    func rect(day: Int, start: Int, end: Int, left: Double = 0, width: Double = 1) -> CGRect {
         let inner = dayWidth - 1 - Self.createStrip(dayWidth - 1)
         let y0 = yPos(start), h = max(yPos(end) - y0 - Self.gapBelow, Self.minBlock)
-        return CGRect(x: Double(day) * dayWidth + 1 + Self.gapLeft + left * inner + indent, y: y0 + 1,
-                      width: max(4, width * inner - Self.gapRight - indent), height: h)
+        return CGRect(x: Double(day) * dayWidth + 1 + Self.gapLeft + left * inner, y: y0 + 1,
+                      width: max(4, width * inner - Self.gapRight), height: h)
     }
 
     func rect(for p: PlacedEvent) -> CGRect {
         rect(day: p.dayIndex, start: p.startMinute, end: max(p.endMinute, p.placement.drawEndMinute ?? 0), left: p.placement.left,
-             width: p.placement.width, indent: p.placement.indent)
+             width: p.placement.width)
     }
 }
 
@@ -105,7 +104,7 @@ extension AppModel {
     }
 
     /// The selected event and the draft paint above everything else.
-    func paintRank(_ p: PlacedEvent) -> Int { p.event.id == selectedEventID || p.event.id == draftEventID ? 100_000 : p.placement.z }
+    func paintRank(_ p: PlacedEvent) -> Int { p.event.id == selectedEventID || p.event.id == draftEventID ? 100_000 : p.placement.order }
 
     /// A press on empty grid closes the day list, the open event or the search, and settles the draft (kept when it has a title, dropped when not).
     @discardableResult
@@ -340,7 +339,7 @@ extension AppModel {
             // A new block, a resized one or one from the all-day lane: its length is the preview's.
             if pv.kind != .move || e.isAllDay { e = dropped(e, pv) }
             list.append(PlacedEvent(id: ghostID, event: e, dayIndex: 0, startMinute: pv.startMinute, endMinute: pv.endMinute,
-                                    placement: Placement(id: "", column: 0, columns: 1)))
+                                    placement: Placement()))
         }
         let packed = RangeLayoutBuilder.packDay(list, width: gridGeometry.blockWidth)
         return (packed.filter { $0.id != ghostID }, packed.first { $0.id == ghostID })

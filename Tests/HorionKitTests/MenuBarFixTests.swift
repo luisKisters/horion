@@ -10,7 +10,7 @@ struct MenuBarFixTests {
                       isAllDay: false, status: .confirmed, attendees: guests.compactMap { Attendee.parse($0) }, conferencing: video)
     }
     func build(_ evs: [CalendarEvent], at h: Int, _ m: Int, canRespond: Bool = false) -> MenuBarMenuModel {
-        MenuBarMenu.build(events: evs, now: d(2026, 9, 29, h, m), fmt: fmt, canRespond: canRespond) { _ in "#5C88E4" }
+        MenuBarMenu.build(events: evs, now: d(2026, 9, 29, h, m), fmt: fmt, canRespondTo: { _ in canRespond }) { _ in "#5C88E4" }
     }
 
     @Test func copiedDetailsReadWell() {
