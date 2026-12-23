@@ -1,0 +1,2 @@
+- 2026-12-23 | review | low | code structure | After the split two lists of the Google store could be changed from any file | fixed: yes, only the store changes them
+- 2026-12-23 | review | low | code structure | `insertedSeries` and `runLoopDeliverOrCustom` are visible to more files than need them | fixed: no, keeping them private would put `GoogleStore.swift` over 500 lines again

@@ -31,7 +31,7 @@ final class GoogleStore: CalendarStore {
     var onRequest: ((String) -> Void)?
 
     private(set) var calendars: [GCalendarListEntry] = []
-    var syncs: [String: GoogleCalendarSync] = [:]
+    private(set) var syncs: [String: GoogleCalendarSync] = [:]
     /// Every event of the account, mapped.
     private(set) var list = GoogleEvents()
     private(set) var inFlight = 0
@@ -48,7 +48,7 @@ final class GoogleStore: CalendarStore {
     /// The account was removed: answers still on the way change nothing and write no cache.
     var isClosed = false
     /// Our id of an event created here, by "calendar/google id": the id the editor already holds stays the event's id.
-    var aliases: [String: String] = [:]
+    private(set) var aliases: [String: String] = [:]
     /// Inserts that have not come back yet (our temporary ids), and what was done to them meanwhile.
     private var pendingInserts: Set<String> = []
     private struct Waiting { var edit: (event: CalendarEvent, notify: Bool, report: Report?)?; var deleteNotify: Bool? }
@@ -460,7 +460,7 @@ final class GoogleStore: CalendarStore {
             if span == .all { try await api.delete(calendarID: cal, eventID: master, notify: notify); return nil }
             // this and following: the series ends the second before this occurrence; its old rule is for the undo
             let old = try await api.get(calendarID: cal, eventID: master).recurrence ?? []
-            try await api.end(cal, series: master, rule: old, before: event.start, notify: notify)
+            try await api.endSeries(cal, series: master, rule: old, before: event.start, notify: notify)
             return old
         }, shows: Dictionary(removed.map { ($0.id, CalendarEvent?.none) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] rule in
             guard let self, let d = self.deletedSeries[event.id] else { return }

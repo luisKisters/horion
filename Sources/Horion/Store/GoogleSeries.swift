@@ -69,7 +69,7 @@ extension GoogleCalendarAPI {
         let made = GoogleMapping.following(m, change: GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), start: start, end: end, past: past)
         let g = try await insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
         do {
-            try await self.end(cal, series: master, rule: lines, before: cut, notify: false)
+            try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)
         } catch {
             // the answer may be lost although the old series ended: read it again, and delete the new series only when
             // the old one surely did not end (so a second Send does not make a third series)
@@ -84,7 +84,7 @@ extension GoogleCalendarAPI {
     }
 
     /// The series ends the second before `cut`.
-    func end(_ cal: String, series master: String, rule: [String], before cut: Date, notify: Bool) async throws {
+    func endSeries(_ cal: String, series master: String, rule: [String], before cut: Date, notify: Bool) async throws {
         _ = try await patch(calendarID: cal, eventID: master, GEvent(recurrence: RRule.ended(rule, until: cut.addingTimeInterval(-1))), notify: notify, conference: false)
     }
 }
