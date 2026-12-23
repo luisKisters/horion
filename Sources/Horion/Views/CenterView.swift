@@ -36,7 +36,7 @@ struct CenterView: View {
         }
         .background(Theme.sheet)
         .shade(.sheet)
-        .onGeometryChange(for: Double.self) { Double($0.size.width - Theme.gutterWidth) } action: { model.setGridWidth($0) }
+        .onGeometryChange(for: Double.self) { [gutter = model.gutterWidth] in Double($0.size.width - gutter) } action: { model.setGridWidth($0) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }

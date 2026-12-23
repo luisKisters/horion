@@ -89,6 +89,8 @@ extension AppModel {
                 choice("length", "New events last", AppSettings.durationChoices.map { ($0, $0 == 60 ? "1 hour" : "\($0) min") }, \.defaultDurationMinutes),
                 toggle("weekends", "Hide weekends", \.hideWeekends),
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
+                SettingsRowData(title: "Second time zone", detail: "Beside the hours of the day.", controls: [
+                    SettingsControl(id: "zone", kind: .button(settings.secondTimeZone.map(TimeZoneList.city) ?? "Choose\u{2026}", .secondary) { [weak self] in self?.openPalette(.zone) })]),
                 toggle("declined", "Show declined events", \.showDeclined),
             ]),
             SettingsGroupData(id: "notifications", title: "Notifications", rows: [
