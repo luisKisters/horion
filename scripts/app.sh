@@ -7,8 +7,14 @@
 #   scripts/app.sh --snapshot v4-week --out artifacts/tmp/week.png    an off-screen picture (builds what changed first)
 #   scripts/app.sh --perf                               the speed check
 #   scripts/app.sh --demo                               the app on demo data; the line waits until it quits
+#   scripts/app.sh --real                               the app on your own accounts and settings. Only when Luis asks for it.
+# Without one of these it starts nothing: a wrong flag would open the real calendars.
 # The app is stopped after 15 minutes, so that a forgotten app does not block the line.
 set -euo pipefail
+case " $* " in
+  *" --demo "*|*" --fixture "*|*" --onboarding "*|*" --snapshot "*|*" --perf "*|*" --real "*) ;;
+  *) sed -n '2,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 2 ;;
+esac
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
 case "${1:-}" in
