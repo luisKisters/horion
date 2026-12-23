@@ -79,7 +79,7 @@ extension AppModel {
         chromeState.paletteMode = mode
         chromeState.paletteQuery = ""
         chromeState.paletteIndex = 0
-        searchText = ""
+        searchChanged()
         if overlay != .command { expectKeys(has: false, named: true) }
         overlay = .command
     }
@@ -87,11 +87,17 @@ extension AppModel {
     /// The field's text. Events are searched through `searchText`, which loads the corpus (off the main thread for EventKit).
     func setPaletteQuery(_ q: String) {
         chromeState.paletteQuery = q
-        let t = q.trimmingCharacters(in: .whitespaces)
-        switch chromeState.paletteMode {
-        case .search: searchText = t
-        case .all: searchText = t.count > 1 ? t : ""
-        case .goTo, .meet, .zone: searchText = ""
+        searchChanged()
+    }
+
+    /// What events are looked for: the words of the command menu while it is open, else those of the column.
+    var searchText: String {
+        guard overlay == .command else { return chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
+        let t = chromeState.paletteQuery.trimmingCharacters(in: .whitespaces)
+        return switch chromeState.paletteMode {
+        case .search: t
+        case .all: t.count > 1 ? t : ""
+        case .goTo, .meet, .zone: ""
         }
     }
 

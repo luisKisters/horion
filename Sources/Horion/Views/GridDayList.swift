@@ -15,7 +15,6 @@ extension AppModel {
     /// The gutter button and "+N more": show every lane (scrolling past 4.5), or go back to two.
     func toggleAllDayExpanded() {
         gridState.allDayExpanded.toggle()
-        gridState.dayList = nil
     }
 
     /// "n more" of a month cell: the day's events in a list under it. Settles the draft and the selection first.
@@ -51,15 +50,9 @@ extension AppModel {
 
     /// Window frame of the "n more" the list hangs from.
     func dayListAnchor(_ l: GridDayList) -> CGRect? {
-        if viewMode == .month {
-            let f = gridState.monthFrame, size = MonthLayout.rowSize(in: f.size), at = stripColumn(of: l.day)
-            guard let it = monthLayout(stripStart(at), size: size).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
-            return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * size.height)
-        }
-        guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, l.day) }), let fold = allDayFold else { return nil }
-        let f = gridState.allDayFrame
-        let dw = f.width / CGFloat(max(1, visibleDays.count))
-        return CGRect(x: f.minX + CGFloat(i) * dw + 2, y: f.minY + AllDayView.topPad + CGFloat(fold) * AllDayView.row, width: dw - 5, height: AllDayView.chip)
+        let f = gridState.monthFrame, size = MonthLayout.rowSize(in: f.size), at = stripColumn(of: l.day)
+        guard let it = monthLayout(stripStart(at), size: size).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
+        return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * size.height)
     }
 }
 

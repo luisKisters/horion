@@ -122,7 +122,6 @@ extension AppModel {
         // The first click of a double-click may have opened the column and moved the days: the second one means the same event.
         if clickCount == 2, let id = lastClick?.id, id == selectedEventID { lastClick = nil; requestTitleFocus(); return }
         guard let hit = hitTest(p) else { return }
-        if case .event = hit { gridState.dayList = nil }
         let now = uptime()
         switch hit {
         case .event(let id, _, let s, _, _):
@@ -276,7 +275,6 @@ extension AppModel {
     /// An event of the all-day lane is picked up, or one of its ends is taken (`edge`). `p` is in grid coordinates (above the grid: negative from its top edge).
     func laneDragBegan(id: String, at p: CGPoint, edge: GridHit.Edge? = nil) {
         guard let e = event(id: id), isWritable(e), id != draftEventID else { return }
-        gridState.dayList = nil
         let day = strip.day(at: stripColumn(atX: p.x, width: gridGeometry.dayWidth))
         press = GridPress(hit: .event(id: id, day: day, startMinute: 0, endMinute: 0, edge: edge), origin: p, grabMinutes: 0, clickCount: 1, lane: true)
     }
@@ -358,7 +356,6 @@ extension AppModel {
         let start = math.startOfDay(min(anchor, day))
         let end = math.addDays(math.startOfDay(max(anchor, day)), 1)
         if begin {
-            gridState.dayList = nil
             // nil: a draft with guests asks first, and this drag must not stretch that one
             guard overlay == nil, createEvent(start: start, end: end, allDay: true) != nil else { return }
             gridState.draftMadeAt = uptime()
