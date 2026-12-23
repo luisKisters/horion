@@ -173,7 +173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func mayQuit(refused: Bool, late: Bool, unsent: Bool) -> Bool { !refused && (late || !unsent) }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { MenuBarHotKey.unregister() }
+        MainActor.assumeIsolated {
+            MenuBarHotKey.unregister()
+            AppContext.model.store.finishWrites()
+        }
         GoogleCacheFile.finish()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

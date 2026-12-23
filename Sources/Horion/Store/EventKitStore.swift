@@ -195,9 +195,10 @@ final class EventKitStore: CalendarStore {
 
     /// The EventKit event behind one of our ids ("<identifier>@<start>"), read again each time: nothing is kept between calls.
     private func ekEvent(_ id: String) -> EKEvent? {
-        guard let (_, start) = EventKitMapping.parts(id, math: math) else { return nil }
+        guard let (base, start) = EventKitMapping.parts(id, math: math) else { return nil }
         let p = store.predicateForEvents(withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(2), calendars: nil)
-        return store.events(matching: p).first { Self.id($0, math: math) == id }
+        // its time changed since: an event that does not repeat is still that one
+        return store.events(matching: p).first { Self.id($0, math: math) == id } ?? store.event(withIdentifier: base).flatMap { $0.hasRecurrenceRules || $0.isDetached ? nil : $0 }
     }
     nonisolated private static func id(_ ev: EKEvent, math: CalendarMath) -> String { EventKitMapping.id(baseID(ev), start: ev.startDate, isAllDay: ev.isAllDay, math: math) }
     nonisolated private static func baseID(_ ev: EKEvent) -> String { ev.eventIdentifier ?? ev.calendarItemIdentifier }
@@ -237,7 +238,7 @@ final class EventKitStore: CalendarStore {
     func create(_ event: CalendarEvent) throws -> CalendarEvent {
         let ek = EKEvent(eventStore: store)
         ek.calendar = store.calendar(withIdentifier: event.calendarID) ?? store.defaultCalendarForNewEvents
-        apply(event, to: ek)
+        apply(event, to: ek, was: nil)
         try Log.check(.store, "eventkit create", .id(event.id)) { try store.save(ek, span: .thisEvent, commit: true) }
         return convert(ek)
     }
@@ -252,7 +253,7 @@ final class EventKitStore: CalendarStore {
             return convert(master)
         }
         var skip: [Date] = []
-        if span == .future, ek.hasRecurrenceRules { skip = try apply(event, to: ek, series: ek, first: nil) } else { apply(event, to: ek) }
+        if span == .future, ek.hasRecurrenceRules { skip = try apply(event, to: ek, series: ek, first: nil) } else { apply(event, to: ek, was: convert(ek)) }
         try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true) }
         remove(skip, of: ek)
         return convert(ek)
@@ -298,6 +299,12 @@ final class EventKitStore: CalendarStore {
         }
     }
 
+    func finishWrites() {
+        let done = DispatchSemaphore(value: 0)
+        writer.queue.async { done.signal() }
+        if done.wait(timeout: .now() + 5) == .timedOut { Log.error(.store, "eventkit still saving at quit") }
+    }
+
     /// Runs one save on `writer`'s queue, then `done` here.
     private func write(_ work: @escaping @Sendable (Writer) -> Bool, done: @escaping @MainActor (EventKitStore, Bool) -> Void) {
         inFlight += 1
@@ -331,28 +338,38 @@ final class EventKitStore: CalendarStore {
         if first == nil, let line = new, RRule.hasCount([line]), let start = one.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }).map({ convert($0).start }) {
             new = RRule.counted([line], minus: shift.count(first: start, allDay: allDay, zone: zone, rule: rules[0])).first
         }
-        apply(e, to: ek)
+        apply(e, to: ek, was: convert(ek))
         if let new { ek.recurrenceRules = [Self.rule(line: new)] }
         return r.skip
     }
 
-    private func apply(_ e: CalendarEvent, to ek: EKEvent) {
-        ek.title = e.title
-        ek.location = e.location.isEmpty ? nil : e.location
-        ek.notes = e.notes.isEmpty ? nil : e.notes
-        ek.isAllDay = e.isAllDay
-        ek.startDate = e.start
-        ek.endDate = e.isAllDay ? e.end.addingTimeInterval(-1) : e.end
-        ek.availability = e.availability == .free ? .free : .busy
-        ek.url = e.conferencing.isEmpty ? nil : URL(string: e.conferencing)
-        // the rule only when it changed (the Repeat menu saves the series' main event with `.futureEvents`)
-        // a rule the fields cannot hold is never written from them
+    private func apply(_ e: CalendarEvent, to ek: EKEvent, was: CalendarEvent?) {
+        Self.apply(e, to: ek, was: was)
+        if let cal = store.calendar(withIdentifier: e.calendarID), cal.allowsContentModifications, ek.calendar?.calendarIdentifier != cal.calendarIdentifier { ek.calendar = cal }
+    }
+
+    /// Only what differs from `was` (nil: a new event) is set: EventKit holds more than `CalendarEvent` does ("Out of office", an event
+    /// without a time zone), and a field that nobody changed must stay as it is.
+    static func apply(_ e: CalendarEvent, to ek: EKEvent, was: CalendarEvent?) {
+        func changed<T: Equatable>(_ field: KeyPath<CalendarEvent, T>) -> Bool { was?[keyPath: field] != e[keyPath: field] }
+        if changed(\.title) { ek.title = e.title }
+        if changed(\.location) { ek.location = e.location.isEmpty ? nil : e.location }
+        if changed(\.notes) { ek.notes = e.notes.isEmpty ? nil : e.notes }
+        if changed(\.isAllDay) || changed(\.start) || changed(\.end) {
+            ek.isAllDay = e.isAllDay
+            ek.startDate = e.start
+            ek.endDate = e.isAllDay ? e.end.addingTimeInterval(-1) : e.end
+        }
+        if changed(\.availability) { ek.availability = e.availability == .free ? .free : .busy }
+        if changed(\.conferencing) { ek.url = e.conferencing.isEmpty ? nil : URL(string: e.conferencing) }
+        // (the Repeat menu saves the series' main event with `.futureEvents`) a rule the fields cannot hold is never written from them
         if ek.recurrenceRules?.first.map(Self.convert) != e.recurrence, e.recurrence?.isHeld != false {
             ek.recurrenceRules = e.recurrence.map { [Self.rule($0)] }
         }
-        if e.isAllDay { ek.timeZone = nil }      // all-day events are floating dates
-        else if let tz = TimeZone(identifier: e.timeZoneID) { ek.timeZone = tz }
-        if let cal = store.calendar(withIdentifier: e.calendarID), cal.allowsContentModifications, ek.calendar?.calendarIdentifier != cal.calendarIdentifier { ek.calendar = cal }
+        if changed(\.isAllDay) || changed(\.timeZoneID) {
+            if e.isAllDay { ek.timeZone = nil }      // all-day events are floating dates
+            else if let tz = TimeZone(identifier: e.timeZoneID) { ek.timeZone = tz }
+        }
         // Only reminder alarms change, and only when the reminders did (absolute and after-start alarms stay).
         let alarms = ek.alarms ?? []
         if let change = EventKitMapping.alarmChanges(existing: alarms.map(Self.raw), reminders: e.reminders) {

@@ -97,8 +97,16 @@ final class EditSession {
     @discardableResult
     func update(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
         let saved = try logged("save event failed", e, span) { try store.update(e, span: span, notify: false) }
+        // the id of an event of this Mac holds its start; a change to a whole series says nothing about this occurrence's new id
+        if span != .all { renamed(e.id, to: saved.id) }
         if let old { undoStack.push(.updated(old: old, new: saved)) }
         return saved
+    }
+
+    /// The store knows the event by another id now: so do the changes that can still be undone.
+    private func renamed(_ id: String, to new: String) {
+        guard id != new else { return }
+        undoStack.map { var e = $0; if e.id == id { e.id = new }; return e }
     }
 
     func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool) throws {
@@ -151,14 +159,23 @@ final class EditSession {
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); return e
         case .deleted(let e):
-            // it comes back as a single event: with its series' rule, a real store would make a second series
-            var single = e; single.recurrence = nil
-            return try logged("undo delete failed", e) { try store.create(single) }
+            let back = try logged("undo delete failed", e) { try store.restoreDeleted(e) }
+            renamed(e.id, to: back.id)
+            return back
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
-            var cur = current(new.id) ?? new
-            cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
-            return try logged("undo move failed", cur) { try store.update(cur, span: .this) }
+            func moved(_ e: CalendarEvent) -> CalendarEvent { var e = e; e.start = old.start; e.end = old.end; e.isAllDay = old.isAllDay; e.calendarID = old.calendarID; return e }
+            guard let u = unsent[new.id] else { return try update(moved(current(new.id) ?? new), span: .this) }
+            // guests that wait for "Send update" keep waiting: only the time goes back
+            // on the store's own copy, which can be newer than the base: another guest list or a send on its way
+            let near = DateInterval(start: min(new.start, u.base.start), end: max(new.end, u.base.end).addingTimeInterval(1))
+            let saved = try update(moved(store.events(in: near).first { $0.id == new.id } ?? u.base), span: .this)
+            var base = moved(u.base), edited = moved(u.edited)
+            base.id = saved.id; edited.id = saved.id
+            if let s = sending.removeValue(forKey: new.id) { sending[saved.id] = UnsentEdit(base: moved(s.base), edited: moved(s.edited)) }
+            unsent[new.id] = nil
+            unsent[saved.id] = EditorRows.sharedChanged(base, edited) ? UnsentEdit(base: base, edited: edited) : nil
+            return saved
         case .discarded: return nil
         }
     }

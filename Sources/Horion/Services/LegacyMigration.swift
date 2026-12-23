@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// One-time move of a user's data from the app's former name (Calendr, bundle ID com.luiskisters.calendr) to Horion.
 /// The bundle ID change gives the app a fresh defaults domain, so without this settings, the Google account list,
@@ -18,8 +17,8 @@ enum LegacyMigration {
                     oldDomain: [String: Any]? = UserDefaults.standard.persistentDomain(forName: oldBundleID),
                     supportDir: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
                     tokens: TokenStore = KeychainTokenStore(),
-                    oldToken: (String) -> String? = readOldToken,
-                    removeOldToken: (String) -> Void = deleteOldToken) {
+                    oldToken: (String) -> String? = KeychainTokenStore(service: oldKeychainService).refreshToken,
+                    removeOldToken: (String) -> Void = KeychainTokenStore(service: oldKeychainService).deleteToken) {
         guard !defaults.bool(forKey: doneKey) else { return }
         defer { defaults.set(true, forKey: doneKey) }
         var keys = 0, moved = 0, failed = 0, folder = false
@@ -47,19 +46,4 @@ enum LegacyMigration {
             }
         }
     }
-
-    private static func oldQuery(_ email: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: oldKeychainService, kSecAttrAccount as String: email]
-    }
-
-    static func readOldToken(_ email: String) -> String? {
-        var q = oldQuery(email)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
-    }
-
-    static func deleteOldToken(_ email: String) { SecItemDelete(oldQuery(email) as CFDictionary) }
 }

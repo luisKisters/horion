@@ -22,18 +22,13 @@ public struct GPeoplePerson: Codable, Hashable, Sendable {
     }
 }
 
-/// `people/me/connections` page.
-public struct GConnectionsPage: Codable, Hashable, Sendable {
+/// A page of `people/me/connections` or of `otherContacts`.
+public struct GPeoplePage: Codable, Hashable, Sendable {
     public var connections: [GPeoplePerson]?
-    public var nextPageToken: String?
-    public init(connections: [GPeoplePerson]? = nil, nextPageToken: String? = nil) { self.connections = connections; self.nextPageToken = nextPageToken }
-}
-
-/// `otherContacts` page.
-public struct GOtherContactsPage: Codable, Hashable, Sendable {
     public var otherContacts: [GPeoplePerson]?
     public var nextPageToken: String?
-    public init(otherContacts: [GPeoplePerson]? = nil, nextPageToken: String? = nil) { self.otherContacts = otherContacts; self.nextPageToken = nextPageToken }
+    public init(connections: [GPeoplePerson]? = nil, otherContacts: [GPeoplePerson]? = nil) { self.connections = connections; self.otherContacts = otherContacts }
+    public var people: [GPeoplePerson] { connections ?? otherContacts ?? [] }
 }
 
 /// Google contacts as people the app can name and suggest (v4 Phase 8c).
@@ -53,10 +48,5 @@ public enum PeopleMapping {
         var out: [Teammate] = []
         for l in lists { for t in l where seen.insert(t.email.lowercased()).inserted { out.append(t) } }
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    /// Address to name, for the `NameResolver` chain.
-    public static func names(_ people: [Teammate]) -> [String: String] {
-        Dictionary(people.map { ($0.email.lowercased(), $0.name) }, uniquingKeysWith: { a, _ in a })
     }
 }

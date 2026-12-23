@@ -155,6 +155,13 @@ final class CompositeStore: CalendarStore {
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { route(event).occurrence(of: event, after: after) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }
+    /// Not into another calendar when its account was removed.
+    func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
+        let s = route(event)
+        if event.id.hasPrefix("google:"), !(s is GoogleStore) { throw GoogleStore.NotGoogle() }
+        return try s.restoreDeleted(event)
+    }
+    func finishWrites() { base.finishWrites() }
     func restoreDeletedSeries(_ event: CalendarEvent) { route(event).restoreDeletedSeries(event) }
 
     /// An existing event belongs to the store whose id it carries (a move to another calendar is that store's business).
