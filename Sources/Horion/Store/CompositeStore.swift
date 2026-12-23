@@ -146,9 +146,10 @@ final class CompositeStore: CalendarStore {
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try owner(event.calendarID).create(event, notify: notify) }
     @discardableResult
     func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
-        try route(event).update(event, base: base, span: span, notify: notify, done: done)
+        writer = route(event)
+        return try route(event).update(event, base: base, span: span, notify: notify, done: done)
     }
-    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try route(event).delete(event, span: span, notify: notify) }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { writer = route(event); try route(event).delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { route(event).occurrence(of: event, after: after) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }
@@ -158,8 +159,11 @@ final class CompositeStore: CalendarStore {
         if event.id.hasPrefix("google:"), !(s is GoogleStore) { throw GoogleStore.NotGoogle() }
         return try s.restoreDeleted(event)
     }
+    /// The store of the last update or delete.
+    private var writer: CalendarStore?
+    var seriesChange: UUID? { writer?.seriesChange }
+    func undoSeries(_ change: UUID) -> Bool { base.undoSeries(change) || google.contains { $0.undoSeries(change) } }
     func finishWrites() { base.finishWrites() }
-    func restoreDeletedSeries(_ event: CalendarEvent) { route(event).restoreDeletedSeries(event) }
 
     /// An existing event belongs to the store whose id it carries (a move to another calendar is that store's business).
     private func route(_ e: CalendarEvent) -> CalendarStore {

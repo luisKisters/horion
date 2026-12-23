@@ -570,38 +570,6 @@ extension GoogleStoreTests {
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
     }
 
-    /// HORION-67: "All events" of a Google series can be undone: the deleted main event is confirmed again, without mail. The undo
-    /// also works while the delete is still on its way.
-    @Test(arguments: [false, true]) func undoOfADeletedSeriesConfirmsItAgain(atOnce: Bool) async throws {
-        let (s, http) = await seriesStore()
-        let all = s.series(of: try #require(event(s, "yoga_1"))).count
-        let e = try #require(event(s, "yoga_2"))
-        try s.delete(e, span: .all, notify: true)
-        #expect(s.series(of: e).isEmpty)
-        if !atOnce { await s.idle() }
-        s.restoreDeletedSeries(e)
-        await s.idle()
-        let patch = try #require(http.sent.last { $0.method == "PATCH" })
-        #expect(patch.path.hasSuffix("/events/yoga") && patch.json?["status"] as? String == "confirmed" && patch.query["sendUpdates"] == "none")
-        #expect(s.series(of: e).count == all && all == 3)
-        s.sync(); await s.idle()
-        #expect(s.series(of: e).count == all)
-    }
-
-    /// "This and following": the old series gets its old rule back.
-    @Test func undoOfThisAndFollowingPutsTheRuleBack() async throws {
-        let (s, http) = await seriesStore()
-        let e = try #require(event(s, "yoga_2"))
-        try s.delete(e, span: .future, notify: false)
-        #expect(s.series(of: e).map(\.id).allSatisfy { $0.hasSuffix("yoga_1") })
-        await s.idle()
-        s.restoreDeletedSeries(e)
-        await s.idle()
-        let rules = http.sent.filter { $0.method == "PATCH" }.compactMap { ($0.json?["recurrence"] as? [String])?.first }
-        #expect(rules.count == 2 && rules[0].contains("UNTIL=") && rules[1] == "RRULE:FREQ=WEEKLY")
-        #expect(s.series(of: e).count == 3)
-    }
-
     /// HORION-62: undo of a new repeating event after the next sync brought its occurrences deletes the series at Google.
     @Test func undoOfANewSeriesAfterTheNextRoundDeletesIt() async throws {
         let (s, http) = await seriesStore(seeded: false)

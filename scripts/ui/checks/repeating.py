@@ -1,7 +1,7 @@
-"""A repeating event: delete and change this one, this and following, and all; each time the right ones change"""
+"""A repeating event: delete and change this one, this and following, and all; each time the right ones change, and ⌘Z brings them back"""
 THIS = "Sun Oct 18"
 DAYS = THIS, "Sun Sep 27", "Sun Oct 11", "Sun Oct 25"
-AT = "09:45–11:30", "10:00–11:45", "10:15–12:00"      # 15 minutes later each time
+AT = "09:45–11:30", "10:00–11:45"
 
 
 def check(app):
@@ -26,13 +26,9 @@ def check(app):
         app.keys("cmd+z")
         runs(f"⌘Z after Delete, {button}", AT[0], AT[0], AT[0])
 
-    # Horion offers no ⌘Z for a change to several events, so each one goes on from the last
-    answer(AT[0], "alt+down", "This event")
-    runs("15 minutes later, This event", AT[1], AT[0], AT[0])
-    app.keys("escape", "cmd+z")
-    runs("⌘Z after a change to one", AT[0], AT[0], AT[0])
-    answer(AT[0], "alt+down", "This and following")
-    runs("15 minutes later, This and following", AT[1], AT[0], AT[1])
-    app.keys("escape")
-    answer(AT[1], "alt+down", "All events")
-    runs("15 minutes later, All events", AT[2], AT[2], AT[2])
+    for button, *want in (("This event", AT[1], AT[0], AT[0]), ("This and following", AT[1], AT[0], AT[1]), ("All events", AT[1], AT[1], AT[1])):
+        answer(AT[0], "alt+down", button)
+        runs(f"15 minutes later, {button}", *want)
+        app.keys("escape", "cmd+z")
+        runs(f"⌘Z after 15 minutes later, {button}", AT[0], AT[0], AT[0])
+        app.keys("escape")

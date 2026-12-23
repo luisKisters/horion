@@ -122,7 +122,8 @@ final class DemoStore: CalendarStore {
     func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "update", notify))
-        let saved = try update(event, span)
+        let before = span == .this ? [] : events, saved = try update(event, span)
+        remember(before)
         done?(nil)
         return saved
     }
@@ -209,15 +210,26 @@ final class DemoStore: CalendarStore {
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "delete", notify))
-        if span != .this { deletedSeries[event.id] = events.filter { span.covers($0, of: event) } }
+        let before = span == .this ? [] : events
         events.removeAll { span.covers($0, of: event) }
+        remember(before)
         onChange?()
     }
 
-    func restoreDeletedSeries(_ event: CalendarEvent) {
-        for e in deletedSeries.removeValue(forKey: event.id) ?? [] { insert(e) }
+    func undoSeries(_ change: UUID) -> Bool {
+        guard let c = seriesChanges.removeValue(forKey: change) else { return false }
+        events.removeAll { c.new.contains($0.id) }
+        for e in c.old { insert(e) }
         onChange?()
+        return true
     }
-    /// What a series delete took away, by the occurrence it was asked for.
-    private var deletedSeries: [String: [CalendarEvent]] = [:]
+    /// What a change or delete of a series replaced (`old`), and by what (`new`).
+    private var seriesChanges: [UUID: (old: [CalendarEvent], new: Set<String>)] = [:]
+    private(set) var seriesChange: UUID?
+    private func remember(_ before: [CalendarEvent]) {
+        seriesChange = before.isEmpty ? nil : UUID()
+        guard let id = seriesChange else { return }
+        let was = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), new = Set(events.filter { was[$0.id] != $0 }.map(\.id)), now = Set(events.map(\.id))
+        seriesChanges[id] = (before.filter { new.contains($0.id) || !now.contains($0.id) }, new)
+    }
 }

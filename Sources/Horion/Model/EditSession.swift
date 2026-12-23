@@ -96,8 +96,9 @@ final class EditSession {
     /// `base`: the event as it was when the edit began; only what differs is written. `old`: undo goes back to it.
     @discardableResult
     func update(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
-        let span = takesSeriesAlong(e, from: base) ? .all : span
+        let moves = takesSeriesAlong(e, from: base), span = moves ? .all : span
         let saved = try logged("save event failed", e, span) { try store.update(e, base: base, span: span, notify: false, done: nil) }
+        rememberSeries(e, moves ? nil : store.seriesChange)      // another calendar has its own undo
         // the id of an event of this Mac holds its start; a change to a whole series says nothing about this occurrence's new id
         if span != .all { renamed(e.id, to: saved.id) }
         if let old { undoStack.push(.updated(old: old, new: saved)) }
@@ -106,6 +107,13 @@ final class EditSession {
 
     /// A calendar takes a series only as a whole.
     func takesSeriesAlong(_ e: CalendarEvent, from base: CalendarEvent) -> Bool { e.calendarID != base.calendarID && store.repeats(base) }
+
+    /// The last change or delete of a series can be undone.
+    private(set) var seriesCanBeUndone = false
+    private func rememberSeries(_ e: CalendarEvent, _ change: UUID?) {
+        seriesCanBeUndone = change != nil
+        if let change { undoStack.push(.series(e, change)) }
+    }
 
     /// The store knows the event by another id now: so do the changes that can still be undone.
     private func renamed(_ id: String, to new: String) {
@@ -118,7 +126,12 @@ final class EditSession {
         let saved = unsent[e.id]?.base ?? e
         try logged("delete event failed", e, span) { try store.delete(e, span: span, notify: notify) }
         unsent[e.id] = nil; sending[e.id] = nil
-        undoStack.push(span == .this ? .deleted(saved) : .deletedSeries(e))
+        if span == .this { undoStack.push(.deleted(saved)) } else { rememberSeries(e, store.seriesChange) }
+    }
+
+    /// A new rule without a question (no occurrence before this one, or quit) goes to the whole series.
+    func spanToSend(_ id: String, _ span: EditSpan) -> EditSpan {
+        unsent[id].map { $0.base.recurrence != $0.edited.recurrence && $0.base.seriesID != nil } == true && span == .this ? .all : span
     }
 
     /// Writes one held change. The hold is cleared only once the store took it (Google: once Google answered); a failed write keeps
@@ -126,15 +139,18 @@ final class EditSession {
     func send(_ id: String, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
         guard let u = unsent[id], sending[id] == nil else { return }       // on the way: its answer comes
         sending[id] = u
-        // a new rule without a question (no occurrence before this one, or quit) goes to the whole series
-        let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
+        let span = spanToSend(id, span)
         do {
+            // a store in memory answers before it returns
+            var change: UUID?, sent = false
             _ = try logged("send held change failed", u.edited, span) {
                 try store.update(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
                     self?.answered(id, failed: why != nil)
+                    if why == nil { self?.rememberSeries(u.base, sent ? change : self?.store.seriesChange) }
                     done(why)
                 }
             }
+            change = store.seriesChange; sent = true
         } catch { sending[id] = nil; throw error }
     }
 
@@ -161,7 +177,9 @@ final class EditSession {
             try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this, notify: false) }
             return nil
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
-        case .deletedSeries(let e): store.restoreDeletedSeries(e); return e
+        case .series(let e, let change):
+            guard store.undoSeries(change) else { throw CancellationError() }
+            return e
         case .deleted(let e):
             let back = try logged("undo delete failed", e) { try store.restoreDeleted(e) }
             renamed(e.id, to: back.id)

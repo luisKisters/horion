@@ -76,7 +76,7 @@ struct UndoKeepsTests {
         #expect(!e.iAmOrganizer)
         try g.delete(e, span: .this, notify: false); await g.idle()
         _ = try g.restoreDeleted(e); await g.idle()
-        #expect(said?.contains("Family dinner\u{201D} is still deleted") == true && !http.sent.contains { $0.method == "POST" })
+        #expect(said?.contains("Family dinner\u{201D} did not come back") == true && !http.sent.contains { $0.method == "POST" })
         #expect(!g.searchCorpus(around: .now).contains { $0.title == "Family dinner" })
     }
 

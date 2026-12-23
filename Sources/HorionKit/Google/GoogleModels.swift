@@ -96,6 +96,17 @@ public struct GConferenceData: Codable, Hashable, Sendable {
     public init(entryPoints: [GEntryPoint]? = nil, conferenceSolution: GConferenceSolution? = nil, conferenceId: String? = nil, createRequest: GCreateRequest? = nil) {
         self.entryPoints = entryPoints; self.conferenceSolution = conferenceSolution; self.conferenceId = conferenceId; self.createRequest = createRequest
     }
+
+    enum CodingKeys: String, CodingKey { case entryPoints, conferenceSolution, conferenceId, createRequest }
+    /// An empty one is written as null: that takes the call off, while a patch with nothing in it would keep it.
+    public func encode(to encoder: Encoder) throws {
+        if self == GConferenceData() { var c = encoder.singleValueContainer(); try c.encodeNil(); return }
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(entryPoints, forKey: .entryPoints)
+        try c.encodeIfPresent(conferenceSolution, forKey: .conferenceSolution)
+        try c.encodeIfPresent(conferenceId, forKey: .conferenceId)
+        try c.encodeIfPresent(createRequest, forKey: .createRequest)
+    }
 }
 
 public struct GEvent: Codable, Hashable, Sendable {

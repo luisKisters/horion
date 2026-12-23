@@ -208,5 +208,4 @@ final class RenamingStore: CalendarStore {
     }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { events.removeAll { span.covers($0, of: event) }; onChange?() }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
-    func restoreDeletedSeries(_ event: CalendarEvent) {}
 }

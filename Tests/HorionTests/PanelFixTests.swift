@@ -47,6 +47,8 @@ struct PanelFixTests {
         m.select(eventID: f.id)
         m.setSelectedRecurrence(nil)
         m.goTo(day: m.math.addDays(f.start, 70))
+        m.undo()       // the rule is there again
+        #expect(m.store.searchCorpus(around: m.now).filter { $0.start > f.start && $0.title == "New event" }.count > 1)
         m.undo()
         #expect(!inStore(m, f.id))
     }

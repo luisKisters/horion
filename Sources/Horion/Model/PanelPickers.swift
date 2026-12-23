@@ -319,6 +319,7 @@ extension AppModel {
             let saved = try edits.update(e, base: base, span: span)
             storeChanged(near: saved)
             if selectedEventID == e.id { keepOpen(saved, for: e) }
+            if span != .this { seriesToast("Repeat changed") }
         } catch { showToast("Could not save the repeat rule") }
     }
 

@@ -268,10 +268,10 @@ struct RepeatFollowUpTests {
     /// `patchIgnored`: a PATCH is answered but the server keeps its copy of the occurrences (so the next sync brings no change);
     /// a new rule for the main event is kept, as Google does.
     func google(rule: LockedRule, patchFails: Bool = false, patchIgnored: Bool = false, gate: Gate? = nil, patchGate: Gate? = nil) async -> (GoogleStore, DemoGoogleServer, FakeHTTPClient) {
-        let server = DemoGoogleServer()
+        let server = DemoGoogleServer(), first = LockedFlag()
         let http = FakeHTTPClient { r in
             if r.method == "GET" && r.path.hasSuffix("/events/wg") {
-                gate?.wait()
+                if first.take() { gate?.wait() }        // the reads after it are answered
                 let start = GDateTime(dateTime: "2026-10-04T19:00:00+02:00", timeZone: "Europe/Berlin")
                 let main = GEvent(id: "wg", summary: "Flat dinner", start: start, end: start, recurrence: [rule.value])
                 return ((try? JSONEncoder().encode(main)) ?? Data(), 200)
@@ -367,7 +367,7 @@ struct RepeatFollowUpTests {
         _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
         s.sync()
         defer { gate.open() }
-        try await waitOnMainLoop("the rule was read again") { reads() != before && !s.isSyncing && s.inFlight <= 1 }
+        try await waitOnMainLoop("the rule was read again") { reads() >= before + 2 && !s.isSyncing && s.inFlight <= 1 }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)

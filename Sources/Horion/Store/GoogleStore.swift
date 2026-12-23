@@ -56,8 +56,10 @@ final class GoogleStore: CalendarStore {
     private var writesDuringSync: [(cal: String, gid: String, event: GEvent?)] = []
     /// The rules of series whose main event was read (`loadRecurrence`), by "<calendar>/<main event id>": instances do not carry it.
     var seriesRules: [String: Recurrence?] = [:]
-    /// Series deleted here, for undo: by the occurrence the delete was asked for.
-    var deletedSeries: [String: DeletedSeries] = [:]
+    /// Deletes and changes to series that can be undone, newest last.
+    var seriesChanges: [SeriesChange] = [], seriesChange: UUID?
+    /// Series deletes that still wait for another write, by the event they were made on.
+    var waitingDeletes: [String: UUID] = [:]
     /// Counts the local rule changes and the reads of the main event per series: only the newest of them sets the rule.
     var ruleVersions: [String: Int] = [:]
     /// The full-sync window around "now".
@@ -78,7 +80,7 @@ final class GoogleStore: CalendarStore {
     func timeZoneChanged(to new: TimeZone) {
         let old = CalendarMath(timeZone: zone), m = CalendarMath(timeZone: new); zone = new; list = GoogleEvents()      // nothing mapped before counts
         queue.keepDays { m.keepingDay($0, from: old) }
-        for (id, d) in deletedSeries { deletedSeries[id]?.events = d.events.map { m.keepingDay($0, from: old) } }
+        for c in seriesChanges { c.events = c.events.map { m.keepingDay($0, from: old) } }
         rebuild()
     }
 
@@ -304,6 +306,7 @@ final class GoogleStore: CalendarStore {
 
     @discardableResult
     func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done report: Report?) throws -> CalendarEvent {
+        seriesChange = nil
         guard let current = list[edited.id] else { throw NotGoogle() }
         // onto the event as it is now: what others changed since the edit began stays
         let event = base.map { edited.rebased(from: $0, onto: current) } ?? edited, old = current
@@ -396,16 +399,17 @@ final class GoogleStore: CalendarStore {
         } else if span == .future {
             // this and following: a new series from this occurrence with the change, then the old one ends the second before it
             let master = series ?? ref.gid, change = body, (cut, calZone) = cutoff(old, ref)
-            run({
-                try await api.split(cal, series: master, at: cut, change: change, shift: shift, defaults: defaults, zone: calZone, notify: notify)
-            }, on: master, shows: shows, report: report, done: { [weak self] _ in ruleTaken(); self?.scheduleResync() }, failed: failed)
+            changeSeries(cal, master, was: old, shows: shows, report: report, done: ruleTaken, failed: failed) { before in
+                before.made = GoogleMapping.splitID(master, at: cut)
+                _ = try await api.split(cal, series: master, at: cut, change: change, shift: shift, defaults: defaults, zone: calZone, notify: notify)
+            }
         } else {
             // the whole series: the main event, with the time shifted by as much as this occurrence moved
             let master = series ?? ref.gid
             let timesChanged = body.start != nil
             body.start = nil; body.end = nil
             let patch = body
-            run({
+            changeSeries(cal, master, was: old, shows: shows, report: report, done: ruleTaken, failed: failed) { _ in
                 var p = patch
                 if timesChanged || p.reminders != nil {
                     let m = try await api.get(calendarID: cal, eventID: master)
@@ -417,17 +421,19 @@ final class GoogleStore: CalendarStore {
                         (p.start, p.end) = GoogleMapping.times(first, zone: zone)
                     }
                 }
-                return try await api.patch(calendarID: cal, eventID: master, p, notify: notify, conference: meet)
-            }, on: master, shows: shows, report: report, done: { [weak self] _ in ruleTaken(); self?.scheduleResync() }, failed: failed)
+                _ = try await api.patch(calendarID: cal, eventID: master, p, notify: notify, conference: meet)
+            }
         }
         return event
     }
 
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
+        seriesChange = nil
         Log.notice(.store, "google delete", .id(event.id), .span(span), .flag("notify", notify))
         if queue.isHeld(event.id) {
             let gone = list.all.filter { $0.id == event.id || span != .this && $0.seriesID != nil && $0.seriesID == event.seriesID && (span == .all || $0.start >= event.start) }.map(\.id)
             queue.holdDelete(event, span: span, notify: notify, hides: gone)
+            if span != .this { seriesChange = UUID(); waitingDeletes[event.id] = seriesChange }
             dropLocal(Set(gone))
             return
         }
@@ -435,20 +441,22 @@ final class GoogleStore: CalendarStore {
         let api = api, cal = ref.cal, gid = ref.gid, series = syncs[cal]?.items[gid]?.recurringEventId ?? gid
         let master = span == .this ? gid : series, sid = eventID(cal, master), from = place(ref) ?? event.start, (cut, _) = cutoff(event, ref)
         let removed = list.all.filter { e in e.id == event.id || span != .this && e.seriesID == sid && (span == .all || (list.refs[e.id].flatMap(place) ?? e.start) >= from) }
-        deletedSeries[event.id] = DeletedSeries(cal: cal, master: master, items: removed.compactMap { list.refs[$0.id].flatMap { syncs[cal]?.items[$0.gid] } }, events: removed)
+        let gone = removed.compactMap { list.refs[$0.id]?.gid }
+        let undo = remember(cal, master, single: span == .this ? event.id : nil, span == .this ? removed : occurrences(master, cal), id: waitingDeletes.removeValue(forKey: event.id) ?? UUID())
         dropLocal(Set(removed.map(\.id)))
-        run({ () -> [String]? in
-            if span != .future { try await api.delete(calendarID: cal, eventID: master, notify: notify); return nil }
-            // this and following: the series ends the second before this occurrence; its old rule is for the undo
-            let old = try await api.get(calendarID: cal, eventID: master).recurrence ?? []
-            try await api.endSeries(cal, series: master, rule: old, before: cut, notify: notify)
-            return old
-        }, on: series, shows: Dictionary(removed.map { ($0.id, CalendarEvent?.none) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] rule in
-            guard let self, let d = self.deletedSeries[event.id] else { return }
-            for g in d.items { if let id = g.id { self.removeG(cal, id) } }
-            self.deletedSeries[event.id]?.taken = true; self.deletedSeries[event.id]?.rule = rule
-            self.older.expire(); if d.undone { self.restoreDeletedSeries(event) }
-        }, failed: { [weak self] in self?.deletedSeries[event.id] = nil })
+        run({ [before = undo.before] in
+            if span != .this { await api.keep(before, cal, master) }
+            before.deleted = span == .all
+            try await before.write {
+                guard span == .future else { return try await api.delete(calendarID: cal, eventID: master, notify: notify) }
+                // the series ends the second before this occurrence
+                let rule = try await api.get(calendarID: cal, eventID: master).recurrence ?? []
+                try await api.endSeries(cal, series: master, rule: rule, before: cut, notify: notify)
+            }
+        }, on: series, shows: Dictionary(removed.map { ($0.id, CalendarEvent?.none) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] in
+            for id in gone { self?.removeG(cal, id) }
+            self?.older.expire()
+        }, failed: {})
     }
 
     /// Undo of a delete. The deleted event itself comes back, never a copy: a copy of somebody's invitation would be my own event and
@@ -456,7 +464,7 @@ final class GoogleStore: CalendarStore {
     func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
         if queue.cancelDelete(event.id) {       // it had not gone to Google
             rebuild(); if list[event.id] == nil { list.put(event) }; onChange?()
-        } else if deletedSeries[event.id] != nil { restoreDeletedSeries(event) } else if list[event.id] == nil { throw NotGoogle() }
+        } else if let c = seriesChanges.last(where: { $0.single == event.id }) { putBack(c) } else if list[event.id] == nil { throw NotGoogle() }
         return list[event.id] ?? event
     }
 

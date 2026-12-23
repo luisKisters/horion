@@ -130,6 +130,18 @@ struct GoogleCalendarAPI: Sendable {
         return try decode(try await call("GET", ["calendars", calendarID, "events"], query: q))
     }
 
+    /// The main event of a series and every day of it that was changed or taken out alone, whenever it is.
+    func days(_ calendarID: String, uid: String) async throws -> [GEvent] {
+        var out: [GEvent] = [], page: String?
+        repeat {
+            let l: GEventsPage = try decode(try await call("GET", ["calendars", calendarID, "events"],
+                                                           query: [("iCalUID", uid), ("showDeleted", "true"), ("maxResults", "2500")] + (page.map { [("pageToken", $0)] } ?? [])))
+            out += l.items ?? []
+            page = l.nextPageToken
+        } while page != nil
+        return out
+    }
+
     func get(calendarID: String, eventID: String) async throws -> GEvent {
         try decode(try await call("GET", ["calendars", calendarID, "events", eventID]))
     }
