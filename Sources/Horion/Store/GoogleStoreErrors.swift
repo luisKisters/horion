@@ -17,6 +17,16 @@ extension GoogleStore {
         }
     }
 
+    /// Why a sync round failed, in words. The events of the last good round stay.
+    nonisolated static func syncReason(_ e: Error) -> String {
+        switch e {
+        case is URLError: "No connection to Google. You see the events of the last sync."
+        case GoogleCalendarAPI.APIError.status(let code, _) where code >= 500 || code == 429: "Google is busy. Horion tries again in a minute."
+        case GoogleCalendarAPI.APIError.status(let code, _): "Google did not give the calendars (error \(code)). Horion tries again in a minute."
+        default: "Google did not give the calendars. Horion tries again in a minute."
+        }
+    }
+
     struct Cache: Codable { var calendars: [GCalendarListEntry]; var syncs: [String: GoogleCalendarSync] }
 
     /// ~/Library/Application Support/Horion/google/<address>.json

@@ -57,6 +57,7 @@ extension AppModel {
         // demo runs (fake Google server): every write shows the request it made, as a debug line
         if options.demo { g.onRequest = { [weak self] line in self?.showToast(line) } }
         guard let c = store as? CompositeStore else { return }
+        decideMacCalendars()
         g.attach(c, zone: math.timeZone, restore: !options.demo)
         guard !options.demo && !options.isHeadless else { return }
         g.startPolling()
@@ -94,9 +95,9 @@ extension AppModel {
 
     /// Tests and snapshots: connects the demo Google account (fake server) and waits until its first sync is in.
     @discardableResult
-    func connectDemoGoogle() -> GoogleStore? {
+    func connectDemoGoogle(http: FakeHTTPClient? = nil) -> GoogleStore? {
         guard store is CompositeStore else { return nil }
-        let s = services.google.connectDemo()
+        let s = services.google.connectDemo(http: http)
         let until = Date().addingTimeInterval(5)
         while !services.google.isIdle && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
         storeChanged()

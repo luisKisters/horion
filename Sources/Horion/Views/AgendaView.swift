@@ -8,7 +8,7 @@ struct AgendaView: View {
     var body: some View {
         let t = model.panelState.today
         VStack(alignment: .leading, spacing: Space.m) {
-            // HORION-73: `ColumnNotices()` goes here.
+            ColumnNotices()
             if let live = t.live {
                 section("Now") { AgendaCard(event: live, live: true) }
             }

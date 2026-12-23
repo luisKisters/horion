@@ -20,6 +20,7 @@ struct HarnessOptions {
         let fixture = snapshot?.hasPrefix("v11-") == true ? ["--fixture", "v11"] : []
         var o = HarnessOptions(app: LaunchOptions.parse(args + ["--demo", "--freeze-clock"] + fixture), snapshot: snapshot, out: value("--out"))
         o.app.isHeadless = true
+        o.app.onboarding = snapshot?.hasPrefix("onboarding") == true
         o.perf = args.contains("--perf")
         if let s = value("--scale").flatMap(Double.init) { o.scale = CGFloat(s) }
         if let v = value("--size")?.split(separator: "x").compactMap({ Double($0) }), v.count == 2 { o.size = CGSize(width: v[0], height: v[1]) }
@@ -40,6 +41,7 @@ enum HeadlessRunner {
         UserDefaults.standard.setVolatileDomain(args, forName: UserDefaults.argumentDomain)
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        app.applicationIconImage = NSImage(contentsOfFile: "design/icon/icon-512.png")
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let code: Int32
@@ -56,8 +58,8 @@ enum HeadlessRunner {
     static func makeModel(_ o: HarnessOptions, dense: Bool = false) -> AppModel {
         let demo = DemoStore(dense: dense, fixture: o.app.fixture)
         // the accounts snapshot: the demo store behind a CompositeStore, so a demo Google account can join it
-        let google = o.snapshot.map(SnapshotServices.googleStates.contains) == true
-        return AppModel(store: google ? CompositeStore(base: demo) : demo, options: o.app, persist: false)
+        let google = o.snapshot.map { SnapshotServices.googleStates.contains($0.replacingOccurrences(of: "~paper", with: "")) } == true
+        return AppModel(store: google ? CompositeStore(base: o.app.onboarding ? DemoStore(authorization: .notDetermined) : demo) : demo, options: o.app, persist: false)
     }
 
     static func runSnapshot(_ requested: String, _ o: HarnessOptions) -> Int32 {

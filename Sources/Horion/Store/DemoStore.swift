@@ -64,7 +64,7 @@ final class DemoStore: CalendarStore {
         return lo
     }
 
-    func requestAccess() async {}
+    func requestAccess() async { authorization = .authorized }
     func refresh() { refreshCount += 1; onChange?() }
 
     func events(in range: DateInterval) -> [CalendarEvent] {

@@ -275,7 +275,7 @@ struct SettingsAccountsPage: View {
     var body: some View {
         let g = model.services.google
         let _ = model.storeVersion
-        SettingsLede(text: "macOS Calendar stays the source: iCloud, Google (CalDAV) and subscriptions show through it. Connecting Google directly adds replies, guests, Meet links and updates to guests.")
+        SettingsLede(text: "Where your calendars come from.")
         SettingsGroup {
             ForEach(Array(g.accounts.enumerated()), id: \.element.email) { i, google in
                 SettingsRow(title: google.email, detail: google.statusLine, strong: true, first: i == 0) {
@@ -288,16 +288,21 @@ struct SettingsAccountsPage: View {
                 }
             }
             SettingsRow(title: g.accounts.isEmpty ? "Google" : "Another Google account",
-                        detail: g.accounts.isEmpty ? "Not connected \u{00B7} your Google calendars still show through macOS Calendar" : nil,
+                        detail: g.connecting ? "Finish signing in in your browser." : g.connectProblem,
                         strong: true, first: g.accounts.isEmpty) {
                 SettingsTile { PanelIcon(name: .google, size: 15, color: Theme.fg2) }
             } content: {
-                PrimaryButton(title: "Connect Google account", small: true) { model.connectGoogle() }
+                if g.connecting { SecondaryButton(title: "Cancel", small: true) { g.cancelConnect() } }
+                PrimaryButton(title: g.connecting ? "Open the page again" : "Connect Google account", small: true) { model.connectGoogle() }
             }
-            SettingsRow(title: "macOS Calendar", detail: "iCloud, Google (CalDAV), subscriptions, birthdays", strong: true) {
+            SettingsRow(title: "Calendars of this Mac", detail: model.macCalendarsBlocked ? "Horion may not see them yet. Allow it in System Settings, Privacy & Security, Calendars."
+                        : "iCloud, subscriptions and others from the Calendar app.", strong: true) {
                 SettingsTile { ChromeIcon(name: .cal, size: 15, color: Theme.fg2) }
             } content: {
-                PanelIcon(name: .check, size: 15, color: Theme.replyYes)
+                HStack(spacing: 6) {
+                    if model.macCalendarsBlocked { SecondaryButton(title: "Allow\u{2026}", small: true) { model.setMacCalendars(true) } }
+                    PanelSwitch(label: "", isOn: model.usesMacCalendars) { model.setMacCalendars(!model.usesMacCalendars) }
+                }
             }
         }
         if g.config.clientID == nil && g.showsClientIDNote {

@@ -96,7 +96,7 @@ final class GoogleStore: CalendarStore {
         [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { $0.accessRole != "freeBusyReader" }.map { c in
             CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.summaryOverride ?? c.summary ?? c.id, colorHex: c.backgroundColor ?? "#5B8DEF",
                          icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
-                         isVisibleByDefault: c.selected != false && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
+                         isVisibleByDefault: c.primary == true || c.selected == true && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
         })]
     }
     var teammates: [Teammate] { [] }
@@ -213,7 +213,7 @@ final class GoogleStore: CalendarStore {
                 Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
                 s.writesDuringSync = []
                 if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
-                s.lastError = "\(e)"
+                s.lastError = Self.syncReason(e)
                 s.onChange?()
             }
         }
@@ -280,7 +280,7 @@ final class GoogleStore: CalendarStore {
                     done(v)
                 case .failure(let e):
                     Log.error(.google, shows.isEmpty ? "google read failed" : "google write failed", .id(first), .n("events", shows.count), .error(e), .ms(since: started))
-                    s.lastError = "\(e)"; if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
+                    s.lastError = Self.reason(e); if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
                     failed()
                     // a failed read (a series' rule) is not a refused write: no toast, and quit does not stay open for it
                     if !shows.isEmpty { s.onRefused?() }
