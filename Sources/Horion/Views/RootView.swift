@@ -30,9 +30,8 @@ struct RootView: View {
             GeometryReader { g in PanelMenuLayer(frames: anchors.mapValues { g[$0] }) }
         }
         .ignoresSafeArea()
-        .preferredColorScheme(model.settings.appearance == .dark ? .dark : model.settings.appearance == .light ? .light : nil)
+        .preferredColorScheme(model.isPaper ? .light : .dark)
         .font(.text)
-        .onChange(of: model.settings.reduceMotion) { _, v in Motion.override = v }
         .onAppear { PanelClickAway.shared.install(model: model) }
     }
 }

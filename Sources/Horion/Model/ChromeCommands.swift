@@ -205,8 +205,8 @@ extension AppModel {
         }
     }
 
-    /// Ink (dark) or Paper (light).
-    var isPaper: Bool { settings.appearance == .light }
+    /// The Light look is on: chosen, or macOS is light and Horion follows it.
+    var isPaper: Bool { settings.appearance == .auto ? systemIsLight : settings.appearance == .light }
 
     // MARK: Keys
 

@@ -2,12 +2,13 @@ import Foundation
 import HorionKit
 
 enum AppearanceSetting: String, Codable, CaseIterable, Identifiable {
-    case dark = "Dark", light = "Light"
+    /// `auto` follows the look of macOS.
+    case auto = "System", dark = "Dark", light = "Light"
     var id: String { rawValue }
 
-    /// Older builds also saved "System"; anything other than Light opens in Ink.
+    /// An unknown value follows macOS.
     init(from decoder: Decoder) throws {
-        self = try AppearanceSetting(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .dark
+        self = try AppearanceSetting(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .auto
     }
 }
 
@@ -18,14 +19,14 @@ enum MenuBarDisplay: String, Codable, CaseIterable, Identifiable {
 }
 
 struct AppSettings: Codable, Equatable {
-    var appearance: AppearanceSetting = .dark
+    var appearance: AppearanceSetting = .auto
     /// New events last this long: 30, 45 or 60 minutes.
     var defaultDurationMinutes = 60
     var showDeclined = true
     var defaultCalendarID: String?
-    /// Overrides the system setting: every animation becomes instant.
-    var reduceMotion = false
     var showWeekNumbers = false
+    /// 1 = Sunday, 2 = Monday; nil follows Language and Region.
+    var firstWeekday: Int?
     var menuBarDisplay: MenuBarDisplay = .titleAndCountdown
     /// Points per hour set by zooming the hour gutter; nil fits the period's events into the grid.
     var hourHeight: Double?
@@ -56,8 +57,8 @@ struct AppSettings: Codable, Equatable {
         defaultDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultDurationMinutes) ?? d.defaultDurationMinutes
         showDeclined = try c.decodeIfPresent(Bool.self, forKey: .showDeclined) ?? d.showDeclined
         defaultCalendarID = try c.decodeIfPresent(String.self, forKey: .defaultCalendarID)
-        reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? d.reduceMotion
         showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? d.showWeekNumbers
+        firstWeekday = try? c.decodeIfPresent(Int.self, forKey: .firstWeekday)
         menuBarDisplay = (try? c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay)) ?? d.menuBarDisplay
         hourHeight = try c.decodeIfPresent(Double.self, forKey: .hourHeight)
         (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),

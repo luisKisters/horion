@@ -76,7 +76,7 @@ extension AppModel {
     }
     static let googleAccessPage = URL(string: "https://myaccount.google.com/connections")!
 
-    /// Settings → Accounts → "Connect Google account". Without a client ID it only explains what is missing.
+    /// Settings → Calendars → "Connect Google account". Without a client ID it only explains what is missing.
     func connectGoogle() {
         services.google.connect()
     }
@@ -86,9 +86,6 @@ extension AppModel {
         storeChanged()
         showToast("Removed \(email)")
     }
-
-    /// The accounts Settings lists: the store's (duplicates of connected Google accounts already left out).
-    var settingsAccounts: [CalendarAccount] { store.accounts }
 
     /// macOS Calendar accounts hidden because a connected Google account syncs them directly.
     var hiddenDuplicateAccounts: [String] { (store as? CompositeStore)?.hiddenBaseAccounts.map(\.name) ?? [] }

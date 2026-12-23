@@ -7,7 +7,7 @@ Values: `Sources/Horion/Views/Theme.swift`. Sizes are in points.
 | `window` | `#141416` | `#F2F2F3` | window surface, right column |
 | `sheet` | `#1C1C1E` | `#FFFFFF` | the calendar |
 | `raised` | `#262629` | `#FFFFFF`, 0.5 edge | fields, cards, menus, dialogs, toasts |
-| `groupFill` | `#2B2B2F` | `#F7F7F8` | a group of rows in a dialog |
+| `groupFill` | `#1F1F22` | `#F7F7F8` | a group of rows in a dialog |
 | `fg` | `#EDEDED` | `#1A1A1A` | content |
 | `fg2` | `#B8B8B8` | `#555555` | times, secondary rows, section labels |
 | `fg3` | `#9A9A9A` | `#666666` | placeholders, hints |

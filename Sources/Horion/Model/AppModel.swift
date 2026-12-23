@@ -32,6 +32,8 @@ final class AppModel {
     let options: LaunchOptions
     private let persist: Bool
     private(set) var math: CalendarMath
+    /// macOS shows its light look (the app delegate keeps it up to date).
+    var systemIsLight = false
     var settings: AppSettings { didSet { settingsChanged(old: oldValue) } }
     /// -1 / 0 / +1: direction of the last period change (drives the slide).
     private(set) var navDirection = 0
@@ -96,6 +98,7 @@ final class AppModel {
     var overlay: Overlay? {
         didSet {
             if overlay != oldValue { spanChoicesCache = nil }
+            if overlay == .settings { resignTextFocus() }      // its keys must not go into the field under it
             // The palette fades out over 260 ms; its text field must not keep the keyboard meanwhile.
             if oldValue == .command && overlay != .command { searchText = chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
             // The recurring-edit dialog closed without a choice (Esc, the scrim): the held change goes, the event is back where it was.
@@ -181,10 +184,10 @@ final class AppModel {
         let persist = persist && !options.demo
         self.persist = persist
         var s = persist ? AppSettings.load() : AppSettings()
-        if options.demo { s.hourHeight = options.fixture == .v11 ? DemoDataV11.hourHeight : DemoDataV4.hourHeight }      // the mockups' H: 46 (v4), 44 (v11)
+        if options.demo { s.appearance = .dark; s.hourHeight = options.fixture == .v11 ? DemoDataV11.hourHeight : DemoDataV4.hourHeight }      // the mockups' H: 46 (v4), 44 (v11)
         settings = s
-        Motion.override = s.reduceMotion
-        let m = options.demo ? DemoDataV4.math : CalendarMath.system
+        systemIsLight = persist && UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == nil      // until the delegate watches it
+        let m = Self.math(s, demo: options.demo)
         use24h = options.demo || Fmt.uses24h()
         math = m
         let n = options.now ?? Date()
@@ -224,11 +227,17 @@ final class AppModel {
         ]
     }
 
-    /// Language and Region changed: re-read the clock style and the first weekday.
+    /// The calendar maths of this Mac (the demo: its own), with the first day of the week from Settings when one is chosen.
+    private static func math(_ s: AppSettings, demo: Bool) -> CalendarMath {
+        var m = demo ? DemoDataV4.math : CalendarMath.system
+        if let d = s.firstWeekday { m.calendar.firstWeekday = d }
+        return m
+    }
+
+    /// Language and Region (or the week start in Settings) changed: re-read the clock style and the first weekday.
     private func localeChanged() {
-        guard !options.demo else { return }
-        use24h = Fmt.uses24h()
-        math = .system
+        if !options.demo { use24h = Fmt.uses24h() }
+        math = Self.math(settings, demo: options.demo)
         windowRange = DateInterval(start: .distantPast, end: .distantPast)
         reload()
     }
@@ -480,7 +489,6 @@ final class AppModel {
     }
 
     private func settingsChanged(old: AppSettings) {
-        if old.reduceMotion != settings.reduceMotion { Motion.override = settings.reduceMotion }
         if old.menuShortcut != settings.menuShortcut || old.appShortcut != settings.appShortcut || old.joinShortcut != settings.joinShortcut {
             MenuBarHotKey.update(settings)
         }
@@ -488,6 +496,7 @@ final class AppModel {
             refreshMeetingAlerts()
         }
         if persist { settings.save() }
+        if old.firstWeekday != settings.firstWeekday { localeChanged() }
         if old.showDeclined != settings.showDeclined {
             windowRange = DateInterval(start: .distantPast, end: .distantPast)
             reload()

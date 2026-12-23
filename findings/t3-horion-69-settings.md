@@ -1,0 +1,9 @@
+- 2026-12-23 | review | medium | settings | Settings opened with ⌘, while typing left the caret in the field under it | yes
+- 2026-12-23 | review | medium | settings | VoiceOver read every button as the name of its row | yes
+- 2026-12-23 | review | medium | settings | Esc while recording a shortcut could close Settings | yes, with a test
+- 2026-12-23 | review | low | settings | The keyboard lost its place when a control went away | yes, with a test
+- 2026-12-23 | review | low | settings | An event length from an older build looked like "30 min" | yes, with a test
+- 2026-12-23 | review | low | settings | "Open at login" stayed off without a word when macOS had blocked it | yes: System Settings opens
+- 2026-12-23 | review | low | settings | The login status was read from macOS on each key press | yes
+- 2026-12-23 | review | low | look | In a light macOS the first frame could be dark | yes
+- 2026-12-23 | review | low | settings | Who never changed a setting moves from Dark to the look of macOS; the reduce motion setting is gone | no: wanted, the PR says so

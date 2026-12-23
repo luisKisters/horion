@@ -45,7 +45,7 @@ final class MeetingAlertPanel {
     private func observe() {
         withObservationTracking {
             _ = model.meetingAlerts
-            _ = model.settings.appearance
+            _ = model.isPaper
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.update(); self?.observe() } }
         }
