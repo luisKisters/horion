@@ -22,18 +22,46 @@ class Skipped(Exception):
     """This Mac cannot run the check, and that says nothing about Horion."""
 
 
+def saved_frame(value=None):
+    """Where Horion's window opens. The demo shares this with the person's Horion: run.py reads it before the checks and writes it back."""
+    where = "com.luiskisters.horion", "NSWindow Frame main"
+    if value is None:
+        return subprocess.run(["defaults", "read", *where], capture_output=True, text=True).stdout.rstrip("\n")
+    subprocess.run(["defaults", "write", *where, "-string", value] if value else ["defaults", "delete", *where], capture_output=True)
+
+
 class Horion:
+    bundle = os.path.join(ROOT, "build/Horion.app")
+
     def __init__(self, cua):
         self.cua, self.app, self.pointer, self.bar = cua, None, None, None
 
-    def start(self, *flags):
-        """Starts Horion on the demo week with these flags; one that runs is quit first."""
+    def start(self, *flags, restore=False):
+        """Starts Horion on the demo week with these flags; one that runs is quit first. restore: as on a Mac where System Settings keeps the
+        windows of an app that quits. The other checks start without them: one check must not decide how the next one begins."""
         self.stop()
-        self.app = subprocess.Popen([BIN, "--demo", "--no-open-links", *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        remembers = ["-NSQuitAlwaysKeepsWindows", "YES"] if restore else ["-ApplePersistenceIgnoreState", "YES"]
+        self.app = subprocess.Popen([BIN, "--demo", "--no-open-links", *remembers, *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.until("Horion shows its window", lambda: self.state()["window"], 20)
-        self.until("Horion is in front", lambda: self.state()["active"], 5)
         x, y, w, h = map(int, self.mac("frame").split())
+        self.come_to_front((x + 300, y + 22))
         self.cua.ready(x + w / 3, y + h / 3, lambda: [int(v) for v in self.mac("pointer").split()])
+
+    def come_to_front(self, header):
+        """A question of macOS that waits for its answer keeps the front when Horion starts. One click on Horion's own header, between the
+        title and the view switch where nothing reacts, brings Horion forward, as a person does it. The question is never touched."""
+        end = time.time() + 3
+        while not self.state()["active"] and time.time() < end:
+            time.sleep(0.15)
+        if not self.state()["active"]:
+            print("      another app kept the front: one click on Horion's header")
+            self.guard(header)      # only when the point is Horion's
+            self.cua.click(*header, behind=True)
+            self.acted(header)
+            self.until("Horion is in front after a click on it", lambda: self.state()["active"], 3)
+            time.sleep(1)
+            if not self.state()["active"]:
+                raise Failed("Horion stays in front after the click (another app took the front back)")
 
     def stop(self):
         if self.app:

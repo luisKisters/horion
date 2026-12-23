@@ -1,0 +1,7 @@
+# HORION-68: a start without a window, and a question of macOS that keeps the front
+
+- 2026-12-23 | missed by check | high | window | when macOS keeps the windows of an app that quits (a switch in System Settings) and Horion was quit with its window closed, the next start showed no window, and neither a click in the Dock nor the app key could open one: the action that opens it was set only by the window itself (every check started from a state with a window) | fixed: yes, with a unit test and the check `start-again`
+- 2026-12-23 | health check | high | scripts | a permission question of macOS that waits for its answer stays the app in front, so ui-checks on the MacBook Air stopped with "Horion is in front" | fixed: yes, one click on Horion's own header brings it forward; the question is not touched
+- 2026-12-23 | health check | medium | window | on the MacBook Air Horion also started without a window from 12:36 to 12:50 on 23 December without that switch (0 of 7 starts); it could not be brought about again, so its trigger is not known | fixed: partly: the same fix opens the window whenever none is there
+- 2026-12-23 | health check | medium | scripts | a check that closed the window decided how the next check began | fixed: yes, the checks start without the windows macOS remembers
+- 2026-12-23 | review | medium | scripts | the click that brings Horion forward would have crashed the run with Cua Spaces, which must measure the screen first | fixed: yes, that run ends with a clear message
