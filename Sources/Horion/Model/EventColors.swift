@@ -22,8 +22,11 @@ extension AppModel {
     /// Palette lookups are cached per (calendar, override colors, appearance): the grid asks for hundreds per frame.
     func style(for e: CalendarEvent, dark: Bool, now: Date, selected: Bool, overlapping: Bool) -> EventStyle {
         let key = PaletteKey(cal: e.calendarID, fill: e.colorHex, dark: dark, owner: e.ownerEmail)
-        let pal = palettes[key] ?? Palettes.palette(barHex: calendarColorHex(of: e), fillHex: e.colorHex, dark: dark)
-        if palettes[key] == nil { palettes[key] = pal }
+        let pal = palettes[key] ?? {
+            let new = Palettes.palette(barHex: calendarColorHex(of: e), fillHex: e.colorHex, dark: dark)
+            palettes[key] = new
+            return new
+        }()
         // A short item (15 min or less) is past once it has started (mockup `isPast`).
         let short = !e.isAllDay && e.end.timeIntervalSince(e.start) <= Double(OverlapV5.shortLimit) * 60
         var s = EventStyle(palette: pal, past: short ? e.start < now : e.end <= now, selected: selected, overlapping: overlapping)

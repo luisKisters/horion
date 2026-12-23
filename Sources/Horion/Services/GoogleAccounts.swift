@@ -213,7 +213,6 @@ final class GoogleAccounts {
         if unrevoked { onRevokeFailed?(email) }
     }
 
-
     /// Re-reads the stores (after a sync).
     func refreshInfo() {
         let a = (composite?.google ?? []).filter { !$0.isClosed }.map {

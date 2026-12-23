@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import HorionKit
 
 /// Which calendars show: the ones hidden by hand, the ones two accounts share, and the calendars of this Mac.
@@ -51,10 +51,5 @@ extension AppModel {
     func isWritable(_ e: CalendarEvent) -> Bool {
         if e.ownerEmail != nil { return false }
         return calendarInfo(e.calendarID)?.isWritable ?? true
-    }
-
-    func requestAccess() { Task { await store.requestAccess(); storeChanged() } }
-    func openPrivacySettings() {
-        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
     }
 }

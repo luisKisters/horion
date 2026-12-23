@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// What time it is. `now` moves once a minute; after sleep, or when the Mac's clock, day or time zone changes, at once.
+/// What time it is. `now` moves once a minute; after sleep, or when the Mac's clock or day changes, at once.
 @MainActor @Observable
 final class AppClock {
     private(set) var now: Date
