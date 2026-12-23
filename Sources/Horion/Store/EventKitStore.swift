@@ -16,15 +16,12 @@ final class EventKitStore: CalendarStore {
     let canEditParticipants = false
     var coalescesTextEdits: Bool { true }
     var searchCorpusIsAsync: Bool { true }
-    private var cache: [String: EKEvent] = [:]
     private var observer: NSObjectProtocol?
     /// A delete that failed in the background (the events are back on the grid).
     var onError: ((String) -> Void)?
     private let writer = Writer()
-    /// Deletes saved on `writer`, newest last: while `pending` their events stay hidden here, and undo puts `events` back at once.
-    private var deletes: [(token: UUID, record: DeleteRecord)] = []
-    /// Events an undo put back, shown until EventKit has saved them.
-    private var restoring: [UUID: [CalendarEvent]] = [:]
+    /// Deletes, newest last: while the delete or its undo is on `writer` (`pending`), its events stay hidden here.
+    private var deletes: [DeleteRecord] = []
     /// Background saves still running (tests wait for none).
     private(set) var inFlight = 0
 
@@ -142,24 +139,13 @@ final class EventKitStore: CalendarStore {
     func events(in range: DateInterval) -> [CalendarEvent] {
         guard authorization == .authorized else { return [] }
         let p = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
-        return adjusted(store.events(matching: p).map(convert), in: range)
+        return visible(store.events(matching: p).map(convert))
     }
 
-    /// What EventKit returned, minus deletes still saving, plus events an undo is putting back.
-    private func adjusted(_ evs: [CalendarEvent], in range: DateInterval?) -> [CalendarEvent] {
-        guard deletes.contains(where: \.record.pending) || !restoring.isEmpty else { return evs }
-        var out = evs.filter { !isHidden($0) }
-        guard !restoring.isEmpty else { return out }
-        var ids = Set(out.map(\.id))
-        for e in restoring.values.joined() where !ids.contains(e.id) {
-            if let r = range, !(e.end > r.start && e.start < r.end || (e.start == e.end && e.start >= r.start && e.start < r.end)) { continue }
-            out.append(e); ids.insert(e.id)
-        }
-        return out.sorted { $0.start < $1.start }
-    }
-
-    private func isHidden(_ e: CalendarEvent) -> Bool {
-        deletes.contains { $0.record.pending && $0.record.covers(e) }
+    /// What EventKit returned, minus the deletes it has not saved yet.
+    private func visible(_ evs: [CalendarEvent]) -> [CalendarEvent] {
+        let open = deletes.filter(\.pending)
+        return open.isEmpty ? evs : evs.filter { e in !open.contains { $0.span.covers(e, of: $0.event) } }
     }
 
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] {
@@ -185,7 +171,7 @@ final class EventKitStore: CalendarStore {
             return bg.events(matching: p).map { Self.makeEvent($0, math: math) }
         }.value
         rebuildTeammates(from: evs)
-        return adjusted(evs, in: nil)
+        return visible(evs)
     }
 
     private func rebuildTeammates(from evs: [CalendarEvent]) {
@@ -197,51 +183,46 @@ final class EventKitStore: CalendarStore {
         teammates = seen.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// From the rule alone: `series(of:)` would load two years of events first (about a second on a full calendar).
-    /// `seriesID` is only set when the event has recurrence rules.
+    /// From the rule alone. `seriesID` is only set when the event has recurrence rules.
     func repeats(_ event: CalendarEvent) -> Bool {
-        guard event.seriesID != nil else { return false }
-        return cache[event.id]?.recurrenceRules?.first?.recurrenceEnd?.occurrenceCount != 1
+        event.seriesID != nil && event.recurrence?.original.contains { $0.split(separator: ";").contains("COUNT=1") } != true
     }
 
-    func series(of event: CalendarEvent) -> [CalendarEvent] {
-        guard let sid = event.seriesID else { return [event] }
-        guard authorization == .authorized else { return [] }
-        // Only the event's own calendar: two years of every calendar took about a second.
+    /// Reads one rule period away on the event's own calendar, then twice as far each time: up to the rule's end or the series'
+    /// first event, and never more than a year (or two periods of a longer rule).
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? {
+        guard let sid = event.seriesID, authorization == .authorized else { return nil }
+        let day = 86_400.0
+        let unit: Double = switch event.recurrence?.frequency { case .daily: 1; case .weekly, nil: 7; case .monthly: 31; case .yearly: 366 }
+        var width = (unit * Double(max(event.recurrence?.interval ?? 1, 1)) + 1) * day
+        let edge = after ? event.recurrence?.until.map { $0.timeIntervalSince(event.start) + day }
+                         : store.event(withIdentifier: sid)?.startDate.map { event.start.timeIntervalSince($0) }
+        let reach = min(max(width * 2, 366 * day), edge ?? .infinity)
         let cals = store.calendar(withIdentifier: event.calendarID).map { [$0] }
-        let p = store.predicateForEvents(withStart: math.addDays(event.start, -365), end: math.addDays(event.start, 365), calendars: cals)
-        return adjusted(store.events(matching: p).map(convert).filter { $0.seriesID == sid }, in: nil)
-    }
-
-    /// Looks only a couple of rule periods either side, on the event's own calendar, before falling back to a year.
-    func hasOccurrencesAround(_ event: CalendarEvent, after afterToo: Bool) -> Bool {
-        guard let sid = event.seriesID, authorization == .authorized, let ek = cache[event.id],
-              let rule = ek.recurrenceRules?.first else { return false }
-        let cals = store.calendar(withIdentifier: event.calendarID).map { [$0] }
-        let unit: Double = switch rule.frequency { case .daily: 1; case .weekly: 7; case .monthly: 31; case .yearly: 366; @unknown default: 31 }
-        let near = TimeInterval(86_400 * (unit * Double(max(rule.interval, 1)) * 2 + 1))
-        func found(_ a: Date, _ b: Date) -> Bool {
-            guard a < b else { return false }
-            let p = store.predicateForEvents(withStart: a, end: b, calendars: cals)
-            return store.events(matching: p).contains { ($0.eventIdentifier ?? $0.calendarItemIdentifier) == sid && $0.startDate != ek.startDate }
+        var near = 0.0
+        while near < reach {
+            let far = min(near + width, reach)
+            let from = event.start.addingTimeInterval(after ? near : -far), to = event.start.addingTimeInterval(after ? far : -near)
+            let found = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: cals)).filter { Self.baseID($0) == sid }
+            if let hit = visible(found.map(convert)).occurrence(of: event, after: after) { return hit }
+            near = far; width *= 2
         }
-        let s = ek.startDate ?? event.start
-        let ruleEnd = rule.recurrenceEnd?.endDate ?? .distantFuture
-        let before = found(s.addingTimeInterval(-near), s) || found(s.addingTimeInterval(-365 * 86_400), s.addingTimeInterval(-near))
-        guard before, afterToo else { return before }
-        let after = s.addingTimeInterval(1)
-        return found(after, min(s.addingTimeInterval(near), ruleEnd.addingTimeInterval(86_400)))
-            || (ruleEnd > s.addingTimeInterval(near) && found(s.addingTimeInterval(near), min(s.addingTimeInterval(365 * 86_400), ruleEnd.addingTimeInterval(86_400))))
+        return nil
     }
 
-    private func convert(_ ev: EKEvent) -> CalendarEvent {
-        let out = Self.makeEvent(ev, math: math)
-        cache[out.id] = ev
-        return out
+    /// The EventKit event behind one of our ids ("<identifier>@<start>"), read again each time: nothing is kept between calls.
+    private func ekEvent(_ id: String) -> EKEvent? {
+        guard let at = id.lastIndex(of: "@"), let seconds = TimeInterval(id[id.index(after: at)...]) else { return nil }
+        let start = Date(timeIntervalSince1970: seconds), base = String(id[..<at])
+        let p = store.predicateForEvents(withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(2), calendars: nil)
+        return store.events(matching: p).first { Self.baseID($0) == base && Int($0.startDate.timeIntervalSince1970) == Int(seconds) }
     }
+    nonisolated private static func baseID(_ ev: EKEvent) -> String { ev.eventIdentifier ?? ev.calendarItemIdentifier }
+
+    private func convert(_ ev: EKEvent) -> CalendarEvent { Self.makeEvent(ev, math: math) }
 
     nonisolated static func makeEvent(_ ev: EKEvent, math: CalendarMath) -> CalendarEvent {
-        let baseID = ev.eventIdentifier ?? ev.calendarItemIdentifier
+        let baseID = baseID(ev)
         let id = "\(baseID)@\(Int(ev.startDate.timeIntervalSince1970))"
         let attendees = EventKitMapping.attendees((ev.attendees ?? []).map(Self.raw), organizer: ev.organizer.map(Self.raw))
         let mine = (ev.attendees ?? []).first(where: { $0.isCurrentUser }).map { Self.map($0.participantStatus) }
@@ -308,7 +289,7 @@ final class EventKitStore: CalendarStore {
 
     @discardableResult
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
-        guard let ek = cache[event.id] else { return event }
+        guard let ek = ekEvent(event.id) else { throw EventGone() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             var shifted = event
             let delta = event.start.timeIntervalSince(ek.startDate)
@@ -325,57 +306,44 @@ final class EventKitStore: CalendarStore {
 
     /// The events leave the grid at once; EventKit removes them on `writer`. A failure brings them back with a toast.
     func delete(_ event: CalendarEvent, span: EditSpan) throws {
-        guard let ek = cache[event.id] else { return }
+        guard let ek = ekEvent(event.id) else { throw EventGone() }
         guard let ident = ek.eventIdentifier, let start = ek.startDate, let end = ek.endDate else {
-            try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; cache[event.id] = nil; return
+            try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; return
         }
         let token = UUID()
-        var record = DeleteRecord(id: event.id, seriesID: event.seriesID, span: span, from: event.start, identifier: ident, events: [event])
-        if span != .this, let sid = event.seriesID {
-            // the occurrences already loaded, for the grid and for an instant undo
-            record.events = cache.values.filter { ($0.eventIdentifier ?? $0.calendarItemIdentifier) == sid }
-                .map { Self.makeEvent($0, math: math) }.filter(record.covers)
-        }
-        deletes.append((token, record))
+        deletes.append(DeleteRecord(token: token, event: event, span: span, identifier: ident))
         if deletes.count > 100 { deletes.removeFirst(deletes.count - 100) }
-        for e in record.events { cache[e.id] = nil }
         let target = Writer.Target(identifier: ident, start: start, end: end, calendarID: event.calendarID)
-        let title = event.title
-        inFlight += 1
-        writer.queue.async { [writer] in
-            let ok = writer.delete(target, span: span, token: token)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.inFlight -= 1
-                    if let i = self.deletes.firstIndex(where: { $0.token == token }) {
-                        self.deletes[i].record.pending = false
-                        if !ok { self.deletes.remove(at: i) }
-                    }
-                    if !ok { self.onError?("Could not delete \u{201C}\(title.isEmpty ? "(No title)" : title)\u{201D}") }
-                    self.onChange?()
-                }
+        write({ $0.delete(target, span: span, token: token) }) { store, ok in
+            if let i = store.deletes.firstIndex(where: { $0.token == token }), !store.deletes[i].restoring {
+                if ok { store.deletes[i].pending = false } else { store.deletes.remove(at: i) }
             }
+            if !ok { store.onError?("Could not delete \u{201C}\(event.title.isEmpty ? "(No title)" : event.title)\u{201D}") }
         }
-        onChange?()
     }
 
-    func restoresDeletedSeries(calendarID: String) -> Bool { true }
-
-    /// Undo of "All events" or "This and following": the occurrences show again at once, and the series gets back its rule
-    /// ("This and following") or is made again from the old series ("All events"; changed single occurrences come back as the rule has them).
+    /// Undo of "All events" or "This and following": the series gets back its rule ("This and following") or is made again from
+    /// the old series ("All events"; changed single occurrences come back as the rule has them).
     func restoreDeletedSeries(_ event: CalendarEvent) {
-        guard let i = deletes.lastIndex(where: { $0.record.id == event.id && $0.record.span != .this }) else { return }
-        let (token, record) = deletes.remove(at: i)
-        restoring[token] = record.events
-        let ident = record.identifier
+        guard let i = deletes.lastIndex(where: { $0.event.id == event.id && $0.span != .this }) else { return }
+        // hidden until the series is back: else an undo during the delete would show it, lose it and show it again
+        deletes[i].restoring = true; deletes[i].pending = true
+        let token = deletes[i].token, ident = deletes[i].identifier
+        write({ $0.restore(token, identifier: ident) }) { store, ok in
+            store.deletes.removeAll { $0.token == token }
+            if !ok { store.onError?("Could not undo") }
+        }
+    }
+
+    /// Runs one save on `writer`'s queue, then `done` here.
+    private func write(_ work: @escaping @Sendable (Writer) -> Bool, done: @escaping @MainActor (EventKitStore, Bool) -> Void) {
         inFlight += 1
         writer.queue.async { [writer] in
-            let ok = writer.restore(token, identifier: ident)
+            let ok = work(writer)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.inFlight -= 1
-                    self.restoring[token] = nil
-                    if !ok { self.onError?("Could not undo") }
+                    done(self, ok)
                     self.onChange?()
                 }
             }
@@ -409,23 +377,16 @@ final class EventKitStore: CalendarStore {
     }
 }
 
-/// One delete the grid already shows. `covers`: the occurrences it takes away.
-private struct DeleteRecord {
-    let id: String
-    let seriesID: String?
-    let span: EditSpan
-    let from: Date
-    let identifier: String
-    var events: [CalendarEvent]
-    var pending = true
+/// The event is no longer in EventKit (deleted or moved somewhere else).
+private struct EventGone: LocalizedError { var errorDescription: String? { "This event is no longer in your calendar" } }
 
-    func covers(_ e: CalendarEvent) -> Bool {
-        switch span {
-        case .this: e.id == id
-        case .future: seriesID != nil && e.seriesID == seriesID && e.start >= from
-        case .all: seriesID != nil && e.seriesID == seriesID
-        }
-    }
+/// One delete the grid already shows.
+private struct DeleteRecord {
+    let token: UUID
+    let event: CalendarEvent
+    let span: EditSpan
+    let identifier: String
+    var pending = true, restoring = false
 }
 
 /// A second `EKEventStore` on its own serial queue: deletes and their undos save there in order, off the main thread.

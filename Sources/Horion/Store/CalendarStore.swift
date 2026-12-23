@@ -44,15 +44,12 @@ protocol CalendarStore: AnyObject {
     /// A held change of an event with guests. Only what differs from `base` (the copy the edit started from) is written, so changes
     /// that others made since stay. `done` gets nil once the store took it (Google: once Google answered), or the reason why not.
     func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws
-    func series(of event: CalendarEvent) -> [CalendarEvent]
-    /// Whether the event has other occurrences (the delete question). Called on the key press, so it must be cheap.
+    /// The series' next occurrence after this one, or the one before it. It is asked on a key press and before a dialog draws, so
+    /// a store looks only as far as the rule needs. No call lists a whole series.
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent?
+    /// Whether the event has other occurrences (the delete question).
     func repeats(_ event: CalendarEvent) -> Bool
-    /// Whether the series has an occurrence before this one and (`after`) one after it (the "This and following" choice).
-    /// Asked before the recurring dialog draws, so it must be cheap.
-    func hasOccurrencesAround(_ event: CalendarEvent, after: Bool) -> Bool
-    /// The store can undo an "All events" or "This and following" delete itself (`restoreDeletedSeries`), without the model
-    /// loading every occurrence first.
-    func restoresDeletedSeries(calendarID: String) -> Bool
+    /// Undo of an "All events" or "This and following" delete of this occurrence.
     func restoreDeletedSeries(_ event: CalendarEvent)
     /// The capabilities above for one calendar: a `CompositeStore` mixes EventKit (no) and Google (yes) calendars.
     func canSendUpdates(calendarID: String) -> Bool
@@ -60,8 +57,6 @@ protocol CalendarStore: AnyObject {
     func canEditParticipants(calendarID: String) -> Bool
     /// Google makes a new Meet link (`conferenceData.createRequest`); the demo makes one up.
     func canCreateMeetLinks(calendarID: String) -> Bool
-    /// Undo of a deleted series puts every occurrence back as it was (EventKit, demo). Google cannot: no undo there.
-    func canUndoSeriesDelete(calendarID: String) -> Bool
     /// The in-memory demo store (made-up call links, demo place suggestions, teammate overlays).
     var isDemo: Bool { get }
     /// Google instances do not carry their series' rule: the store reads it (the Repeat row asks), then reports a change.
@@ -79,16 +74,7 @@ extension CalendarStore {
     func canRespond(calendarID: String) -> Bool { canRespond }
     func canEditParticipants(calendarID: String) -> Bool { canEditParticipants }
     func canCreateMeetLinks(calendarID: String) -> Bool { isDemo }
-    func canUndoSeriesDelete(calendarID: String) -> Bool { true }
-    /// Stores that keep their events in memory (demo, Google) can just count.
-    func repeats(_ event: CalendarEvent) -> Bool { event.isRecurring && series(of: event).count > 1 }
-    func restoresDeletedSeries(calendarID: String) -> Bool { false }
-    func restoreDeletedSeries(_ event: CalendarEvent) {}
-    func hasOccurrencesAround(_ event: CalendarEvent, after: Bool) -> Bool {
-        guard event.isRecurring else { return false }
-        let series = series(of: event)
-        return series.contains { $0.start < event.start } && (!after || series.contains { $0.start > event.start })
-    }
+    func repeats(_ event: CalendarEvent) -> Bool { occurrence(of: event, after: true) != nil || occurrence(of: event, after: false) != nil }
     @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try create(event) }
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try delete(event, span: span) }
@@ -102,4 +88,20 @@ extension CalendarStore {
         return nil
     }
     var allCalendars: [CalendarInfo] { accounts.flatMap(\.calendars) }
+}
+
+extension Sequence<CalendarEvent> {
+    /// The occurrence next to `e` in its series: the first one after it, or the last one before it.
+    func occurrence(of e: CalendarEvent, after: Bool) -> CalendarEvent? {
+        guard let sid = e.seriesID else { return nil }
+        let near = lazy.filter { $0.seriesID == sid && $0.id != e.id && (after ? $0.start > e.start : $0.start < e.start) }
+        return after ? near.min { $0.start < $1.start } : near.max { $0.start < $1.start }
+    }
+}
+
+extension EditSpan {
+    /// Whether an edit or delete of `target` with this span takes in `e`.
+    func covers(_ e: CalendarEvent, of target: CalendarEvent) -> Bool {
+        e.id == target.id || self != .this && target.seriesID != nil && e.seriesID == target.seriesID && (self == .all || e.start >= target.start)
+    }
 }

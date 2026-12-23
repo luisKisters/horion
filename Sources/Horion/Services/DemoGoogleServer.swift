@@ -12,6 +12,7 @@ final class DemoGoogleServer: @unchecked Sendable {
     private var events: [String: [String: GEvent]]          // calendar id -> event id -> event
     private var changed: [String: Set<String>] = [:]          // since the last sync token
     private var deleted: [String: Set<String>] = [:]
+    private var trash: [String: [String: GEvent]] = [:]
     private var tokens = 0
     private var nextID = 0
 
@@ -116,6 +117,13 @@ final class DemoGoogleServer: @unchecked Sendable {
             guard let g = events[cal]?[parts[3]] else { return (Data(), 404) }
             return json(g)
         case ("PATCH", 4):
+            if body?.status == "confirmed" {
+                for (k, g) in trash[cal] ?? [:] where k == parts[3] || g.recurringEventId == parts[3] {
+                    trash[cal]?[k] = nil; events[cal]?[k] = g
+                    changed[cal, default: []].insert(k); deleted[cal]?.remove(k)
+                }
+                return json(events[cal]?[parts[3]] ?? GEvent(id: parts[3], status: "confirmed"))
+            }
             guard var g = events[cal]?[parts[3]], let p = body else { return (Data(), 404) }
             merge(&g, p)
             events[cal]?[parts[3]] = g
@@ -129,8 +137,11 @@ final class DemoGoogleServer: @unchecked Sendable {
             changed[dest, default: []].insert(parts[3])
             return json(g)
         case ("DELETE", 4):
-            events[cal]?[parts[3]] = nil
-            deleted[cal, default: []].insert(parts[3])
+            // kept, as Google keeps a deleted event: a series goes with its occurrences
+            for (k, g) in events[cal] ?? [:] where k == parts[3] || g.recurringEventId == parts[3] {
+                events[cal]?[k] = nil; trash[cal, default: [:]][k] = g
+                deleted[cal, default: []].insert(k); changed[cal]?.remove(k)
+            }
             return (Data(), 204)
         default: return (Data(), 400)
         }

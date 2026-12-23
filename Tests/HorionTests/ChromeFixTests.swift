@@ -21,7 +21,8 @@ final class OwnCalendarsOnlyStore: CalendarStore {
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
-    func series(of event: CalendarEvent) -> [CalendarEvent] { base.series(of: event) }
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
+    func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
 }
 
 /// The demo data with one calendar changed: Family read-only (a subscribed calendar) by default, or hidden at launch.
@@ -53,7 +54,8 @@ final class TweakedCalendarStore: CalendarStore {
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
-    func series(of event: CalendarEvent) -> [CalendarEvent] { base.series(of: event) }
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
+    func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
 }
 
 @MainActor

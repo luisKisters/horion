@@ -156,7 +156,8 @@ struct GoogleCalendarAPI: Sendable {
     }
 
     func delete(calendarID: String, eventID: String, notify: Bool) async throws {
-        _ = try await call("DELETE", ["calendars", calendarID, "events", eventID], query: [Self.sendUpdates(notify)])
+        do { _ = try await call("DELETE", ["calendars", calendarID, "events", eventID], query: [Self.sendUpdates(notify)]) }
+        catch APIError.gone, APIError.status(404, _) {}      // already deleted, for example on another device
     }
 }
 

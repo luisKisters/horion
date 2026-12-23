@@ -266,12 +266,12 @@ extension AppModel {
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
     /// is "All events") and one after it (else it is "This event").
     func deleteOffersFollowing(_ e: CalendarEvent) -> Bool {
-        store.hasOccurrencesAround(e, after: true)
+        store.occurrence(of: e, after: false) != nil && store.occurrence(of: e, after: true) != nil
     }
 
     /// The recurring-delete and recurring-edit dialogs' buttons, left to right ("This and following" only where it is offered).
     /// An edit asks about the occurrence where it was, not where the held change put it.
-    /// Asked once per dialog (`series(of:)` loads a year either side), then kept until the overlay changes.
+    /// Asked once per dialog, then kept until the overlay changes.
     func spanChoices(_ id: String) -> [SpanChoice] {
         if let r = recurringEdit, r.rule, r.edited.id == id { return [.cancel, .future, .all] }
         if let c = spanChoicesCache, c.id == id { return c.choices }

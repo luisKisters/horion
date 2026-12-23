@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { MenuBarHotKey.unregister() }
+        GoogleCacheFile.finish()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     /// A Dock click with the window closed or minimised brings it back.

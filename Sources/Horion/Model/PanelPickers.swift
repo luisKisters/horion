@@ -300,7 +300,7 @@ extension AppModel {
     /// A new rule for a series with an occurrence before this one: the recurring-edit dialog asks All events or This and following.
     /// Returns false when nothing is asked. `notify`: the held change of an event with guests.
     func askRuleSpan(base: CalendarEvent, edited: CalendarEvent, notify: Bool?) -> Bool {
-        guard base.recurrence != edited.recurrence, base.seriesID != nil, store.hasOccurrencesAround(base, after: false) else { return false }
+        guard base.recurrence != edited.recurrence, base.seriesID != nil, store.occurrence(of: base, after: false) != nil else { return false }
         closePanelMenu()
         recurringEdit = RecurringEdit(base: base, edited: edited, old: nil, notify: notify, rule: true)
         spanChoice = .all

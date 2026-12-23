@@ -705,27 +705,12 @@ final class AppModel {
     @discardableResult
     func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = true) -> Bool {
         flushPendingEdit()
-        // EventKit undoes a series delete itself: no loading every occurrence before the delete.
-        let storeUndo = span != .this && store.restoresDeletedSeries(calendarID: e.calendarID)
-        let removed: [CalendarEvent]
-        switch span {
-        case .this: removed = [e]
-        case _ where storeUndo: removed = []
-        case .all: removed = store.series(of: e)
-        case .future: removed = store.series(of: e).filter { $0.start >= e.start }
-        }
         do {
             try store.delete(e, span: span, notify: notify)
             selectedEventID = nil
             overlay = nil
-            let title = "\u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}"
-            if span != .this && e.isRecurring && !store.canUndoSeriesDelete(calendarID: e.calendarID) {
-                // Google lists a series as single occurrences: undo would make one new event per occurrence
-                showToast("Deleted \(title). A Google series cannot be undone.")
-            } else {
-                undoStack.push(storeUndo ? .deletedSeries(e) : .deleted(removed))
-                showToast("Deleted \(title)", undo: true)
-            }
+            undoStack.push(span == .this ? .deleted(e) : .deletedSeries(e))
+            showToast("Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}", undo: true)
             return true
         } catch { Log.error(.ui, "delete event failed", .id(e.id), .span(span), .error(error)); showToast("Could not delete event"); return false }
     }
@@ -743,14 +728,11 @@ final class AppModel {
             if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); selectedEventID = e.id
-        case .deleted(let es):
-            // each comes back as a single event: with its series' rule, a real store would make a second series
-            let made = es.compactMap { e -> CalendarEvent? in
-                var single = e; single.recurrence = nil
-                do { return try store.create(single) } catch { Log.error(.ui, "undo delete failed", .id(e.id), .error(error)); return nil }
-            }
-            if made.count < es.count { showToast("Could not undo") }
-            selectedEventID = made.first?.id ?? es.first?.id
+        case .deleted(let e):
+            // it comes back as a single event: with its series' rule, a real store would make a second series
+            var single = e; single.recurrence = nil
+            do { selectedEventID = try store.create(single).id }
+            catch { Log.error(.ui, "undo delete failed", .id(e.id), .error(error)); showToast("Could not undo") }
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             var cur = event(id: new.id) ?? new
@@ -831,12 +813,8 @@ final class AppModel {
 extension AppModel {
     /// Prev/next chevrons in the recurrence row.
     func selectOccurrence(_ dir: Int) {
-        guard let e = selectedEvent else { return }
-        let all = store.series(of: e).sorted { $0.start < $1.start }
-        guard let i = all.firstIndex(where: { $0.id == e.id }) else { return }
-        let j = i + dir
-        guard all.indices.contains(j) else { return }
-        openSearchResult(all[j])
+        guard let e = selectedEvent, let next = store.occurrence(of: e, after: dir > 0) else { return }
+        openSearchResult(next)
     }
 }
 

@@ -101,7 +101,6 @@ final class CompositeStore: CalendarStore {
     func canRespond(calendarID: String) -> Bool { owner(calendarID).canRespond(calendarID: calendarID) }
     func canEditParticipants(calendarID: String) -> Bool { owner(calendarID).canEditParticipants(calendarID: calendarID) }
     func canCreateMeetLinks(calendarID: String) -> Bool { owner(calendarID).canCreateMeetLinks(calendarID: calendarID) }
-    func canUndoSeriesDelete(calendarID: String) -> Bool { owner(calendarID).canUndoSeriesDelete(calendarID: calendarID) }
 
     func requestAccess() async { await base.requestAccess() }
     func refresh() { if showsBase { base.refresh() }; for g in google { g.refresh() } }
@@ -144,11 +143,9 @@ final class CompositeStore: CalendarStore {
     func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
         try route(edited).send(edited, base: base, span: span, notify: notify, done: done)
     }
-    func series(of event: CalendarEvent) -> [CalendarEvent] { route(event).series(of: event) }
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { route(event).occurrence(of: event, after: after) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }
-    func hasOccurrencesAround(_ event: CalendarEvent, after: Bool) -> Bool { route(event).hasOccurrencesAround(event, after: after) }
-    func restoresDeletedSeries(calendarID: String) -> Bool { owner(calendarID).restoresDeletedSeries(calendarID: calendarID) }
     func restoreDeletedSeries(_ event: CalendarEvent) { route(event).restoreDeletedSeries(event) }
 
     /// An existing event belongs to the store whose id it carries (a move to another calendar is that store's business).

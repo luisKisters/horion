@@ -27,7 +27,10 @@ extension GoogleStore {
         }
     }
 
-    struct Cache: Codable { var calendars: [GCalendarListEntry]; var syncs: [String: GoogleCalendarSync] }
+    struct Cache: Codable, Sendable { var calendars: [GCalendarListEntry]; var syncs: [String: GoogleCalendarSync] }
+
+    /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
+    struct DeletedSeries { let cal: String, master: String, events: [CalendarEvent], items: [GEvent]; var rule: [String]?, taken = false, undone = false }
 
     /// ~/Library/Application Support/Horion/google/<address>.json
     static func cacheURL(for email: String) -> URL? {
@@ -35,4 +38,30 @@ extension GoogleStore {
         let safe = email.map { $0.isLetter || $0.isNumber || "@._-".contains($0) ? String($0) : "_" }.joined()
         return dir.appendingPathComponent("Horion/google/\(safe).json")
     }
+}
+
+/// An account's cache file. Written off the main thread, every account's writes one after the other.
+struct GoogleCacheFile: Sendable {
+    let url: URL
+    private static let queue = DispatchQueue(label: "horion.google.cache", qos: .utility)
+
+    func load() -> GoogleStore.Cache? {
+        guard let d = Self.queue.sync(execute: { try? Data(contentsOf: url) }) else { return nil }
+        do { return try JSONDecoder().decode(GoogleStore.Cache.self, from: d) } catch { Log.error(.store, "google cache unreadable", .error(error)); return nil }
+    }
+    func save(_ c: GoogleStore.Cache) {
+        Self.queue.async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try JSONEncoder().encode(c).write(to: url, options: .atomic)
+            } catch { Log.error(.store, "google cache not saved", .error(error)) }
+        }
+    }
+    func delete() {
+        Self.queue.sync {
+            do { try FileManager.default.removeItem(at: url) } catch CocoaError.fileNoSuchFile {} catch { Log.error(.store, "google cache not deleted", .error(error)) }
+        }
+    }
+    /// Returns once every write so far is on disk (quit, tests).
+    static func finish() { queue.sync {} }
 }

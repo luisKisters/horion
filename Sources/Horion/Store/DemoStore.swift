@@ -83,10 +83,7 @@ final class DemoStore: CalendarStore {
 
     func searchCorpus(around date: Date) -> [CalendarEvent] { events }
 
-    func series(of event: CalendarEvent) -> [CalendarEvent] {
-        guard let sid = event.seriesID else { return [event] }
-        return events.filter { $0.seriesID == sid }
-    }
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
 
     @discardableResult
     func create(_ event: CalendarEvent) throws -> CalendarEvent {
@@ -215,12 +212,15 @@ final class DemoStore: CalendarStore {
 
     func delete(_ event: CalendarEvent, span: EditSpan) throws {
         if failWrites { throw WriteFailed() }
-        if span == .this || event.seriesID == nil {
-            events.removeAll { $0.id == event.id }
-        } else if let sid = event.seriesID {
-            // the event itself too: it may no longer repeat (undo of a new event whose rule was taken off)
-            events.removeAll { $0.id == event.id || $0.seriesID == sid && (span == .all || $0.start >= event.start) }
-        }
+        if span != .this { deletedSeries[event.id] = events.filter { span.covers($0, of: event) } }
+        events.removeAll { span.covers($0, of: event) }
         onChange?()
     }
+
+    func restoreDeletedSeries(_ event: CalendarEvent) {
+        for e in deletedSeries.removeValue(forKey: event.id) ?? [] { insert(e) }
+        onChange?()
+    }
+    /// What a series delete took away, by the occurrence it was asked for.
+    private var deletedSeries: [String: [CalendarEvent]] = [:]
 }

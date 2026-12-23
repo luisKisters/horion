@@ -197,7 +197,7 @@ public enum ViewMode: Hashable, Sendable {
 /// A reversible change to the store, used by undo.
 public enum EventChange: Sendable {
     case created(CalendarEvent)
-    case deleted([CalendarEvent])
+    case deleted(CalendarEvent)
     /// "All events" or "This and following" of this occurrence: the store puts the series back (`restoreDeletedSeries`).
     case deletedSeries(CalendarEvent)
     case updated(old: CalendarEvent, new: CalendarEvent)

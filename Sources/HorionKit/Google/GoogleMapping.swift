@@ -200,6 +200,25 @@ public enum GoogleMapping {
         e.isAllDay ? RFC3339.day(RFC3339.dayString(e.start, zone: appZone), zone: calendarZone) ?? e.start : e.start
     }
 
+    /// The guest list of a held change: Google's list now (`now`) with what I added, removed and changed since `base`. Nil: I changed
+    /// none of it.
+    public static func mergedGuests(base: CalendarEvent, edited: CalendarEvent, now: CalendarEvent) -> [Attendee]? {
+        let key = { (a: Attendee) in a.email.lowercased() }
+        let guests = { (e: CalendarEvent) in e.attendees.map { [key($0), $0.name ?? "", "\($0.isOptional)"] } }
+        guard guests(base) != guests(edited) else { return nil }
+        let before = Dictionary(base.attendees.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let mine = Set(edited.attendees.map(key))
+        var list = now.attendees.filter { mine.contains(key($0)) || before[key($0)] == nil }
+        for a in edited.attendees {
+            if let i = list.firstIndex(where: { key($0) == key(a) }) {
+                if let b = before[key(a)], b.name != a.name || b.isOptional != a.isOptional { list[i].name = a.name; list[i].isOptional = a.isOptional }
+            } else if before[key(a)] == nil {
+                list.append(a)
+            }
+        }
+        return list
+    }
+
     /// My reply: a PATCH with my own attendee entry only (`attendeesOmitted`), so the rest of the guest list stays as Google has it.
     public static func rsvp(selfEmail: String, status: ResponseStatus) -> GEvent {
         GEvent(attendees: [GAttendee(email: selfEmail, responseStatus: responseStatus(status))], attendeesOmitted: true)
