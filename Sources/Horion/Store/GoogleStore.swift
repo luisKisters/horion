@@ -493,10 +493,4 @@ final class GoogleStore: CalendarStore {
 
     /// Our own requests still on the way (writes), not a sync round or the People read: quit waits for them.
     var isWriting: Bool { inFlight > tracked + (isSyncing ? 1 : 0) }
-
-    /// Tests: waits until every request has come back.
-    func idle() async {
-        while inFlight > 0 { try? await Task.sleep(nanoseconds: 2_000_000) }
-        GoogleCacheFile.finish()
-    }
 }

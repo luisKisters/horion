@@ -37,3 +37,11 @@ struct GoogleCacheFile: Sendable {
     /// Returns once every write so far is on disk (quit, tests).
     static func finish() { queue.sync {} }
 }
+
+extension GoogleStore {
+    /// Tests: waits until every request has come back.
+    func idle() async {
+        while inFlight > 0 { try? await Task.sleep(nanoseconds: 2_000_000) }
+        GoogleCacheFile.finish()
+    }
+}
