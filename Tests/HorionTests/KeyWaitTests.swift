@@ -13,4 +13,12 @@ struct KeyWaitTests {
         #expect(fromSearch.arrived(ObjectIdentifier(new)))
         #expect(!fromNothing.isOver(at: 9.9) && fromNothing.isOver(at: 10))
     }
+
+    @Test func theCommandMenuWaitsForItsOwnField() {
+        let title = NSObject(), menu = NSObject()
+        var w = KeyWait(from: nil, until: 10, named: true)
+        #expect(!w.arrived(ObjectIdentifier(title)), "a field of the open event must not get the command")
+        w.to = ObjectIdentifier(menu)
+        #expect(!w.arrived(ObjectIdentifier(title)) && w.arrived(ObjectIdentifier(menu)))
+    }
 }

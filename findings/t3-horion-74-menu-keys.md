@@ -1,0 +1,3 @@
+- 2026-12-23 | missed by check | high | command menu | With an event open, what was typed after ⌘K went into the title of the event, and Return ran nothing | fixed: yes, the menu takes the keyboard itself, and keys wait for its field only. Missed because the check opened the menu after a search and with nothing open, never over an event; `command-menu` does now
+- 2026-12-23 | review | low | command menu | A click in the menu before its field had the keyboard stopped it from asking again | fixed: yes
+- 2026-12-23 | review | low | command menu | If a later macOS puts the field elsewhere, keys would be held for 2 seconds and dropped | no: dropped keys do less harm than a changed title, and the check would show it
