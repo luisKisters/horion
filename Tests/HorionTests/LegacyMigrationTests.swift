@@ -6,11 +6,12 @@ import Foundation
 @Suite("Legacy migration")
 struct LegacyMigrationTests {
     @Test func movesDataOnce() throws {
-        let suite = "horion.test.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
+        // a path as the name: the file is in `dir`, and not left behind in ~/Library/Preferences
+        let suite = dir.appendingPathComponent("settings").path
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let oldCache = dir.appendingPathComponent("Calendr/google")
         try FileManager.default.createDirectory(at: oldCache, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: oldCache.appendingPathComponent("a@x.com.json"))
