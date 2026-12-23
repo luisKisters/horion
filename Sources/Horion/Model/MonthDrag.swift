@@ -31,7 +31,8 @@ extension AppModel {
         return true
     }
 
-    func monthDragged(_ p: CGPoint, option: Bool = NSEvent.modifierFlags.contains(.option)) {
+    func monthDragged(_ p: CGPoint, option: Bool? = nil) {
+        let option = option ?? NSEvent.optionHeld
         guard let pr = press, case .event(let id, let from, _, _, _) = pr.hit, let e = event(id: id) else { return }
         gridState.pointer.dragPoint = p
         // Held at the top or bottom edge, once it was moved towards it: the weeks go by.

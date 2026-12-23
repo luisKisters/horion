@@ -29,6 +29,7 @@ def find():
 
 
 class Spaces:
+    holds_keys = False     # `cua do drag` cannot hold a key
     loses_keys = True      # 1 of 19 by `key`, 2 of 9 by `type` (23 Dec 2026, cua 0.31.26); cua-driver on the Air lost 0 of 24
 
     def __init__(self):
@@ -59,10 +60,10 @@ class Spaces:
     def px(self, *points):
         return [round(p * self.scale) for p in points]
 
-    def click(self, x, y, count=1):
-        self.do("dclick" if count == 2 else "click", *self.px(x, y))
+    def click(self, x, y, count=1, button="left"):
+        self.do("dclick" if count == 2 else "click", *self.px(x, y), *([button] if button != "left" else []))
 
-    def drag(self, x1, y1, x2, y2):
+    def drag(self, x1, y1, x2, y2, hold=None):
         self.do("drag", *self.px(x1, y1, x2, y2))
 
     def scroll(self, x, y, direction, amount):
@@ -88,7 +89,7 @@ class Spaces:
 
 
 class Driver:
-    loses_keys = False
+    holds_keys, loses_keys = True, False
 
     def __init__(self):
         if run("cua-driver", "permissions", "status").count("✅ on") < 2:
@@ -113,11 +114,11 @@ class Driver:
     def at(self, x, y, prefix=""):
         return {prefix + "x": round(x * self.scale), prefix + "y": round(y * self.scale)}
 
-    def click(self, x, y, count=1):
-        self.call("double_click" if count == 2 else "click", scope="desktop", **self.at(x, y))
+    def click(self, x, y, count=1, button="left"):
+        self.call("click", scope="desktop", count=count, button=button, **self.at(x, y))      # its double_click knows no desktop points
 
-    def drag(self, x1, y1, x2, y2):
-        self.call("drag", scope="desktop", **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
+    def drag(self, x1, y1, x2, y2, hold=None):
+        self.call("drag", scope="desktop", **({"modifier": [hold]} if hold else {}), **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
 
     def scroll(self, x, y, direction, amount):
         self.call("scroll", scope="desktop", direction=direction, amount=amount, **self.at(x, y))

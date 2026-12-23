@@ -60,6 +60,11 @@ struct GridPress {
     var dismissed = false
 }
 
+extension NSEvent {
+    /// ⌥ on the keyboard now, or when the mouse event that is handled was made.
+    @MainActor static var optionHeld: Bool { modifierFlags.union(NSApp?.currentEvent?.modifierFlags ?? []).contains(.option) }
+}
+
 extension AppModel {
     struct DragPreview: Equatable {
         enum Kind { case create, move, resize }
@@ -126,7 +131,8 @@ extension AppModel {
         }
     }
 
-    func gridMouseDragged(_ p: CGPoint, option: Bool = NSEvent.modifierFlags.contains(.option)) {
+    func gridMouseDragged(_ p: CGPoint, option: Bool? = nil) {
+        let option = option ?? NSEvent.optionHeld
         guard var pr = press else { return }
         if !pr.dragging {
             guard hypot(p.x - pr.origin.x, p.y - pr.origin.y) >= 4 else { return }
@@ -180,7 +186,8 @@ extension AppModel {
         }
     }
 
-    func gridMouseUp(_ p: CGPoint, option: Bool = NSEvent.modifierFlags.contains(.option)) {
+    func gridMouseUp(_ p: CGPoint, option: Bool? = nil) {
+        let option = option ?? NSEvent.optionHeld
         guard let pr = press else { return }
         let preview = dragPreview
         endDrag()      // before anything is saved: a save lays the days out again

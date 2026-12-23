@@ -38,6 +38,14 @@ extension AppModel {
         }
         return MonthLayout(size: size, days: math.days(from: start, count: 7), week: week, drag: drag, math: math, fmt: fmt)
     }
+
+    func openMonthItem(_ it: MonthItem, focusTitle: Bool = false) {
+        switch it.kind {
+        case .number: setMode(.day, day: it.day)
+        case .more: openDayList(it.day)
+        case .bar, .timed: if let e = it.event { select(eventID: e.id, focusTitle: focusTitle) }
+        }
+    }
 }
 
 /// One drawable, clickable thing in the month grid.
@@ -196,11 +204,7 @@ struct MonthView: View {
 
     private func tap(_ p: CGPoint, double: Bool) {
         if let it = model.monthItem(at: p) {
-            switch it.kind {
-            case .number: model.setMode(.day, day: it.day)
-            case .more: model.openDayList(it.day)
-            case .bar, .timed: if let e = it.event { model.select(eventID: e.id, focusTitle: double) }
-            }
+            model.openMonthItem(it, focusTitle: double)
             return
         }
         let day = model.monthPlace(at: p).day
@@ -224,7 +228,7 @@ private struct MonthRow: View {
                      hover: lay.drag != nil ? nil : hover ?? preview.flatMap { id in lay.items.firstIndex { $0.event?.id == id } }, dark: dark, today: math.startOfDay(model.now),
                      math: math, fmt: model.fmt).equatable()
             .frame(width: size.width, height: size.height)
-            .eventElements(lay.items.compactMap { it in it.event.map { ("\($0.id)|\(it.day.timeIntervalSince1970)", $0, it.rect) } }, fmt: model.fmt, selected: model.selectedEventID) { model.select(eventID: $0) }
+            .monthElements(lay.items, fmt: model.fmt, selected: model.selectedEventID) { model.openMonthItem($0) }
             .overlay(alignment: .topLeading) { MonthCursorView(week: start, cell: CGSize(width: lay.cellWidth, height: size.height)) }
             .contentShape(Rectangle())
             .overlay(RightClickMenu { p in

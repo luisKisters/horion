@@ -165,7 +165,8 @@ struct PanelSwitch: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .accessibilityRepresentation { Toggle(label, isOn: Binding(get: { isOn }, set: { _ in action() })) }
+        // A Toggle as its representation has no element of its own in the window's tree: nobody could find the switch.
+        .accessibilityAddTraits(.isToggle).accessibilityValue(isOn ? "On" : "Off")
     }
 }
 
