@@ -17,7 +17,7 @@ struct OverlayHost: View {
         let isSheet = model.overlay.map(\.isSheet) ?? false
         ZStack(alignment: .top) {
             if let o = model.overlay {
-                (o == .calendars ? Color.black.opacity(0.001) : Theme.scrim).ignoresSafeArea().onTapGesture { model.closeOverlay() }.transition(.opacity)
+                (o == .calendars ? Color.black.opacity(0.001) : Theme.scrim).ignoresSafeArea().onTapGesture { model.overlay = nil }.transition(.opacity)
                 Group {
                     switch o {
                     case .calendars:
@@ -72,9 +72,9 @@ struct ToastView: View {
     var body: some View {
         HStack(spacing: Space.xs) {
             Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle).padding(.trailing, Space.s)
-            if let c = toast.series { HButton(title: "Change all") { model.dismissToast(); model.changeSeries(c) }.fixedSize() }
-            if toast.undo { HButton(title: "Undo", keys: ["\u{2318}", "Z"]) { model.dismissToast(); model.undo() }.fixedSize() }
-            IconButton(icon: .x, name: "Close") { model.dismissToast() }
+            if let c = toast.series { HButton(title: "Change all") { model.toast = nil; model.changeSeries(c) }.fixedSize() }
+            if toast.undo { HButton(title: "Undo", keys: ["\u{2318}", "Z"]) { model.toast = nil; model.undo() }.fixedSize() }
+            IconButton(icon: .x, name: "Close") { model.toast = nil }
         }
         .padding(.leading, Space.l).padding(.trailing, 6).frame(height: 40)
         .surface()
@@ -253,7 +253,7 @@ struct SheetFrame<Content: View>: View {
                 Text(title).font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg).lineLimit(1)
                 Spacer()
                 // the glyph, not its hover square, ends where the content ends
-                if closable { IconButton(icon: .x, name: "Close  esc") { model.closeOverlay() }.padding(.trailing, -Space.s) }
+                if closable { IconButton(icon: .x, name: "Close  esc") { model.overlay = nil }.padding(.trailing, -Space.s) }
             }
             .frame(height: Dim.iconButton)
             content

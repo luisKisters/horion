@@ -134,10 +134,7 @@ struct GoogleMark: View {
     var body: some View {
         Canvas { ctx, sz in
             let k = CGAffineTransform(scaleX: sz.width / 18, y: sz.height / 18)
-            for (color, d) in GoogleBrand.mark {
-                var p = Path(); PanelIcon.svg(&p, d)
-                ctx.fill(p.applying(k), with: .color(color))
-            }
+            for (color, d) in GoogleBrand.mark { ctx.fill(PanelIcon.path(d).applying(k), with: .color(color)) }
         }
         .frame(width: Dim.iconGlyph, height: Dim.iconGlyph).accessibilityHidden(true)
     }

@@ -134,7 +134,7 @@ struct MateChip: View {
     let mate: Teammate
     @State private var hover = false
     var body: some View {
-        let c = Theme.calendarMark(model.mateColorHex(mate))
+        let c = Theme.calendarMark(model.teammateColor(mate.email))
         Button { model.toggleMate(mate) } label: {
             HStack(spacing: 6) {
                 ZStack {

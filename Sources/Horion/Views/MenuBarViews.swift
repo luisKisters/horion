@@ -112,59 +112,19 @@ struct CallLogo: View {
         case .meet:
             Canvas { ctx, sz in
                 let k = sz.width / 22
-                for (hex, d) in Self.meet { ctx.fill(SVGPath.parse(d).applying(CGAffineTransform(scaleX: k, y: k)), with: .color(Color(hex: hex))) }
+                for (hex, d) in Self.meet { ctx.fill(PanelIcon.path(d).applying(CGAffineTransform(scaleX: k, y: k)), with: .color(Color(hex: hex))) }
             }
             .frame(width: size, height: size * 18 / 22)
         case .zoom:
             Canvas { ctx, sz in
                 let k = sz.width / 16
                 ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: Radius.check * k), with: .color(Color(hex: Self.zoomBlue)))
-                ctx.fill(SVGPath.parse(Self.zoomCamera).applying(CGAffineTransform(scaleX: k, y: k)), with: .color(.white))
+                ctx.fill(PanelIcon.path(Self.zoomCamera).applying(CGAffineTransform(scaleX: k, y: k)), with: .color(.white))
             }
             .frame(width: size, height: size)
         case .teams, .other:
             Image(systemName: "video.fill").font(.system(size: size * 0.7)).foregroundStyle(glyphColor).frame(width: size, height: size)
         }
-    }
-}
-
-/// Just enough SVG path syntax for the logos: M L H V C Z, absolute and relative, with implicit repeats.
-enum SVGPath {
-    static func parse(_ d: String) -> Path {
-        var tokens: [String] = []
-        var num = ""
-        func flush() { if !num.isEmpty { tokens.append(num); num = "" } }
-        for ch in d {
-            if ch.isLetter { flush(); tokens.append(String(ch)) }
-            else if ch == "-" { flush(); num = "-" }
-            else if ch == "." { if num.contains(".") { flush() }; num.append(ch) }
-            else if ch.isNumber { num.append(ch) }
-            else { flush() }
-        }
-        flush()
-        var p = Path()
-        var i = 0, cmd: Character = "M"
-        var cur = CGPoint.zero, start = CGPoint.zero
-        func n() -> CGFloat { defer { i += 1 }; return CGFloat(Double(tokens[i]) ?? 0) }
-        while i < tokens.count {
-            if let c = tokens[i].first, c.isLetter { cmd = c; i += 1; if c == "z" || c == "Z" { p.closeSubpath(); cur = start; continue } }
-            guard i < tokens.count else { break }
-            let rel = cmd.isLowercase
-            let o = rel ? cur : .zero
-            switch cmd.uppercased() {
-            case "M":
-                let x = n(), y = n(); cur = CGPoint(x: o.x + x, y: o.y + y); start = cur; p.move(to: cur)
-                cmd = rel ? "l" : "L"
-            case "L": let x = n(), y = n(); cur = CGPoint(x: o.x + x, y: o.y + y); p.addLine(to: cur)
-            case "H": let x = n(); cur.x = (rel ? cur.x : 0) + x; p.addLine(to: cur)
-            case "V": let y = n(); cur.y = (rel ? cur.y : 0) + y; p.addLine(to: cur)
-            case "C":
-                let a = CGPoint(x: o.x + n(), y: o.y + n()), b = CGPoint(x: o.x + n(), y: o.y + n()), e = CGPoint(x: o.x + n(), y: o.y + n())
-                p.addCurve(to: e, control1: a, control2: b); cur = e
-            default: i += 1
-            }
-        }
-        return p
     }
 }
 
@@ -190,7 +150,7 @@ struct MapLogo: View {
     var body: some View {
         Canvas { ctx, sz in
             let k = sz.width / 16, t = CGAffineTransform(scaleX: k, y: k)
-            func fill(_ d: String, _ hex: String) { var p = Path(); PanelIcon.svg(&p, d); ctx.fill(p.applying(t), with: .color(Color(hex: hex))) }
+            func fill(_ d: String, _ hex: String) { ctx.fill(PanelIcon.path(d).applying(t), with: .color(Color(hex: hex))) }
             switch kind {
             case .apple:
                 ctx.clip(to: Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: Radius.check * k))

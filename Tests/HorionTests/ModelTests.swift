@@ -134,7 +134,7 @@ struct ModelBehaviourTests {
         #expect(m.event(id: ev.id)?.start == ev.start.addingTimeInterval(3600))
         #expect(m.store.series(of: ev).first { $0.id == ev.id }?.start == ev.start)
         #expect(m.spanChoices(ev.id) == [.cancel, .all, .future, .this])
-        m.closeOverlay()                                    // Esc: back where it was
+        m.overlay = nil                                    // Esc: back where it was
         #expect(m.edits.recurringEdit == nil && m.event(id: ev.id)?.start == ev.start)
         m.nudgeSelected(dx: 0, dy: 4)
         m.chooseEdit(ev.id, .future)

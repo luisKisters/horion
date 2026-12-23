@@ -15,7 +15,7 @@ Values: `Sources/Horion/Views/Theme.swift`. Sizes are in points.
 | `selected`, `track` | `#2D2D31` | `#E6E6E8` | selected row, track of a segmented control |
 | `thumb` | `#434348` | `#FFFFFF` | the chosen segment |
 | `hair` | `#2A2A2D` | `#EBEBEC` | hour lines |
-| `hair2`, `chip` | `#3A3A3E` | `#D4D4D6` | month seam, edge of floating surfaces; pills |
+| `chip` | `#3A3A3E` | `#D4D4D6` | edge of floating surfaces; pills |
 | `live` | `#FF6B5F` | `#C9372C` | now, and nothing else |
 | `focus` | `#6E9BF5` | `#2F6BDC` | the 2 pt focus ring |
 

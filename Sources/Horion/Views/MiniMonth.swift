@@ -58,7 +58,7 @@ struct MiniMonth: View {
                     VStack(spacing: Self.rowGap) {
                         ForEach(grid.indices, id: \.self) { r in
                             let week = grid[r][0]
-                            MiniWeekNumber(week: week, number: model.isoWeek(week), hovered: hoverWeek == week,
+                            MiniWeekNumber(week: week, number: model.math.weekNumber(week), hovered: hoverWeek == week,
                                            action: { model.openWeek(week) },
                                            onHover: { hoverWeek = $0 ? week : (hoverWeek == week ? nil : hoverWeek) })
                                 .equatable()

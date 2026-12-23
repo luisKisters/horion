@@ -75,8 +75,11 @@ struct PanelIcon: View {
         p.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
     }
 
+    /// A path from SVG path data, for the logos.
+    static func path(_ d: String) -> Path { var p = Path(); svg(&p, d); return p }
+
     /// SVG path data: M L H V C S A Z, absolute and relative.
-    static func svg(_ p: inout Path, _ d: String) {
+    private static func svg(_ p: inout Path, _ d: String) {
         var nums: [CGFloat] = [], cmd: Character = "M"
         var cur = CGPoint.zero, start = CGPoint.zero, lastCtrl: CGPoint?
         var tokens: [Any] = []

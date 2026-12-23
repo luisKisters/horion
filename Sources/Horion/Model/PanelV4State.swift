@@ -202,7 +202,7 @@ extension AppModel {
 
     /// Return (or a click) on one of the recurring-delete dialog's buttons.
     func chooseDelete(_ id: String, _ choice: SpanChoice) {
-        if let span = choice.span { deleteRecurring(id, span: span, notify: deleteNotify) } else { closeOverlay() }
+        if let span = choice.span { deleteRecurring(id, span: span, notify: deleteNotify) } else { overlay = nil }
     }
 
     /// The recurring-delete dialog of an event with guests: `notify` says whether guests get the cancellation email.

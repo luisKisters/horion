@@ -136,7 +136,7 @@ extension AppModel {
             out += store.teammates.compactMap { t in (q.isEmpty ? 1 : FuzzyMatcher.rank(q, in: t.name)).map { (t, $0) } }
                 .enumerated().sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
                 .map { _, x in
-                    PaletteRow(kind: .mate(x.0), title: x.0.name, section: "People", icon: .users, colorHex: mateColorHex(x.0), sub: x.0.email,
+                    PaletteRow(kind: .mate(x.0), title: x.0.name, section: "People", icon: .users, colorHex: teammateColor(x.0.email), sub: x.0.email,
                                shown: shownTeammates.contains(x.0))
                 }
         case .all:
@@ -172,7 +172,7 @@ extension AppModel {
 
     private func dateRow(_ d: Date) -> PaletteRow {
         PaletteRow(kind: .date(d), title: chromeDay(d, long: true, year: true), section: "Go to", icon: .calendar,
-                   sub: math.isSameDay(d, now) ? "today" : "W\(isoWeek(d))")
+                   sub: math.isSameDay(d, now) ? "today" : "W\(math.weekNumber(d))")
     }
 
     private func eventRows(_ q: String, limit: Int) -> [PaletteRow] {
@@ -252,8 +252,6 @@ extension AppModel {
         reload()
     }
 
-    func mateColorHex(_ t: Teammate) -> String { teammateColor(t.email) }
-
     // MARK: Header
 
     /// A day of the month most days of the period are in, for the title and the mini month; a tie goes to the later month.
@@ -273,8 +271,6 @@ extension AppModel {
             return (fmt.monthLong(m), String(math.year(m)))
         }
     }
-
-    func isoWeek(_ d: Date) -> Int { math.weekNumber(d) }
 
     /// "Tue 29 Sep", or "Tuesday 29 September 2026".
     func chromeDay(_ d: Date, long: Bool = false, year: Bool = false) -> String {

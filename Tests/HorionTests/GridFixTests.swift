@@ -16,13 +16,13 @@ struct GridFixTests {
 
     @Test func moreOpensTheDayListAllDayFirst() {
         let m = model()
-        #expect(m.allDayFold == AllDayView.maxRows - 1)
+        #expect(m.allDayFold == AllDayView.shownLanes)
         let sat = DemoDataV4.day(10, 3)
         m.openDayList(sat)
         #expect(m.visibleDayList?.day == m.math.startOfDay(sat))
         let list = m.dayListEvents(sat)
         let firstTimed = list.firstIndex { !$0.isAllDay } ?? list.count
-        #expect(list.count > AllDayView.maxRows)
+        #expect(list.count > AllDayView.shownLanes + 1)
         #expect(list[..<firstTimed].allSatisfy(\.isAllDay) && list[firstTimed...].allSatisfy { !$0.isAllDay })
         #expect(zip(list[firstTimed...], list[firstTimed...].dropFirst()).allSatisfy { $0.start <= $1.start })
     }
