@@ -11,7 +11,7 @@ struct LaunchOptions {
     var freezeClock = false
     /// Real app: print process-start-to-first-window-content time and quit (used by scripts/verify.sh).
     var printLaunch = false
-    /// `--no-open-links` (scripts/cua-check.sh): Join shows the toast instead of opening the call in the browser.
+    /// `--no-open-links` (scripts/ui-check.sh): Join shows the toast instead of opening the call in the browser.
     var noOpenLinks = false
 
     /// `--onboarding`: demo data as a new user sees it. The sign-in is answered by the demo Google server.

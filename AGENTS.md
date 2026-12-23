@@ -20,7 +20,7 @@ Horion is a macOS calendar app in Swift. Luis builds it with agents and does not
 - Start from `design/current/`: the mockup of the app as it is now. First compare it with fresh screenshots of the app. Fix where they differ. Then make the options on top of it.
 - First show 2 or 3 different approaches. Choose them by what is easiest to use and what fits the rest of the app best. Say for each one why. Then show options per element.
 - When Luis sends picks, lock them. If he says to keep going, make the next round. Otherwise build. Do not ask again.
-- The PR that builds the change also updates `design/current/` and `design/LOCKED.md`, so the next round starts from the app as it is then.
+- The PR that builds the change also updates `design/current/`, deletes the round's HTML and pictures, and keeps only its `DECISIONS.md`. So the next round starts from the app as it is then.
 
 **Project.** A big feature. It needs a plan before anyone builds.
 1. Say what it is, which milestone it belongs to and which area of the app it changes.
@@ -48,8 +48,8 @@ Read the code before you ask. Never ask what you can look up.
     - A visual bug: no new test.
     - A feature: test its rules, not its views.
 5. If your ticket fixes a bug that an earlier check did not catch, add one line to the findings file that says why the check missed it.
-6. The tests cannot press a real global shortcut, open the real menu bar menu or click with the real mouse. If your ticket changes one of these, run `scripts/cua-check.sh` and add a check for your change. It presses real keys and clicks on this Mac's screen for about a minute. Turn on Do Not Disturb and close Notification Center first: the script cannot see a banner, and a click could land on it. If it exits with 3, cua is not set up on this Mac: say in the PR that it was not tested with real input. The real mouse covers the menu bar item, the menu row Open Horion and a click on an event in the right column; drags in the time grid are not covered.
-7. Start builds, tests and Horion itself only through the scripts. They wait in a line (one on a Mac with less than 24 GB of memory, three on a larger one, and cua-check always alone on the screen). A script that waits prints one line and is not stuck. While you work, build with `scripts/build-app.sh --debug`: seconds after a small change, where the release build takes minutes. To start the built app use `scripts/app.sh <flags>`; for a picture that does not touch the screen, `scripts/app.sh --snapshot <state> --out <file>`. To run one test, for example to see it fail without the fix, use `scripts/test.sh --filter <name>`. Never run `swift build`, `swift test` or `build/Horion.app/...` by hand: that skips the line.
+6. Real clicks and keys: `scripts/ui-check.sh` starts the built app on demo data and uses it like a person, through Cua (about a minute). Run it when your ticket changes how something is clicked, dragged, scrolled or reached by keys, and add a check for your change: a short file in `scripts/ui/checks/` that finds its targets by accessibility name. Give every new button, switch and event a name (`Views/Accessibility.swift`). It moves the real mouse, so it runs only when nobody touched the Mac for 5 minutes. If it exits with 3, Cua is not set up on this Mac: say in the PR that it was not tested with real input.
+7. Start builds, tests and Horion itself only through the scripts. They wait in a line (one on a Mac with less than 24 GB of memory, three on a larger one, and ui-check always alone on the screen). A script that waits prints one line and is not stuck. While you work, build with `scripts/build-app.sh --debug`: seconds after a small change, where the release build takes minutes. To start the built app use `scripts/app.sh <flags>`; for a picture that does not touch the screen, `scripts/app.sh --snapshot <state> --out <file>`. To run one test, for example to see it fail without the fix, use `scripts/test.sh --filter <name>`. Never run `swift build`, `swift test` or `build/Horion.app/...` by hand: that skips the line.
 
 ## The PR
 
@@ -57,7 +57,7 @@ Luis reads only the PR. It must make sense without the thread.
 
 - Use the PR template. Use plain words and short sentences. Each block has at most 5 lines.
 - Something Luis can see changed: put a screenshot before and after into the PR text. Upload the pictures with `gh pr comment --attach <file>` and use their links in the PR text.
-- When motion matters (a drag, an animation, a row of key presses): add a video. Upload it with `gh pr comment --attach <file>` and put its link on a line of its own under "Before and after".
+- When motion matters (a drag, an animation, a row of key presses): add a video. `scripts/ui-check.sh --video <check> <out.mp4>` records a check. Upload it with `gh pr comment --attach <file>` and put its link on a line of its own under "Before and after".
 - Do not commit screenshots or videos to the repo.
 - Say under "How it was checked" what you did not test.
 - Luis asks for changes in a new thread. After the change, rewrite the PR body so that it describes the PR as it is now.

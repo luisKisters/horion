@@ -1,0 +1,189 @@
+"""Horion as a check sees it: find an element by its name, click it, press keys, wait for what must be true.
+A check never names a pixel. A click lands only when Horion's own window is in front at that point."""
+import os, re, subprocess, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = os.path.join(ROOT, "artifacts", "tmp")
+BIN = os.path.join(ROOT, "build/Horion.app/Contents/MacOS/Horion")
+MAC = os.path.join(TMP, "ui-mac")
+EVENT = re.compile(r"^(?P<title>.*), (?P<day>\w{3} \w{3} \d+), (?P<h1>\d\d):(?P<m1>\d\d)–(?P<h2>\d\d):(?P<m2>\d\d)$")
+FIELDS = ("AXTextField", "AXTextArea", "text_field", "textfield", "text_area", "textarea")
+
+
+class Failed(Exception):
+    """Something that must be true is not."""
+
+
+class TakenOver(Exception):
+    """Somebody uses the mouse: the whole run stops at once."""
+
+
+class Skipped(Exception):
+    """This Mac cannot run the check, and that says nothing about Horion."""
+
+
+class Horion:
+    def __init__(self, cua):
+        self.cua, self.app, self.pointer, self.bar = cua, None, None, None
+
+    def start(self, *flags):
+        """Starts Horion on the demo week with these flags; one that runs is quit first."""
+        self.stop()
+        self.app = subprocess.Popen([BIN, "--demo", "--no-open-links", *flags], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.until("Horion shows its window", lambda: self.state()["window"], 20)
+        self.until("Horion is in front", lambda: self.state()["active"], 5)
+        x, y, w, h = map(int, self.mac("frame").split())
+        self.cua.ready(x + w / 3, y + h / 3, lambda: [int(v) for v in self.mac("pointer").split()])
+
+    def stop(self):
+        if self.app:
+            self.app.terminate()
+            try:
+                self.app.wait(10)
+            except subprocess.TimeoutExpired:
+                self.app.kill()
+            self.app = None
+
+    # What is true now
+
+    def mac(self, *args):
+        r = subprocess.run([MAC, args[0], str(self.app.pid), *[str(a) for a in args[1:]]], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""      # not up yet, or gone
+
+    def state(self):
+        """hidden, active, window (on screen), menu (open): True or False. windows: how many Horion has."""
+        d = {k: v == "1" for k, v in (p.split("=") for p in self.mac("state").split() if "=" in p)}
+        return {"hidden": False, "active": False, "window": False, "menu": False, **d, "windows": len(self.main())}
+
+    def windows(self):
+        """(number, layer, on screen, width, height) of each window."""
+        return [tuple(int(float(v)) for v in l.split()) for l in self.mac("windows").splitlines()]
+
+    def main(self):
+        """The main windows, also hidden ones: there must never be two. The app has small helper windows too."""
+        return [w for w in self.windows() if w[1] == 0 and w[3] >= 900 and w[4] >= 600]
+
+    def tree(self):
+        """Everything on screen that has a name or a value. Never empty: then the wrong window was read, and nothing would be "gone"."""
+        left, _, width, _ = map(int, self.mac("frame").split() or (0, 0, 0, 0))
+        # the strip of days holds some more days on both sides of the window: they are not on screen
+        seen = lambda e: not width or left <= e.x + e.w / 2 <= left + width
+        return self.until("Horion's window can be read", lambda: [e for e in self.cua.tree(self.app.pid, self.main()[0][0]) if seen(e)])
+
+    def evidence(self, path):
+        """After a failure: a picture of Horion's window, and what every element is called."""
+        self.cua.picture(self.app.pid, self.main()[0][0], path + ".png")
+        with open(path + ".txt", "w") as f:
+            f.writelines(f"{e.role}  “{e.name}”  {e.value[:60]!r}  {e.x:.0f},{e.y:.0f} {e.w:.0f}x{e.h:.0f}\n" for e in self.tree())
+
+    def named(self, name, role=None):
+        """Every element with this name. A compiled pattern matches with search."""
+        hit = name.search if hasattr(name, "search") else lambda n: n == name
+        return [e for e in self.tree() if hit(e.name) and e.w > 0 and e.h > 0 and (role is None or role.lower() in e.role.lower())]
+
+    def fields(self):
+        """The texts in the text fields."""
+        return [e.value for e in self.tree() if e.role in FIELDS]
+
+    # Waiting. The first thing that does not become true ends the check.
+
+    def until(self, what, test, seconds=6):
+        end = time.time() + seconds
+        while not (got := test()):
+            if time.time() > end:
+                raise Failed(what)
+            time.sleep(0.15)
+        return got
+
+    def see(self, name, role=None):
+        return self.until(f"“{getattr(name, 'pattern', name)}” is on screen", lambda: self.named(name, role))[0]
+
+    def gone(self, name):
+        self.until(f"“{getattr(name, 'pattern', name)}” is gone", lambda: not self.named(name))
+
+    # Input
+
+    def guard(self, *points, bar=False):
+        """No click or key goes to another app, and a person who takes the mouse stops the run. bar: it is for the system, not the window."""
+        if self.pointer and self.mac("pointer") != self.pointer:
+            raise TakenOver
+        for x, y in () if bar else points:
+            if (at := self.mac("at", round(x), round(y))) != "mine=1":
+                raise Failed(f"Horion is in front at the point to click ({at})")
+        if not points and not bar:
+            self.until("Horion is in front when a key is pressed", lambda: self.state()["active"], 3)
+
+    def acted(self, at=None):
+        """After every click or key. at: where a click must have landed."""
+        time.sleep(0.3)      # it settles before the next look
+        self.pointer = self.mac("pointer")
+        if at and max(abs(a - b) for a, b in zip(at, map(int, self.pointer.split()))) > 2:
+            raise Failed(f"the mouse is at {at[0]:.0f} {at[1]:.0f} after the click (it is at {self.pointer})")
+
+    def click(self, target, count=1):
+        """A real click on an element, given by itself or by its name."""
+        e = target if hasattr(target, "x") else self.see(target)
+        p = (e.x + e.w / 2, e.y + e.h / 2)
+        self.guard(p)
+        self.cua.click(*p, count)
+        self.acted(p)
+
+    def click_menu_bar(self):
+        """A real click on Horion's item in the menu bar. The bar belongs to the system, so Horion need not be in front."""
+        if self.state()["window"]:      # a hidden Horion has nothing to read: its item stays where it was
+            own = lambda: [e for e in self.tree() if e.y < 12 and re.search("menubaritem|menuextra", e.role.lower().replace("_", ""))]
+            e = max(self.until("Horion's item in the menu bar can be found", own), key=lambda e: e.x)      # right of the app's own menus
+            self.bar = (e.x + e.w / 2, e.y + e.h / 2)
+        p = self.bar
+        if cover := self.mac("cover", round(p[0]), round(p[1])):
+            raise Skipped(f"{cover} covers Horion's item in the menu bar on this Mac")
+        self.guard(p, bar=True)
+        self.cua.click(*p)
+        self.acted(p)
+
+    def drag(self, a, b):
+        self.guard(a, b)
+        self.cua.drag(*a, *b)
+        self.acted(b)
+
+    def scroll(self, target, direction, amount=3):
+        e = target if hasattr(target, "x") else self.see(target)
+        p = (e.x + e.w / 2, e.y + e.h / 2)
+        self.guard(p)
+        self.cua.scroll(*p, direction, amount)
+        self.acted()
+
+    def keys(self, *combos):
+        """Keys for Horion: "j", "enter", "cmd+f"."""
+        for k in combos:
+            self.guard()
+            self.cua.keys(k)
+            self.acted()
+
+    def anywhere(self, combo):
+        """A global shortcut: pressed whatever app is in front."""
+        self.guard(bar=True)
+        self.cua.keys(combo)
+        self.acted()
+
+    def type(self, text):
+        self.guard()
+        self.cua.type(text)
+        self.acted()
+
+    # The time grid
+
+    def slot(self, day, time_):
+        """The point of a time on a day of the week on screen ("Thu Oct 1", "14:15"), read from the events around it."""
+        ev = [(m, e) for e in self.tree() if (m := EVENT.match(e.name)) and "button" in e.role.lower()]
+        start = lambda m: int(m["h1"]) * 60 + int(m["m1"])
+        # the right column lists events too, one below the other: the grid's are as tall as they are long
+        length = lambda m: int(m["h2"]) * 60 + int(m["m2"]) - start(m)
+        grid = [(m, e) for m, e in ev if length(m) >= 60]
+        if not grid:
+            raise Failed("the grid shows an event of an hour or more")
+        first, last = min(grid, key=lambda p: start(p[0])), max(grid, key=lambda p: start(p[0]))
+        per_minute = (last[1].y - first[1].y) / (start(last[0]) - start(first[0]))
+        column = max((e for m, e in grid if m["day"] == day), key=lambda e: e.w)
+        h, m = map(int, time_.split(":"))
+        return column.x + column.w / 2, first[1].y + (h * 60 + m - start(first[0])) * per_minute

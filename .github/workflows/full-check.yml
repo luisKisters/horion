@@ -1,7 +1,8 @@
 name: Full check
 
 # The full scripts/verify.sh (without --fast): build, tests, app bundle, the speed check, a real launch and the DMG.
-# The checks with real clicks (scripts/ui-check.sh) need Cua and run on our own Macs only. It is too slow for every pull request, so it runs on every push to main and each night.
+# It is too slow for every pull request, so it runs on every push to main and each night. The checks with real clicks
+# (scripts/ui-check.sh) are not in it: they need Cua and run on our own Macs only.
 # It runs on a pull request only when that pull request changes this file, so a change to it is tested before it merges.
 # It is not a required check: `verify` in ci.yml is the one main's protection needs. GitHub mails a red run to the person
 # who pushed (a push) or who last changed this file (the nightly run).
@@ -50,5 +51,6 @@ jobs:
           path: |
             artifacts/*.log
             artifacts/*.txt
+            artifacts/tmp/*.log
           if-no-files-found: ignore
           retention-days: 14

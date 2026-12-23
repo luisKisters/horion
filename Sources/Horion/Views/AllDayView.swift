@@ -184,6 +184,7 @@ private struct LaneContent: View {
         let lane = held ? min(p.lane, rows - 1) : p.lane
         AllDayChip(title: e.title, style: style(e, held: held), size: r.size, column: first + p.firstDay, dayWidth: dayWidth, days: p.span,
                    openLeft: p.clippedLeft, openRight: p.clippedRight)
+            .eventElement(e, fmt: model.fmt, selected: model.selectedEventID) { model.select(eventID: $0) }
             .opacity(held ? 0.92 : 1)
             .offset(x: CGFloat(first - base) * dayWidth + r.minX, y: AllDayView.topPad + CGFloat(lane) * AllDayView.row)
             .animation(Motion.base, value: lane)

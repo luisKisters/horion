@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts the built app (build/Horion.app) with the given flags, in the line of scripts/queue.sh.
 # Use this instead of starting build/Horion.app/... by hand: a Horion outside the line runs at the same time as
-# builds, and cua-check has to wait for it.
+# builds, and ui-check has to wait for it.
 #
 # Usage: scripts/app.sh [--build | --build-debug] <Horion flags>
 #   scripts/app.sh --snapshot v4-week --out artifacts/tmp/week.png    an off-screen picture (builds what changed first)
@@ -30,4 +30,5 @@ else
   BIN=build/Horion.app/Contents/MacOS/Horion
 fi
 [ -x "$BIN" ] || { echo "$BIN not found: run scripts/app.sh --build ..."; exit 1; }
-exec perl -e 'alarm shift; exec @ARGV' 900 "$BIN" "$@"
+# A new process, not `exec`: the speed check counts from the start of its process, and this one is as old as the build above.
+perl -e 'alarm shift; exec @ARGV' 900 "$BIN" "$@"

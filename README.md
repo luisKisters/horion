@@ -134,6 +134,7 @@ The look is described in `design/design-system/`. Logic goes into `HorionKit` fi
 
 ```sh
 scripts/verify.sh --fast   # gates, build and tests (what CI runs on pull requests)
+scripts/ui-check.sh        # real clicks and keys on the demo week, through Cua (takes the screen for a minute)
 scripts/verify.sh          # also the app bundle, speed, launch time and the DMG
 ```
 

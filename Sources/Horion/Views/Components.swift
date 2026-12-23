@@ -71,7 +71,7 @@ struct ChromeIconButton: View {
         .buttonStyle(PressStyle())
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hot)
-        .help(help)
+        .named(help)
     }
 }
 
@@ -273,6 +273,7 @@ struct SegmentButton: View {
                 }
                 .contentShape(Rectangle())
         }
+        .accessibilityAddTraits(on ? .isSelected : [])
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
