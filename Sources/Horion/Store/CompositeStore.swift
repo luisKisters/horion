@@ -133,6 +133,10 @@ final class CompositeStore: CalendarStore {
     }
     /// The events I can answer: Google's (EventKit cannot write a reply).
     func answerableEvents(in range: DateInterval) -> [CalendarEvent] { googleEvents { $0.events(in: range) } }
+    /// New invitations since the last call: by iCalUID, the calendar.
+    func takeNewInvitations() -> [String: String] {
+        google.reduce(into: [:]) { $0.merge($1.newInvitations) { a, _ in a }; $1.newInvitations = [:] }
+    }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
     func loadEvents(in range: DateInterval) async -> [CalendarEvent] {
         let b = showsBase ? await base.loadEvents(in: range) : []

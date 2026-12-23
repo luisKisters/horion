@@ -14,6 +14,12 @@ extension GoogleStore {
         store.deliver { block(store) }
     }
 
+    /// Before the round's result takes the place of `syncs`. My invitations come into the main calendar; a shared one gets its owner's.
+    func noteNewInvitations(_ calendars: [GCalendarListEntry], _ next: [String: GoogleCalendarSync]) {
+        guard let main = calendars.first(where: { $0.primary == true })?.id, let sync = next[main] else { return }
+        for uid in Invitations.added(from: syncs[main], to: sync) { newInvitations[uid] = calendarKey(main) }
+    }
+
     struct SyncResult {
         var calendars: [GCalendarListEntry], syncs: [String: GoogleCalendarSync] = [:], errors: [String: String] = [:]
         var offline = false

@@ -316,7 +316,7 @@ final class AppModel {
         if old.menuShortcut != settings.menuShortcut || old.appShortcut != settings.appShortcut || old.joinShortcut != settings.joinShortcut {
             MenuBarHotKey.update(settings)
         }
-        if old.remindsOf != settings.remindsOf || old.notifyOneMinuteBefore != settings.notifyOneMinuteBefore {
+        if old.remindsOf != settings.remindsOf || old.notifyOneMinuteBefore != settings.notifyOneMinuteBefore || old.showsInvitations != settings.showsInvitations {
             refreshUpcoming()
         }
         if persist { settings.save() }

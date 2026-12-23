@@ -35,13 +35,3 @@ public enum CalendarSources {
         return p.count == 2 && !p[0].isEmpty && p[1].contains(".") && !s.contains(" ") && !p[1].contains("calendar.google.com")
     }
 }
-
-public enum Invitations {
-    /// Invitations I have not answered, soonest first: not over yet, sent by someone else, one per series (its next occurrence).
-    public static func open(_ events: [CalendarEvent], now: Date) -> [CalendarEvent] {
-        var series: Set<String> = []
-        return events.filter { $0.status == .needsAction && $0.end > now && !$0.iAmOrganizer && $0.attendees.contains(where: \.isMe) }
-            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.id < $1.id }
-            .filter { $0.seriesID.map { series.insert($0).inserted } ?? true }
-    }
-}

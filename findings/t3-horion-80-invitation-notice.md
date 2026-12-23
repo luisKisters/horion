@@ -1,0 +1,8 @@
+- 2026-12-23 | review | high | invitations | a colleague's shared calendar that got the same invitation showed my old one again | fixed: yes, only my main calendar brings news
+- 2026-12-23 | review | medium | invitations | "this and following" by the organizer makes a second series and counted as a new invitation | fixed: yes, by Google's "_R<date>" in the id; not checked with a real account
+- 2026-12-23 | review | medium | invitations | an answered or closed card could come back (slow Google, undo, a second account) | fixed: yes
+- 2026-12-23 | review | medium | invitations | with two of my accounts invited, the older copy could be answered | fixed: yes, the new copy is asked
+- 2026-12-23 | review | medium | invitations | the second click of a double-click could answer the next card | fixed: yes, only the first click counts, also in the column
+- 2026-12-23 | review | low | invitations | any macOS calendar with the event silenced Horion, also one where I am not invited | fixed: yes
+- 2026-12-23 | review | low | invitations | invited to one date first and later to the whole series: the second says nothing | fixed: no, it follows from "a longer series is not new"; the column shows it
+- 2026-12-23 | review | low | invitations | after two weeks without Horion all invitations of that time come at once | fixed: no, they are new; three show and a row holds the rest
