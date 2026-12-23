@@ -25,7 +25,8 @@ final class CountingStore: CalendarStore {
     }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try base.delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
-    func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
+    var seriesChange: UUID? { base.seriesChange }
+    func undoSeries(_ change: UUID) -> Bool { base.undoSeries(change) }
 }
 
 extension CalendarStore {

@@ -8,7 +8,7 @@ enum SnapshotChrome {
     /// States of this area. "v4-search": the right column's field with "walk", results grouped by day.
     static let v4States = ["v4-search"]
     /// The other chrome states: Meet with, go to date, an empty search, the shortcuts sheet, the undo pill, no calendar access.
-    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "toast-long", "empty-access", "grid-cursor", "month-cursor", "search-preview", "search-many", "search-typo", "second-zone", "second-zone-12h", "second-zone-menu"]
+    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "toast-long", "toast-series", "empty-access", "grid-cursor", "month-cursor", "search-preview", "search-many", "search-typo", "second-zone", "second-zone-12h", "second-zone-menu"]
 
     /// Puts the model into the named state. Returns false for names this area does not define.
     static func apply(_ state: String, _ m: AppModel) -> Bool {
@@ -44,6 +44,13 @@ enum SnapshotChrome {
             if let e = SnapshotStates.find(m, "Club committee", day: 3) {
                 var moved = e; moved.start = e.start.addingTimeInterval(3600); moved.end = e.end.addingTimeInterval(3600)
                 m.showToast(m.undoToastText(old: e, new: moved), undo: true)
+            }
+            SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        case "toast-series":      // Long run, every Sunday, an hour later: All events
+            if let e = SnapshotStates.find(m, "Long run", day: 6) {
+                var moved = e; moved.start += 3600; moved.end += 3600
+                m.commitMove(moved, old: e)
+                m.chooseEdit(e.id, .all)
             }
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "toast-long":      // a title longer than the window

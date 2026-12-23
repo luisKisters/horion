@@ -47,12 +47,14 @@ protocol CalendarStore: AnyObject {
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent?
     /// Whether the event has other occurrences (the delete question).
     func repeats(_ event: CalendarEvent) -> Bool
+    /// Set by each update and delete: the change to "All events" or "This and following" that it was, when it can surely be undone.
+    var seriesChange: UUID? { get }
+    /// The series gets back its first event, rule and days as they were: the same series, and nobody gets an email. False: not known.
+    func undoSeries(_ change: UUID) -> Bool
     /// Undo of the delete of one event. Nobody gets an email. It may have another id.
     func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent
     /// Before the app quits: returns once every change is saved.
     func finishWrites()
-    /// Undo of an "All events" or "This and following" delete of this occurrence.
-    func restoreDeletedSeries(_ event: CalendarEvent)
     /// The capabilities above for one calendar: a `CompositeStore` mixes EventKit (no) and Google (yes) calendars.
     func canSendUpdates(calendarID: String) -> Bool
     func canRespond(calendarID: String) -> Bool
@@ -78,6 +80,8 @@ extension CalendarStore {
     var isDemo: Bool { false }
     func loadRecurrence(_ event: CalendarEvent) {}
     func finishWrites() {}
+    var seriesChange: UUID? { nil }
+    func undoSeries(_ change: UUID) -> Bool { false }
     /// It comes back as a single event: with its series' rule, a store would make a second series.
     func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
         var single = event; single.recurrence = nil

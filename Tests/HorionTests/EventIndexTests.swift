@@ -33,7 +33,6 @@ final class SlowStore: CalendarStore {
     func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent { list = list.map { $0.id == event.id ? event : $0 }; return event }
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { list.removeAll { span.covers($0, of: event) } }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { list.occurrence(of: event, after: after) }
-    func restoreDeletedSeries(_ event: CalendarEvent) {}
 
     /// Lets every read answer, also the ones that start because of an answer.
     func settle() async {

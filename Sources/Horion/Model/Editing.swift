@@ -95,7 +95,7 @@ extension AppModel {
             try edits.update(EditorRows.carry(from: c.base, to: event(id: c.edited.id) ?? c.edited, onto: c.twin), base: c.twin, span: .all)
             panelState.seriesBase = nil
             storeChanged()
-            showToast("All events changed")
+            seriesToast("All events changed")
         } catch { showToast("Could not save event"); storeChanged() }
     }
 
@@ -163,10 +163,14 @@ extension AppModel {
             selectedEventID = nil
             wrote()
             overlay = nil
-            showToast("Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}", undo: true)
+            let text = "Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}"
+            if span == .this { showToast(text, undo: true) } else { seriesToast(text) }
             return true
         } catch { showToast("Could not delete event"); return false }
     }
+
+    /// After a change or delete of a series. Not every store can surely put it back as it was.
+    func seriesToast(_ text: String) { showToast(edits.seriesCanBeUndone ? text : "\(text). This cannot be undone.", undo: edits.seriesCanBeUndone) }
 
     func undo() {
         flushPendingEdit()
@@ -312,12 +316,15 @@ extension AppModel {
     @discardableResult
     func sendUnsent(_ id: String, span: EditSpan = .this, notify: Bool) -> Bool {
         guard edits.unsent[id] != nil else { return false }
+        let span = edits.spanToSend(id, span)
         do {
             try edits.send(id, span: span, notify: notify) { [weak self] why in
                 guard let self else { return }
                 if let why { self.showToast("\(why.hasSuffix(".") ? String(why.dropLast()) : why). Your changes are kept.") }
                 self.storeChanged()
-                if why == nil { self.showToast(notify ? "Update sent" : "Saved without sending") }
+                guard why == nil else { return }
+                let text = notify ? "Update sent" : "Saved without sending"
+                if span == .this { self.showToast(text) } else { self.seriesToast(text) }
             }
             return true
         } catch { showToast("Could not save event. Your changes are kept."); return false }
@@ -381,13 +388,12 @@ extension AppModel {
         } else if span == .this {
             commit(r.edited, base: r.base, span: .this, old: r.old)
         } else {
-            // undo moves one occurrence back: not offered for a change to several
             do {
                 isWriting = true; defer { isWriting = false }
                 let saved = try edits.update(r.edited, base: r.base, span: span)
                 storeChanged(near: r.edited)
                 keepOpen(saved, for: r.edited)
-                showToast(span == .all ? "All events changed" : "This and following events changed")
+                seriesToast(span == .all ? "All events changed" : "This and following events changed")
             } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
         }
     }

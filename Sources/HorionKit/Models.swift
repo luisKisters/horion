@@ -180,8 +180,8 @@ public enum ViewMode: Hashable, Sendable {
 public enum EventChange: Sendable {
     case created(CalendarEvent)
     case deleted(CalendarEvent)
-    /// "All events" or "This and following" of this occurrence: the store puts the series back (`restoreDeletedSeries`).
-    case deletedSeries(CalendarEvent)
+    /// A change or delete of "All events" or "This and following", made on this occurrence. The store knows it by the id.
+    case series(CalendarEvent, UUID)
     case updated(old: CalendarEvent, new: CalendarEvent)
     /// A new event that was thrown away before it was saved: undo opens it again.
     case discarded(CalendarEvent)
@@ -202,7 +202,7 @@ public struct UndoStack: Sendable {
             switch $0 {
             case .created(let e): .created(f(e))
             case .deleted(let e): .deleted(f(e))
-            case .deletedSeries(let e): .deletedSeries(f(e))
+            case .series(let e, let id): .series(f(e), id)
             case .updated(let old, let new): .updated(old: f(old), new: f(new))
             case .discarded(let e): .discarded(f(e))
             }

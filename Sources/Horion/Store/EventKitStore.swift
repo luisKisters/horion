@@ -7,10 +7,10 @@ import HorionKit
 /// colors and status decisions live in `EventKitMapping` (tested).
 @MainActor
 final class EventKitStore: CalendarStore {
-    private let store = EKEventStore()
+    let store = EKEventStore()
     /// An event store made before the permission keeps giving nothing: it is reset once the permission is there.
     private var hadAccess = false
-    private var math: CalendarMath
+    private(set) var math: CalendarMath
     private(set) var accounts: [CalendarAccount] = []
     var teammates: [Teammate] { [] }
     var onChange: (() -> Void)?
@@ -23,6 +23,8 @@ final class EventKitStore: CalendarStore {
     private let writer = Writer(), reader = Reader()
     /// Deletes, newest last: while the delete or its undo is on `writer` (`pending`), its events stay hidden here.
     private var deletes: [DeleteRecord] = []
+    /// Changes to "All events" that can be undone.
+    var seriesChanges: [(id: UUID, master: String, before: EventKitSeries, words: Bool)] = [], seriesChange: UUID?
     /// Background saves still running (tests wait for none).
     private(set) var inFlight = 0
 
@@ -245,12 +247,15 @@ final class EventKitStore: CalendarStore {
 
     @discardableResult
     func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        seriesChange = nil
         guard let ek = ekEvent(edited.id) else { throw EventGone() }
         let event = base.map { edited.rebased(from: $0, onto: convert(ek)) } ?? edited
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
+            let sure = remember(event, was: convert(ek), master)
             let skip = try apply(event, to: master, series: ek, first: convert(master).start)
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             remove(skip, of: master)
+            if let sure { seriesChanges = seriesChanges.suffix(49) + [sure]; seriesChange = sure.id }
             done?(nil)
             return convert(master)
         }
@@ -272,11 +277,14 @@ final class EventKitStore: CalendarStore {
 
     /// The events leave the grid at once; EventKit removes them on `writer`. A failure brings them back with a toast.
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
+        seriesChange = nil
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         guard let ident = ek.eventIdentifier, let start = ek.startDate, let end = ek.endDate else {
             try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; return
         }
         let token = UUID()
+        let master = span == .this ? nil : store.event(withIdentifier: ident)
+        seriesChange = master.map(isRegular) == true ? token : nil
         deletes.append(DeleteRecord(token: token, event: event, span: span, identifier: ident))
         if deletes.count > 100 { deletes.removeFirst(deletes.count - 100) }
         let target = Writer.Target(identifier: ident, start: start, end: end, calendarID: event.calendarID)
@@ -288,10 +296,10 @@ final class EventKitStore: CalendarStore {
         }
     }
 
-    /// Undo of "All events" or "This and following": the series gets back its rule ("This and following") or is made again from
-    /// the old series ("All events"; changed single occurrences come back as the rule has them).
-    func restoreDeletedSeries(_ event: CalendarEvent) {
-        guard let i = deletes.lastIndex(where: { $0.event.id == event.id && $0.span != .this }) else { return }
+    /// After a delete the series gets back its rule ("This and following") or is made again from the old series ("All events").
+    func undoSeries(_ change: UUID) -> Bool {
+        if let c = seriesChanges.first(where: { $0.id == change }) { return putBack(c) }
+        guard let i = deletes.lastIndex(where: { $0.token == change && $0.span != .this }) else { return false }
         // hidden until the series is back: else an undo during the delete would show it, lose it and show it again
         deletes[i].restoring = true; deletes[i].pending = true
         let token = deletes[i].token, ident = deletes[i].identifier
@@ -299,6 +307,7 @@ final class EventKitStore: CalendarStore {
             store.deletes.removeAll { $0.token == token }
             if !ok { store.onError?("Could not undo") }
         }
+        return true
     }
 
     func finishWrites() {
@@ -411,36 +420,9 @@ private final class Writer: @unchecked Sendable {
     let queue = DispatchQueue(label: "horion.eventkit.writer", qos: .userInitiated)
     private lazy var store = EKEventStore()
     /// The series as it was before a delete, for its undo.
-    private var snapshots: [UUID: SeriesSnapshot] = [:]
+    private var snapshots: [UUID: EventKitSeries] = [:]
 
     struct Target: Sendable { let identifier: String; let start: Date; let end: Date; let calendarID: String }
-
-    struct SeriesSnapshot {
-        let title: String?, location: String?, notes: String?, url: URL?
-        let isAllDay: Bool, start: Date, end: Date, timeZone: TimeZone?
-        let availability: EKEventAvailability, calendarID: String?
-        let alarms: [EKAlarm], rules: [EKRecurrenceRule]
-
-        init(_ e: EKEvent) {
-            title = e.title; location = e.location; notes = e.notes; url = e.url
-            isAllDay = e.isAllDay; start = e.startDate; end = e.endDate; timeZone = e.timeZone
-            availability = e.availability; calendarID = e.calendar?.calendarIdentifier
-            alarms = (e.alarms ?? []).compactMap { $0.copy() as? EKAlarm }
-            rules = (e.recurrenceRules ?? []).compactMap { $0.copy() as? EKRecurrenceRule }
-        }
-
-        func make(in store: EKEventStore) -> EKEvent? {
-            guard let cal = calendarID.flatMap({ store.calendar(withIdentifier: $0) }) else { return nil }
-            let e = EKEvent(eventStore: store)
-            e.calendar = cal
-            e.title = title; e.location = location; e.notes = notes; e.url = url
-            e.isAllDay = isAllDay; e.startDate = start; e.endDate = end; e.timeZone = timeZone
-            e.availability = availability
-            e.alarms = alarms.compactMap { $0.copy() as? EKAlarm }
-            e.recurrenceRules = rules.compactMap { $0.copy() as? EKRecurrenceRule }
-            return e
-        }
-    }
 
     private func occurrence(_ t: Target) -> EKEvent? {
         let cals = store.calendar(withIdentifier: t.calendarID).map { [$0] }
@@ -458,7 +440,7 @@ private final class Writer: @unchecked Sendable {
                 try store.remove(ev, span: .thisEvent, commit: true)
             case .future, .all:
                 guard let first = store.event(withIdentifier: t.identifier) else { return true }
-                snapshots[token] = SeriesSnapshot(first)
+                snapshots[token] = EventKitSeries(first)
                 if span == .all { try store.remove(first, span: .futureEvents, commit: true) }
                 else if let ev = occurrence(t) { try store.remove(ev, span: .futureEvents, commit: true) }
             }
