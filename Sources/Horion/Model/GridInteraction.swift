@@ -257,9 +257,10 @@ extension AppModel {
         let end = math.addDays(math.startOfDay(visibleDays[max(anchor, d)]), 1)
         if begin || draft == nil || draft?.isAllDay != true || draftEventID != selectedEventID {
             gridState.dayList = nil
-            createEvent(start: start, end: end, allDay: true)
+            // nil: a draft with guests asks first, and this drag must not stretch that one
+            guard overlay == nil, createEvent(start: start, end: end, allDay: true) != nil else { return }
             gridState.draftMadeAt = ProcessInfo.processInfo.systemUptime
-        } else if draft?.start != start || draft?.end != end {
+        } else if overlay == nil, draft?.start != start || draft?.end != end {
             updateSelected { $0.start = start; $0.end = end }
         }
     }

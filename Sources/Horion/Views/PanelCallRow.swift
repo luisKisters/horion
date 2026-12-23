@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import HorionKit
 
-/// The call row (design/call-link round 4): the meeting link on the camera row, editable, with Remove and Copy on the right, and the
-/// big Join button (32 pt, act, the call logo) under it. Without a call: "Add conferencing" opens the call menu (Google Meet where a link can be made, "Paste a link…").
+/// The call: its link (click to edit) with Remove and Copy at the end, and the wide Join under it. A web address that is no call shows
+/// without Join. A Google Meet of a new event says when its link comes. "Paste a link…" shows an empty field.
 struct PanelCallRow: View {
     @Environment(AppModel.self) private var model
     let e: CalendarEvent
@@ -12,56 +12,46 @@ struct PanelCallRow: View {
 
     var body: some View {
         let call = CallLink.parse(e)
-        let link = e.conferencing.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = model.panelState.unsent[e.id]?.base
         let gone = base.flatMap { CallLink.parse($0) }
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             if model.panelState.newMeet.contains(e.id) {
-                HStack(spacing: 8) {
-                    CallLogo(kind: .meet, size: 16)
-                    Text("Meet link is made when you save").font(.textMedium).foregroundStyle(Theme.fg2)
+                line { Text("Google Meet, link comes on save").foregroundStyle(Theme.fg2).lineLimit(1) } end: { remove.panelStop(.callButton, radius: Radius.small, inset: 0) }
+            } else if let link = call?.display ?? model.callLinkText(e) {
+                line {
+                    LinkField(value: link, editable: canEdit, focus: focus) { model.setCallLink($0) }
+                } end: {
+                    if base != nil && gone == nil && call != nil { UnsentDot(removed: false) }
+                    if canEdit { remove }
+                    CopyLinkButton { model.copyCallLink(e) }
                 }
-                .frame(maxWidth: .infinity).frame(height: Dim.field)
-                .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
-                LinkField(value: "", editable: false, focus: focus, unsentAdded: false, copy: nil, remove: { model.removeCall() }) { _ in false }
-                    .padding(.top, 8)
-            } else if let call {
-                // design/call-link round 4: the link on the camera row (click to edit, ✕ and Copy on the right), the wide Join under it.
-                LinkField(value: call.display, editable: canEdit, focus: focus, unsentAdded: base != nil && (base.map { CallLink.parse($0) == nil } ?? false),
-                          copy: { model.copyCallLink(e) }, remove: canEdit ? { model.removeCall() } : nil) { model.setCallLink($0) }
-                JoinBigButton(call: call) { model.joinCall(e) }
-                    .panelStop(.join, radius: Radius.control, inset: -2)
-                    .padding(.top, 4)
-            } else if !link.isEmpty {
-                // a web address that is not a call: the link only
-                LinkField(value: link, editable: canEdit, focus: focus, unsentAdded: false, copy: { model.copyCallLink(e) },
-                          remove: canEdit ? { model.removeCall() } : nil) { model.setCallLink($0) }
-            } else if let gone, base != nil {
-                HStack(spacing: 4) {
+                if let call {
+                    JoinBigButton(call: call) { model.joinCall(e) }.panelStop(.join, radius: Radius.control, inset: -2)
+                }
+            } else if let gone, model.panelMenus.opened != .call {
+                line {
                     Text(gone.kind == .meet ? "Google Meet \(gone.code ?? "")" : gone.display).strikethrough().foregroundStyle(Theme.fg3).lineLimit(1)
-                    Spacer(minLength: 0)
+                } end: {
                     UnsentDot(removed: true)
-                    PanelIconButton(icon: .history) { model.restoreCall() }.help("Keep the call")
+                    PanelIconButton(icon: .history, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.restoreCall() }.help("Keep the call").accessibilityLabel("Keep the call")
+                        .panelStop(.callButton, radius: Radius.small, inset: 0)
                 }
-                .frame(minHeight: 20)
-            } else if model.panelMenus.pastingLink {
-                PanelCommitField(value: "", placeholder: "Paste a Zoom, Teams or other link, then Return", editable: true, focusKey: .video, focus: focus,
-                                 commit: { model.setCallLink($0) }, onReturn: { model.movePanelStop(1) })
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .panelStop(.link)
-                    .onAppear { after(0.02) { focus.wrappedValue = .video } }
-            } else if canEdit {
-                Button { model.openPanelMenu(.call) } label: {
-                    Text(EditorRow.call.placeholder!).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .editorField(focused: false, editable: true, held: model.panelMenus.open == .call)
-                .panelStop(.addCall)
-                .panelMenuAnchor(.call)
             } else {
-                Text("No video call").foregroundStyle(Theme.fg3)
+                LinkField(value: "", placeholder: "Paste a Zoom, Teams or other link", editable: true, focus: focus) { model.setCallLink($0) }
             }
         }
+    }
+
+    private var remove: some View {
+        PanelIconButton(icon: .x, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.removeCall() }.help("Remove call").accessibilityLabel("Remove call")
+    }
+
+    private func line<A: View, B: View>(@ViewBuilder _ text: () -> A, @ViewBuilder end: () -> B) -> some View {
+        HStack(spacing: 10) {
+            text().frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 2) { end() }.padding(.trailing, PanelMetrics.smallIconBleed)
+        }
+        .frame(height: 20)
     }
 }
 
@@ -97,41 +87,35 @@ struct JoinFillLabel: View {
     }
 }
 
-/// `.cr`: the meeting link in fg text, click to edit; Remove (✕) and Copy always show on the right (design/call-link round 4).
+/// The meeting link, click to edit. A refused text goes back to the link.
 struct LinkField: View {
     @Environment(AppModel.self) private var model
     let value: String
+    var placeholder = "Meeting link"
     let editable: Bool
     var focus: FocusState<PanelFocus?>.Binding
-    let unsentAdded: Bool
-    let copy: (() -> Bool)?
-    let remove: (() -> Void)?
     let commit: (String) -> Bool
     @State private var text = ""
 
     var body: some View {
         let focused = focus.wrappedValue == .video
-        HStack(spacing: 2) {
-            TextField("", text: $text, prompt: nil)
-                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
-                .focused(focus, equals: .video).disabled(!editable)
-                .onSubmit { if !commit(text) { text = value }; model.movePanelStop(1) }
-                .panelPlaceholder("Meeting link", when: text.isEmpty, font: .text)
-                .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                .editorField(focused: focused, editable: editable)
-                .panelStop(.link)
-                .padding(.trailing, 8)
-            if unsentAdded { UnsentDot(removed: false) }
-            // Remove, then Copy on the right edge, in line with Join's.
-            if let remove { PanelIconButton(icon: .x, action: remove).help("Remove call") }
-            if let copy { CopyLinkButton(copy: copy) }
-        }
-        // The icons' glyphs (not their hover boxes) line up with Join's right edge.
-        .padding(.trailing, -4)
-        .frame(height: 26)
-        .onAppear { text = value }
-        .onChange(of: value) { _, v in if !focused { text = v } }
-        .onChange(of: focused) { _, f in if !f && text != value { if !commit(text) { text = value } } }
+        TextField("", text: $text, prompt: nil)
+            .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
+            .focused(focus, equals: .video).disabled(!editable)
+            .onSubmit { apply(); model.movePanelStop(1) }
+            .panelPlaceholder(placeholder, when: text.isEmpty)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+            .editorField(focused: focused, editable: editable)
+            .panelStop(.link)
+            .onAppear { text = value }
+            .onChange(of: value) { _, v in if !focused { text = v } }
+            .onChange(of: text) { _, t in if focused && t != value { model.panelMenus.pending = apply } }
+            .onChange(of: focused) { _, f in if !f { apply() } }
+    }
+
+    private func apply() {
+        model.panelMenus.pending = nil
+        if text != value && !commit(text) { text = value }
     }
 }
 
@@ -139,7 +123,7 @@ struct LinkField: View {
 struct UnsentDot: View {
     let removed: Bool
     var body: some View {
-        Circle().fill(Theme.fg2).frame(width: 7, height: 7).padding(.trailing, 6)
+        Circle().fill(Theme.fg2).frame(width: 6, height: 6).padding(.horizontal, 4)
             .help(removed ? "Removed, not sent yet" : "Added, not sent yet")
     }
 }

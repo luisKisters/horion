@@ -27,7 +27,6 @@ struct PanelTests {
         #expect(PanelText.day(DemoDataV4.day(9, 29), m.fmt) == "Tue 29 Sep")
         #expect(PanelText.duration(90) == "1h 30m" && PanelText.duration(60) == "1h" && PanelText.duration(45) == "45m")
         #expect(PanelText.until(12) == "in 12 min" && PanelText.until(125) == "in 2h 5m")
-        #expect(PanelText.initials("Sam Okafor") == "SO" && PanelText.initials("mateo.alvarez@northwind.example.com") == "MA")
         #expect(PanelText.place("Halden College, North Campus,\n12 Example Street") == "Halden College, North Campus")
         let hours = timed(m, "Office hours", day: 3)!
         #expect(PanelText.repeats(hours, m.fmt) == "Weekly on Thu")
@@ -81,14 +80,9 @@ struct PanelTests {
         #expect(m.fmt.time(m.selectedEvent!.start) == "15:00" && m.fmt.time(m.selectedEvent!.end) == "17:30")
     }
 
-    @Test func emptyRowsArePresentWithoutAddChips() {
+    @Test func addingAGuestByName() {
         let m = makeModel()
-        let e = timed(m, "Pitch rehearsal", day: 4)!
-        m.select(eventID: e.id)
-        // v4: no "+ Place" chips; the empty location and notes rows are there with their placeholders
-        let rows = EditorRows.rows(m.editorContext(e))
-        #expect(rows.contains(.location) && rows.contains(.notes) && rows.contains(.participants) && rows.contains(.call))
-        #expect(e.location.isEmpty && EditorRow.location.placeholder == "Add location")
+        m.select(eventID: timed(m, "Pitch rehearsal", day: 4)!.id)
         m.addGuest("Nina Hale")
         #expect(m.selectedEvent!.participants == ["Ines Duarte", "Lea Brandt", "Nina Hale"])
     }

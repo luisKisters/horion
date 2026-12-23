@@ -122,13 +122,15 @@ public enum GoogleMapping {
     // MARK: Write
 
     /// The whole event as an insert body. `meetRequestID`: ask Google for a new Meet link (send with `conferenceDataVersion=1`).
-    public static func body(_ e: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil) -> GEvent {
+    /// `defaults`: the calendar's own reminders. An event that has just these follows the calendar (`useDefault`), email ones included.
+    public static func body(_ e: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil, defaults: [GReminder]? = nil) -> GEvent {
         var g = GEvent()
         let placed = placedLink(e)
         g.summary = e.title; g.description = placed.notes; g.location = placed.location
         (g.start, g.end) = times(e, zone: zone)
         if !e.attendees.isEmpty { g.attendees = e.attendees.filter { !$0.email.isEmpty }.map(gAttendee) }
-        g.reminders = GReminders(useDefault: false, overrides: e.reminders.map { GReminder(minutes: $0) })
+        let own = defaults.map { Set(popupMinutes($0)) } != Set(e.reminders)
+        g.reminders = own ? GReminders(useDefault: false, overrides: e.reminders.map { GReminder(minutes: $0) }) : GReminders(useDefault: true)
         g.colorId = e.colorHex.flatMap(GoogleColors.colorId(hex:))
         g.transparency = e.availability == .free ? "transparent" : "opaque"
         g.visibility = switch e.visibility { case .standard: "default"; case .public: "public"; case .private: "private" }

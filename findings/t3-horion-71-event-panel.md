@@ -1,0 +1,16 @@
+- 2026-12-23 | review | high | event panel | the invite question opened on "Send invite" while the title or the search field kept the keyboard: a held or second Return mailed the guests | fixed: yes, the question takes the keyboard, ignores a held Return and starts on "Save without sending"
+- 2026-12-23 | review | high | all-day lane | a drag in the all-day lane next to an all-day draft with guests changed that draft's days | fixed: yes, with a test
+- 2026-12-23 | review | high | event panel | a guest, link, date or time that was typed but not left was lost on Save, ⌘↩ or a click on another event | fixed: yes, with a test
+- 2026-12-23 | review | medium | event panel | after a click on an add button or the length the title kept the keyboard: Return saved the event instead of picking the menu's row | fixed: yes
+- 2026-12-23 | review | medium | event panel | the Reminder menu moved under the pointer when its row came or went | fixed: yes, it stays where it opened
+- 2026-12-23 | review | medium | event panel | a new event with guests or a new Meet link could move to a macOS calendar, which dropped both without a word | fixed: yes, the calendar menu leaves those calendars out
+- 2026-12-23 | review | medium | event panel | Settings or another dialog over the invite question left the new event deselected | fixed: yes, with a test
+- 2026-12-23 | review | medium | quit | "Keep editing" at quit did not show the window; a failed save opened the question again behind the alert | fixed: yes
+- 2026-12-23 | review | medium | event panel | the keyboard lost its place when a pick made its button or row disappear | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | "Keep this guest", "Keep the call" and removing a new Meet had no Tab stop | fixed: yes
+- 2026-12-23 | review | low | event panel | Left in a menu opened from its own row went to the "…" menu | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | "7 more" on an invitation dropped the keyboard | fixed: yes
+- 2026-12-23 | review | low | event panel | dead code: drawsRing, the arrow icon, an unused key parameter, openConferencingLink, HoverFill, a second close timer, buffersUpdates repeating mailsGuests | fixed: yes
+- 2026-12-23 | review | low | notes | the `hidden` result of MeetNotes.visible is read only by tests | fixed: no: removing it changes every caller for one Bool
+- 2026-12-23 | review | medium | undo | undo of a new event whose invitation was sent deletes it without telling the guests | fixed: no: it was so before; HORION-67 owns undo, told in the PR
+- 2026-12-23 | missed by check | high | guests | HORION-19: a click away mailed all guests. No check looked at who gets mail: the tests only compared the saved event | fixed: yes, the tests now read the demo store's mail flags

@@ -2,9 +2,8 @@ import SwiftUI
 import AppKit
 import HorionKit
 
-/// Participants (design/mockup-v4 `guests: list`, `people: compact`): a summary ("5 participants", "2 yes, 1 maybe …"), then one line per
-/// person: the reply mark (14 pt), the name, the role in grey. No pictures. My own row expands to Going · Maybe · Decline. Guests known
-/// only by their address are counted in "N without a name · Allow Contacts". Removed guests of an unsent change stay, struck through.
+/// Guests: how many and what they answered, then one line per person with the reply at the end. More than six show as five and
+/// "7 more". A guest removed in an unsent change stays, struck through, and can be put back.
 struct PanelParticipants: View {
     @Environment(AppModel.self) private var model
     let e: CalendarEvent
@@ -13,144 +12,102 @@ struct PanelParticipants: View {
 
     var body: some View {
         let base = model.panelState.unsent[e.id]?.base
-        let cur = e.attendees
-        let gone = base.map { b in b.attendees.filter { a in !cur.contains { $0.email == a.email && $0.name == a.name } } } ?? []
-        let added = base.map { b in Set(cur.filter { a in !b.attendees.contains { $0.email == a.email && $0.name == a.name } }.map(GuestRow.key)) } ?? []
-        let canAdd = canEdit && model.store.canEditParticipants(calendarID: e.calendarID)
+        let there = { (a: Attendee, list: [Attendee]) in list.contains { $0.email == a.email && $0.name == a.name } }
+        let gone = model.removedGuests(e)
+        let shown = model.shownGuests(e)
+        let removable = model.canEditGuests(e)
         VStack(alignment: .leading, spacing: 0) {
-            if cur.isEmpty && gone.isEmpty {
-                if canAdd { addField(empty: true).padding(.top, -8) }
-                else if canEdit { NoGuestsCard() }
-                else { Text("No participants").foregroundStyle(Theme.fg3) }
-            } else {
-                HStack(spacing: 2) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(EditorRows.participantCount(cur.count)).font(.textMedium).foregroundStyle(Theme.fg).frame(height: 20)
-                        let sum = EditorRows.replySummary(cur)
-                        Text(sum.isEmpty ? "all removed" : sum).font(.small).foregroundStyle(Theme.fg3).frame(height: 16)
-                    }
+            if EditorRows.hasGuests(e) || !gone.isEmpty {
+                HStack(spacing: 8) {
+                    Text(EditorRows.participantCount(e.attendees.count)).font(.textMedium).foregroundStyle(Theme.fg).fixedSize()
+                    Text(EditorRows.replySummary(e.attendees)).font(.small).foregroundStyle(Theme.fg2).lineLimit(1)
                     Spacer(minLength: 0)
-                    PanelIconButton(icon: .mail) { mail() }.help("Email participants")
-                    PanelIconButton(icon: .more) { model.copyToPasteboard(cur.map(\.email).filter { !$0.isEmpty }.joined(separator: ", ")); model.showToast("Copied all addresses") }
-                        .help("Copy all addresses")
-                }
-                .frame(height: 40, alignment: .top)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(cur.enumerated()), id: \.offset) { _, a in
-                        GuestRow(eventID: e.id, a: a, gone: false, added: added.contains(GuestRow.key(a)), canEdit: canEdit, isDraft: model.isDraftOpen)
-                    }
-                    ForEach(Array(gone.enumerated()), id: \.offset) { _, a in
-                        GuestRow(eventID: e.id, a: a, gone: true, added: false, canEdit: canEdit, isDraft: model.isDraftOpen)
+                    if canEdit {
+                        PanelIconButton(icon: .plus, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.addRow(.participants) }
+                            .help("Add guests").accessibilityLabel("Add guests")
+                            .panelStop(.add(.participants), radius: Radius.small, inset: 0)
+                            .padding(.trailing, PanelMetrics.smallIconBleed)
                     }
                 }
-                .padding(.top, 4)
-                // names from Contacts fill the gaps; the hint offers access once (mockup: hidden once Contacts is allowed)
-                let bare = EditorRows.withoutName(model.displayed(cur + gone))
-                if bare > 0 && !model.services.contacts.isAllowed { NameHint(count: bare) }
-                if canAdd { addField(empty: false) } else if canEdit { NoGuestsCard().padding(.top, 6) }
+                .frame(height: 20).padding(.bottom, 4)
+                ForEach(Array(shown.enumerated()), id: \.offset) { i, a in
+                    GuestRow(a: a, added: base.map { !there(a, $0.attendees) } ?? false,
+                             action: removable && !a.isMe && !a.isOrganizer ? { model.removeSelectedGuest(email: a.email, name: a.name) } : nil)
+                        .panelStop(.person(i), radius: Radius.row, inset: 0)
+                }
+                ForEach(Array(gone.enumerated()), id: \.offset) { i, a in
+                    GuestRow(a: a, gone: true) { model.restoreGuest(a) }.panelStop(.restore(i), radius: Radius.row, inset: 0)
+                }
+                if shown.count < e.attendees.count {
+                    Button { model.activatePanelStop(.moreGuests); model.panelMenus.stop = nil } label: {
+                        Text("\(e.attendees.count - shown.count) more").foregroundStyle(Theme.fg2).frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                            .contentShape(Rectangle()).editorField(focused: false, editable: true)
+                    }
+                    .buttonStyle(.plain).panelStop(.moreGuests).padding(.vertical, 4)
+                }
             }
+            if model.panelMenus.opened == .participants { if removable { addField } else if canEdit { NoGuestsCard() } }
         }
     }
 
-    /// `.addin`: 32 pt, radius 8, bg2. Typing filters the people the store knows; Return adds the first one, or the typed address.
-    private func addField(empty: Bool) -> some View {
+    /// Typing filters the people the store knows; Return adds the highlighted one, or the typed address, and the field stays for the next.
+    private var addField: some View {
         let focused = focus.wrappedValue == .guest
         return TextField("", text: Binding(get: { model.panelMenus.guestQuery }, set: { model.guestQueryChanged($0) }), prompt: nil)
             .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg)
-            .panelPlaceholder(empty ? "Add participants" : "Add participant", when: model.panelMenus.guestQuery.isEmpty)
+            .panelPlaceholder("Name or email", when: model.panelMenus.guestQuery.isEmpty)
             .focused(focus, equals: .guest)
             .onSubmit {
-                let q = model.panelMenus.guestQuery
-                if let t = model.highlightedGuest { model.addGuest(t) }
-                else if let first = model.guestSuggestions(q).first, !q.isEmpty { model.addGuest(first) }
-                else if !q.trimmingCharacters(in: .whitespaces).isEmpty { model.addGuest(q); model.panelMenus.guestQuery = ""; model.closePanelMenu() }
+                let q = model.panelMenus.guestQuery.trimmingCharacters(in: .whitespaces)
+                if q.isEmpty && model.highlightedGuest == nil { model.movePanelStop(1); return }
+                if let t = model.highlightedGuest ?? model.guestSuggestions(q).first { model.addGuest(t) }
+                else { model.addGuest(q); model.panelMenus.guestQuery = ""; model.closePanelMenu() }
                 after(0.02) { focus.wrappedValue = .guest }
             }
-            .padding(.horizontal, 8).frame(height: Dim.field)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(focused ? Theme.bg : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(focused ? Theme.fg3 : Theme.hair2, lineWidth: focused ? 1.5 : 1))
-            .padding(.horizontal, -8)
+            .frame(minHeight: 20)
+            .editorField(focused: focused, editable: true)
             .panelStop(.guest)
-            .padding(.top, 6)
             .panelMenuAnchor(.guests)
-            .onChange(of: focused) { _, f in
-                if f { model.panelMenus.open = .guests; model.panelMenus.highlight = nil } else if model.panelMenus.open == .guests { after(0.15) { if focus.wrappedValue != .guest && model.panelMenus.open == .guests { model.closePanelMenu() } } }
-            }
-    }
-
-    private func mail() {
-        let to = e.attendees.filter { !$0.isMe && !$0.email.isEmpty }.map(\.email).joined(separator: ",")
-        guard !to.isEmpty else { return }
-        if !model.opensOutside { model.showToast("Opens Mail"); return }
-        if let u = URL(string: "mailto:\(to)?subject=\(MapLinks.encode(e.title))") { NSWorkspace.shared.open(u) }
+            .padding(.top, EditorRows.hasGuests(e) ? 4 : 0)
+            .onChange(of: focused) { _, f in if f { model.panelMenus.open = .guests; model.panelMenus.highlight = nil } }
     }
 }
 
-/// `.gr.one`: 28 pt, the reply mark, the name and the role; copy, details and remove show on hover.
+/// A guest: the name, and at the end the reply. Under the pointer: copy the address, and remove (or put back). Who organises, who I am
+/// and the address are in the tooltip.
 struct GuestRow: View {
     @Environment(AppModel.self) private var model
-    let eventID: String
     let a: Attendee
-    let gone: Bool
-    let added: Bool
-    let canEdit: Bool
-    let isDraft: Bool
+    var gone = false
+    var added = false
+    /// Remove, or put back when `gone`.
+    var action: (() -> Void)?
     @State private var hover = false
 
-    static func key(_ a: Attendee) -> String { "\(a.email)|\(a.name ?? "")" }
-
     var body: some View {
-        let key = "guest:\(a.isMe ? "me" : (a.email.isEmpty ? a.label : a.email))"
-        // expanded per event: another event's "me" row never opens by itself
-        let open = model.panelMenus.expandedGuest == "\(eventID)|\(key)"
         // the name from Contacts or Google when the event has none (display only: the stored guest keeps its bare address)
         let shown = model.displayed(a)
-        HStack(alignment: .center, spacing: 8) {
-            ReplyMark(status: gone ? nil : (a.isOrganizer ? .confirmed : a.status)).padding(.top, open ? 0 : 0)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(shown.label).foregroundStyle(gone ? Theme.fg3 : Theme.fg).strikethrough(gone).lineLimit(1).truncationMode(.tail)
-                    let role = EditorRows.role(a)
-                    if !role.isEmpty { Text(role).font(.small).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
-                }
-                .frame(minHeight: 20)
-                if open {
-                    if a.isMe {
-                        if !isDraft {
-                            Segmented(options: [(ResponseStatus.confirmed, "Going"), (.tentative, "Maybe"), (.declined, "Decline")], selection: a.status,
-                                      enabled: model.event(id: eventID).map(model.canRespond) == true && !a.isOrganizer) { model.setMyReply($0) }
-                                .padding(.top, 4).padding(.bottom, 2)
-                        }
-                    } else if shown.name != nil && !a.email.isEmpty {
-                        Text(a.email).font(.small).foregroundStyle(Theme.fg3).lineLimit(1).frame(height: 16)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
+        HStack(spacing: 2) {
+            Text(shown.label).foregroundStyle(gone ? Theme.fg3 : Theme.fg).strikethrough(gone).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if gone || added { UnsentDot(removed: gone) }
             if hover {
-                HStack(spacing: 0) {
-                    if gone {
-                        PanelIconButton(icon: .history) { model.restoreGuest(a) }.help("Keep this guest")
-                    } else {
-                        if !a.email.isEmpty { PanelIconButton(icon: .copy) { model.copyGuestAddress(a) }.help("Copy address") }
-                        PanelIconButton(icon: open ? .collapse : .expand) {
-                            model.panelMenus.expandedGuest = open ? nil : "\(eventID)|\(key)"
-                        }
-                        .help(open ? "Less" : (a.isMe ? "My reply" : "Details"))
-                        if canEdit && !a.isMe && !a.isOrganizer && model.event(id: eventID).map({ model.store.canEditParticipants(calendarID: $0.calendarID) }) == true {
-                            PanelIconButton(icon: .x) { model.removeSelectedGuest(email: a.email, name: a.name) }.help("Remove")
-                        }
-                    }
-                }
+                if !gone && !a.email.isEmpty { small(.copy, "Copy address") { model.copyGuestAddress(a) } }
+                if let action { small(gone ? .history : .x, gone ? "Keep this guest" : "Remove", action) }
             }
+            if !gone { ReplyMark(status: a.isOrganizer ? .confirmed : a.status) }
         }
-        .padding(.leading, 8).padding(.vertical, 2)
-        .frame(minHeight: 28)
+        .frame(height: 24)
+        .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover ? Theme.hoverRail : Color.clear))
-        .padding(.leading, -8)
+        .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
+        .help([shown.name == nil ? "" : a.email, EditorRows.role(a)].filter { !$0.isEmpty }.joined(separator: "\n"))
+    }
+
+    private func small(_ icon: PanelIcon.Name, _ help: String, _ action: @escaping () -> Void) -> some View {
+        PanelIconButton(icon: icon, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall, action: action).help(help).accessibilityLabel(help)
     }
 }
 
@@ -184,38 +141,17 @@ struct NoGuestsCard: View {
             Button { model.openAccountsForGuests() } label: {
                 Text("Open Settings").font(.smallMedium).foregroundStyle(Theme.fg)
                     .padding(.horizontal, 8).frame(height: 24)
-                    .background(HoverFill(on: true, fill: Theme.bg3, radius: Radius.small))
+                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .panelStop(.guestsCard, radius: Radius.small, inset: -2)
             .padding(.top, 4)
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
-        .padding(.leading, -10)
-    }
-}
-
-/// `.namehint`: guests known only by their address, and one way to fix that: Allow Contacts (macOS asks once).
-struct NameHint: View {
-    @Environment(AppModel.self) private var model
-    let count: Int
-    var body: some View {
-        Button { model.allowContacts() } label: {
-            HStack(spacing: 8) {
-                PanelIcon(name: .contacts, size: 14, color: Theme.fg2)
-                Text("\(count) without a name").foregroundStyle(Theme.fg2)
-                Spacer(minLength: 0)
-                Text("Allow Contacts").font(.smallMedium).foregroundStyle(Theme.fg)
-            }
-            .font(.small)
-            .padding(.horizontal, 8).frame(height: 32)
-            .background(HoverFill())
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.leading, -8).padding(.top, 4)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised)
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5)))
+        .padding(.horizontal, -8)
     }
 }

@@ -82,6 +82,16 @@ Already done in the app: the "Start transcription" button is removed from the me
 - All-day chips end before the grid's create strip on their last day, like timed blocks. Free space has no hover state.
 - A week with no all-day events keeps one empty 30 pt row with the "all-day" label.
 
+## Event panel: only what the event has (HORION-71, 23 Dec 2026)
+
+- A row exists only when it holds a value. Order: title, time, Going?, call, location, guests, repeat, notes, reminder, busy or free, visibility.
+- Going? only for an invitation from someone else. The reminder only when it differs from the calendar's own. "Free" on a timed event, "Busy" on an all-day one, and a visibility other than Default get a row.
+- What is missing is one line of 28 pt icon buttons under the rows: guests, call, location, repeat, notes. A click brings the row with the keyboard in it. The word ("Add location") shows under a button at once, on hover or with the keyboard on it. An event with guests has a "+" in its guest row.
+- The "…" menu holds the rare options with their values: Duplicate, Copy, Email guests, Show as, Visibility, Reminder, Colour, Delete event.
+- The calendar is the 10 pt dot before the title. The All day switch is in the date's menu, which the length ("1 h", "All day") opens too.
+- Lines: icons at 16, text at 44, everything ends 16 before the edge. A guest's reply is at the right edge. Six guests at most, else five and "N more".
+- Guests get an email only by choice. A new event with guests asks when it is left or saved with Return: Keep editing, Save without sending, Send invite. Deleting an event with guests asks the same way.
+
 ## Not designed in v3
 
 The no-calendar-access empty state and recurrence editing are unchanged from v2.

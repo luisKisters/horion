@@ -46,6 +46,8 @@ final class KeyRouter {
 
     func handle(_ event: NSEvent, model: AppModel) -> Bool {
         if event.window is NSPanel { return false }
+        // Return still held from the title must not answer the question it opened
+        if event.isARepeat, model.overlay != nil, model.overlay != .command, event.keyCode == ShortcutResolver.keyReturn || event.keyCode == ShortcutResolver.keyEnter { return true }
         let mods = event.modifierFlags
         let input = KeyInput(characters: event.charactersIgnoringModifiers ?? "", keyCode: event.keyCode,
                              command: mods.contains(.command), option: mods.contains(.option),
@@ -76,23 +78,24 @@ final class KeyRouter {
 
         if model.overlay == .calendars, !input.command, model.calendarsKey(input) { return true }
 
-        // The recurring-delete and recurring-edit dialogs: ←/→ or A/D move between the buttons, Tab and ⇧Tab too (wrapping),
-        // Return takes the focused one (the safe "This event" until moved).
-        let spanDialog: (id: String, choose: (String, SpanChoice) -> Void)? = switch model.overlay {
-        case .deleteRecurring(let id)?: (id, model.chooseDelete)
-        case .editRecurring(let id)?: (id, model.chooseEdit)
+        // A dialog with a choice (recurring delete and edit, guests): ←/→ or A/D move between the buttons, Tab and ⇧Tab too
+        // (wrapping), Return takes the focused one.
+        let dialog: (move: (Int, Bool) -> Void, choose: () -> Void)? = switch model.overlay {
+        case .deleteRecurring(let id)?: ({ model.moveSpanChoice(id, by: $0, wrap: $1) }, { model.chooseDelete(id, model.spanChoice) })
+        case .editRecurring(let id)?: ({ model.moveSpanChoice(id, by: $0, wrap: $1) }, { model.chooseEdit(id, model.spanChoice) })
+        case .deleteWithGuests?, .inviteGuests?: ({ model.moveGuestChoice(by: $0, wrap: $1) }, { model.chooseGuests(model.panelState.guestChoice) })
         default: nil
         }
-        if let (id, choose) = spanDialog, !input.command, !input.control, !input.option {
+        if let dialog, !input.command, !input.control, !input.option {
             let ch = input.characters.lowercased()
             switch input.keyCode {
-            case ShortcutResolver.keyReturn, ShortcutResolver.keyEnter: choose(id, model.spanChoice); return true
-            case ShortcutResolver.keyTab: model.moveSpanChoice(id, by: input.shift ? -1 : 1, wrap: true); return true
-            case ShortcutResolver.keyLeft: model.moveSpanChoice(id, by: -1, wrap: false); return true
-            case ShortcutResolver.keyRight: model.moveSpanChoice(id, by: 1, wrap: false); return true
+            case ShortcutResolver.keyReturn, ShortcutResolver.keyEnter: dialog.choose(); return true
+            case ShortcutResolver.keyTab: dialog.move(input.shift ? -1 : 1, true); return true
+            case ShortcutResolver.keyLeft: dialog.move(-1, false); return true
+            case ShortcutResolver.keyRight: dialog.move(1, false); return true
             default:
-                if !input.shift && ch == "a" { model.moveSpanChoice(id, by: -1, wrap: false); return true }
-                if !input.shift && ch == "d" { model.moveSpanChoice(id, by: 1, wrap: false); return true }
+                if !input.shift && ch == "a" { dialog.move(-1, false); return true }
+                if !input.shift && ch == "d" { dialog.move(1, false); return true }
             }
         }
 
@@ -126,7 +129,7 @@ final class KeyRouter {
         case .settings?:
             if action == .settings { model.overlay = nil; return true }
             if action != .commandMenu && action != .showShortcuts { return true }
-        case .deleteRecurring?, .editRecurring?, .deleteWithGuests?: return true
+        case .deleteRecurring?, .editRecurring?, .deleteWithGuests?, .inviteGuests?: return true
         case nil: break
         }
         return model.handle(action)

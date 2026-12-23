@@ -30,7 +30,6 @@ struct GoogleMappingTests {
         #expect(me.email == "sam.rivera@example.com" && me.isOrganizer && e.iAmOrganizer && e.status == .confirmed)
         #expect(e.attendees.map(\.status) == [.confirmed, .confirmed, .tentative, .declined, .needsAction])
         #expect(e.attendees[3].name == nil && e.attendees[4].isOptional)
-        #expect(EditorRows.withoutName(e.attendees) == 2)
         #expect(e.seriesID == "flatdinner" && e.isRecurring)
     }
 

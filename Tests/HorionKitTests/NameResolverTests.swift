@@ -50,6 +50,5 @@ struct NameResolverTests {
         let a = Attendee(email: "dion.k@example.com", isOptional: true, status: .declined)
         let b = r.resolve(a)
         #expect(b.name == "Dion Kraft" && b.email == a.email && b.isOptional && b.status == .declined)
-        #expect(EditorRows.withoutName([a]) == 1 && EditorRows.withoutName(r.resolve([a])) == 0)
     }
 }

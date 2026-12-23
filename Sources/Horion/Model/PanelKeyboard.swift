@@ -36,38 +36,113 @@ extension PanelStop {
     }
 }
 
-/// One row a menu's keyboard can pick: the `PopItem` key it highlights and what picking it does.
-struct PanelMenuChoice {
-    let key: String
-    let run: () -> Void
-    /// The menu stays open after the pick (reminders: several can be on).
-    var staysOpen = false
+extension PanelFocus {
+    /// The row that shows only while it has a value or this field has the keyboard.
+    var row: EditorRow? {
+        switch self {
+        case .place: .location
+        case .guest: .participants
+        case .notes: .notes
+        default: nil
+        }
+    }
 }
 
 extension AppModel {
     /// The panel's stops for the open event.
     func panelStopContext(_ e: CalendarEvent) -> PanelStopContext {
-        let canEdit = editorCanEdit(e)
-        let rows = EditorRows.rows(editorContext(e))
-        let days = e.isAllDay ? max(1, math.daysBetween(e.start, e.end)) : 1
-        let link = e.conferencing.trimmingCharacters(in: .whitespacesAndNewlines)
-        let gone = panelState.unsent[e.id].flatMap { CallLink.parse($0.base) }
+        let context = editorContext(e)
+        var c = PanelStopContext(rows: EditorRows.rows(context))
+        c.adds = panelAdds(e)
+        c.canEdit = context.canEdit
+        c.writable = isWritable(e)
+        c.dateEditable = !isMultiDay(e)
+        c.isAllDay = e.isAllDay
+        c.canRespond = canRespond(e)
         // the same cases, in the same order, as `PanelCallRow`
-        let call: PanelStopContext.Call =
-            panelState.newMeet.contains(e.id) ? .none
-            : CallLink.parse(e) != nil ? (canEdit ? .linkAndJoin : .joinOnly)
-            : !link.isEmpty ? (canEdit ? .link : .none)
-            : gone != nil ? .none
-            : panelMenus.pastingLink ? .link
-            : canEdit ? .add : .none
-        let canAddGuests = canEdit && store.canEditParticipants(calendarID: e.calendarID)
-        var c = PanelStopContext(canEdit: canEdit, writable: isWritable(e), dateEditable: canEdit && days == 1, isAllDay: e.isAllDay,
-                                 going: rows.contains(.going) && canRespond(e) && !e.iAmOrganizer,
-                                 canAddGuests: canAddGuests, guestsCard: canEdit && !canAddGuests, call: call, reminders: e.reminders)
+        let base = panelState.unsent[e.id]?.base
+        c.call = context.newMeet ? .button
+            : CallLink.parse(e) != nil ? (c.canEdit ? .linkAndJoin : .joinOnly)
+            : c.canEdit && (panelMenus.opened == .call || callLinkText(e) != nil) ? .link
+            : base.flatMap { CallLink.parse($0) } != nil ? .button : .none
+        c.hasPlace = !e.location.isEmpty
+        let shown = shownGuests(e)
+        c.removedGuests = removedGuests(e).count
+        c.addsGuest = c.canEdit && (EditorRows.hasGuests(e) || c.removedGuests > 0)
+        c.guests = canEditGuests(e) ? shown.indices.filter { !shown[$0].isMe && !shown[$0].isOrganizer } : []
+        c.moreGuests = shown.count < e.attendees.count
+        c.guestField = panelMenus.opened == .participants && canEditGuests(e)
+        c.guestsCard = panelMenus.opened == .participants && !canEditGuests(e)
         c.ruleEditable = ruleEditable(e)
-        // the same case as `PanelDetailView.repeats`
-        c.editOnWeb = !(canEdit && c.ruleEditable) && e.recurrence?.isHeld == false && e.webLink != nil
+        c.editOnWeb = !(c.canEdit && c.ruleEditable) && e.recurrence?.isHeld == false && e.webLink != nil
+        c.hasMore = !panelMenuChoices(.more).isEmpty
+        c.foot = panelFoot(e)
         return c
+    }
+
+    /// The add strip's buttons.
+    func panelAdds(_ e: CalendarEvent) -> [EditorRow] { EditorRows.adds(editorContext(e)).filter { $0 != .repeats || ruleEditable(e) } }
+
+    /// An all-day event of several days: its dates are read-only text.
+    func isMultiDay(_ e: CalendarEvent) -> Bool { e.isAllDay && math.daysBetween(e.start, e.end) > 1 }
+
+    /// Google adds guests; Apple's calendar API does not.
+    func canEditGuests(_ e: CalendarEvent) -> Bool { editorCanEdit(e) && store.canEditParticipants(calendarID: e.calendarID) }
+
+    /// Five guests, then "7 more" (never "1 more": that line would hold the guest).
+    func shownGuests(_ e: CalendarEvent) -> [Attendee] {
+        panelMenus.allGuests || e.attendees.count <= 6 ? e.attendees : Array(e.attendees.prefix(5))
+    }
+
+    /// Guests taken off in a change that is not sent yet: they can be put back.
+    func removedGuests(_ e: CalendarEvent) -> [Attendee] {
+        (panelState.unsent[e.id]?.base.attendees ?? []).filter { a in !e.attendees.contains { $0.email == a.email && $0.name == a.name } }
+    }
+
+    /// Runs a change that may take the keyboard's stop away (an add button whose row comes, a value back at its default): the keyboard
+    /// goes to the new row, else to the next stop that is still there.
+    func keepingStop(_ change: () -> Void) {
+        guard let old = panelMenus.stop, !old.isText else { change(); return }
+        let before = panelStops
+        change()
+        let now = panelStops
+        guard panelMenus.stop == old, before.contains(old), !now.contains(old) else { return }
+        let row: [PanelStop] = switch old { case .add(.call): [.link, .callButton]; case .add(.repeats): [.repeats]; default: [] }
+        let rest = before.firstIndex(of: old).map { before[$0...] + before[..<$0] } ?? []
+        guard let next = (row + rest).first(where: now.contains) else { panelMenus.stop = nil; return }
+        focusPanelStop(next)
+    }
+
+    // MARK: Empty rows
+
+    /// A button of the add strip: its row comes with the keyboard in it, or its menu opens.
+    func addRow(_ r: EditorRow) {
+        guard let e = selectedEvent else { return }
+        blurTick += 1
+        switch r {
+        case .participants:
+            if canEditGuests(e) { openRow(r, .guest) } else { panelMenus.opened = r; panelMenus.stop = .guestsCard }
+        case .call:
+            if canInventVideoLink { panelMenus.stop = .add(.call); openPanelMenuByKeyboard(.call) } else { startPastingLink() }
+        case .location: openRow(r, .place)
+        case .repeats: openRepeatMenu(byKeyboard: true)
+        case .notes: openRow(r, .notes)
+        default: break
+        }
+    }
+
+    /// Shows an empty row and puts the keyboard in its field, once SwiftUI has made the field.
+    func openRow(_ r: EditorRow, _ f: PanelFocus) {
+        panelMenus.opened = r
+        panelMenus.stop = f.stop
+        for d in [0.02, 0.08] { after(d) { [weak self] in if self?.panelMenus.opened == r { self?.focusEditorField(f) } } }
+    }
+
+    /// A field was left: its row goes when it is empty (later, so a click on a suggestion lands first).
+    func closeRow(_ f: PanelFocus) {
+        if f == .guest { settleGuestQuery() }
+        let row = f == .video ? .call : f.row
+        if row != nil && panelMenus.opened == row { panelMenus.opened = nil }
     }
 
     var panelStops: [PanelStop] { selectedEvent.map { PanelTabOrder.stops(panelStopContext($0)) } ?? [] }
@@ -80,6 +155,7 @@ extension AppModel {
         if let m = panelMenus.open, Self.keyboardMenus.contains(m) || Self.fieldPickers.contains(m) { closePanelMenu() }
         panelMenus.stop = s
         if let f = s.focus { focusEditorField(f) } else { blurTick += 1 }
+        if s == .allDay { openAllDayPicker() }
     }
 
     /// Tab (1) and Shift-Tab (-1); also Return in a one-line field ("saves, moves on").
@@ -94,6 +170,7 @@ extension AppModel {
     func panelFieldFocusChanged(_ f: PanelFocus?) {
         if let f {
             panelMenus.stop = f.stop
+            if let r = f.row { panelMenus.opened = r }
             openFieldPicker(f)
             return
         }
@@ -101,75 +178,31 @@ extension AppModel {
         if panelMenus.stop?.isText == true { panelMenus.stop = nil }
     }
 
-    /// The menus the keyboard drives (the guest and place lists follow their fields' typing).
-    static let keyboardMenus: Set<PanelMenu> = [.calendar, .reminders, .call, .availability, .visibility, .timeZone, .repeats]
-
-    func panelMenuChoices(_ m: PanelMenu) -> [PanelMenuChoice] {
-        guard selectedEvent != nil else { return [] }
-        switch m {
-        case .calendar:
-            return store.accounts.flatMap { $0.calendars.filter(\.isWritable) }.map { c in
-                PanelMenuChoice(key: "menu:cal:\(c.id)") { [weak self] in self?.setSelectedCalendar(c.id) }
-            }
-        case .reminders:
-            return Reminders.choices.map { r in PanelMenuChoice(key: "menu:rem\(r)", run: { [weak self] in self?.toggleReminder(r) }, staysOpen: true) }
-        case .call:
-            var c: [PanelMenuChoice] = []
-            if canInventVideoLink { c.append(PanelMenuChoice(key: "menu:meet") { [weak self] in self?.addMeet() }) }
-            c.append(PanelMenuChoice(key: "menu:paste") { [weak self] in self?.startPastingLink() })
-            return c
-        case .availability:
-            return Availability.allCases.map { a in PanelMenuChoice(key: "menu:avail:\(a.rawValue)") { [weak self] in self?.updateSelected { $0.availability = a } } }
-        case .visibility:
-            return EventVisibility.allCases.map { v in PanelMenuChoice(key: "menu:vis:\(v.rawValue)") { [weak self] in self?.updateSelected { $0.visibility = v } } }
-        case .repeats:
-            return repeatChoices
-        case .timeZone:
-            return zoneChoices.map { z in PanelMenuChoice(key: "tz:\(z.id)") { [weak self] in self?.setSelectedTimeZone(z.id) } }
-        default:
-            return []
-        }
-    }
-
-    /// The row a menu opened by keyboard starts on: the current value, or the first row.
-    func panelMenuStartKey(_ m: PanelMenu) -> String? {
-        guard let e = selectedEvent else { return nil }
-        let keys = panelMenuChoices(m).map(\.key)
-        let current: String? = switch m {
-        case .calendar: "menu:cal:\(e.calendarID)"
-        case .availability: "menu:avail:\(e.availability.rawValue)"
-        case .visibility: "menu:vis:\(e.visibility.rawValue)"
-        case .reminders: e.reminders.first.map { "menu:rem\($0)" }
-        case .timeZone: "tz:\(e.timeZoneID)"
-        case .repeats: repeatKey(e)
-        default: nil
-        }
-        return current.flatMap { keys.contains($0) ? $0 : nil } ?? keys.first
-    }
-
-    /// Space, Return (or Down for a menu) on a stop that is not a text field.
+    /// Space, Return (or Down for a menu) on a stop that is not a text field, and a click on it.
     func activatePanelStop(_ s: PanelStop) {
         guard let e = selectedEvent else { return }
         switch s {
-        case .allDay: setSelectedAllDay(!e.isAllDay)
+        case .allDay: if panelMenus.open == .datePicker { setSelectedAllDay(!e.isAllDay) } else { openAllDayPicker() }
         case .timeZone: openZonePicker(byKeyboard: true)
         case .repeats: openRepeatMenu(byKeyboard: true)
         case .editOnWeb: if let url = e.webLink { NSWorkspace.shared.open(url) }
         case .guestsCard: openAccountsForGuests()
         case .join: joinCall(e)
-        case .addCall: openPanelMenuByKeyboard(.call)
+        case .add(let r): addRow(r)
+        case .more: openPanelMenuByKeyboard(.more)
+        case .maps: openPanelMenuByKeyboard(.maps)
+        case .moreGuests: keepingStop { panelMenus.allGuests = true }
+        case .callButton: keepingStop { panelState.newMeet.contains(e.id) ? removeCall() : restoreCall() }
+        case .restore(let i): keepingStop { restoreGuest(removedGuests(e)[i]) }
+        case .save: if isDraftOpen { saveDraft(notify: true) } else { sendUnsent(notify: true) }
+        case .saveQuiet: if isDraftOpen { saveDraft() } else { sendUnsent(notify: false) }
         case .calendar: openPanelMenuByKeyboard(.calendar)
         case .busy: openPanelMenuByKeyboard(.availability)
         case .visibility: openPanelMenuByKeyboard(.visibility)
-        case .reminder, .addReminder: openPanelMenuByKeyboard(.reminders)
-        case .going: break
+        case .reminders: openPanelMenuByKeyboard(.reminders)
+        case .going, .person: break
         default: if let f = s.focus { focusEditorField(f) }
         }
-    }
-
-    func openPanelMenuByKeyboard(_ m: PanelMenu) {
-        panelMenus.open = m
-        panelMenus.highlight = panelMenuStartKey(m)
     }
 
     /// Option + a letter: jump to its stop. A menu stop opens its menu.
@@ -201,33 +234,32 @@ extension AppModel {
         }
         // a field's picker (times, date): its field keeps the keyboard
         if typing, let m = panelMenus.open, Self.fieldPickers.contains(m), handleFieldPickerKey(k, menu: m) { return true }
-        // the guest field: Up and Down move through the suggestions (the field keeps typing)
-        if typing, bare, k.keyCode == R.keyDown || k.keyCode == R.keyUp, panelMenus.stop == .guest,
-           moveGuestHighlight(k.keyCode == R.keyDown ? 1 : -1) { return true }
+        // the guest and place fields: Up and Down move through the suggestions (the field keeps typing)
+        if typing, bare, k.keyCode == R.keyDown || k.keyCode == R.keyUp {
+            let d = k.keyCode == R.keyDown ? 1 : -1
+            if panelMenus.stop == .guest, moveGuestHighlight(d) { return true }
+            if panelMenus.stop == .place, panelMenus.open == .places { movePanelHighlight(d, in: .places); return true }
+        }
         // Down in such a field opens its picker again (after Esc or a press elsewhere closed it)
         if typing, bare, k.keyCode == R.keyDown, panelMenus.open == nil, let f = panelMenus.stop?.focus, fieldPicker(f) != nil {
             openFieldPicker(f)
             return panelMenus.open != nil
         }
-        guard let stop = panelMenus.stop else { return false }
-        if typing != stop.isText {
-            // the keyboard is somewhere else (a click left the stop behind)
-            if !typing { panelMenus.stop = nil }
-            return false
-        }
-
+        // an open menu takes the keys, also when a click opened it
         if !typing, let m = panelMenus.open, Self.keyboardMenus.contains(m) {
-            let choices = panelMenuChoices(m)
-            let i = panelMenus.highlight.flatMap { h in choices.firstIndex { $0.key == h } }
             switch k.keyCode {
             case R.keyDown, R.keyUp:
-                guard !choices.isEmpty else { return true }
-                let d = k.keyCode == R.keyDown ? 1 : -1
-                let n = i.map { ($0 + d + choices.count) % choices.count } ?? (d > 0 ? 0 : choices.count - 1)
-                panelMenus.highlight = choices[n].key
+                movePanelHighlight(k.keyCode == R.keyDown ? 1 : -1, in: m)
                 return true
             case R.keyReturn, R.keyEnter:
-                pickPanelMenuChoice(choices, i)
+                pickHighlighted(m)
+                return true
+            case R.keyRight where m == .more:
+                if panelMenuChoices(m).first(where: { $0.key == panelMenus.highlight })?.opens != nil { pickHighlighted(m) }
+                return true
+            case R.keyLeft where panelMenus.fromMore:
+                openPanelMenuByKeyboard(.more)
+                panelMenus.highlight = "more:\(m.rawValue)"
                 return true
             case R.keyEscape:
                 cancelPanelMenu()
@@ -247,9 +279,18 @@ extension AppModel {
                     zoneQueryChanged(panelMenus.zoneQuery + k.characters)
                     return true
                 }
-                if bare && k.characters == " " { pickPanelMenuChoice(choices, i); return true }
+                if bare && k.characters == " " { pickHighlighted(m); return true }
                 return bare
             }
+        }
+        // the date's menu with the All day switch in it: arrows, Return and Esc are the calendar's, Space flips the switch
+        if !typing, panelMenus.stop == .allDay, panelMenus.open == .datePicker, handleFieldPickerKey(k, menu: .datePicker) { return true }
+
+        guard let stop = panelMenus.stop else { return false }
+        if typing != stop.isText {
+            // the keyboard is somewhere else (a click left the stop behind)
+            if !typing { panelMenus.stop = nil }
+            return false
         }
 
         if k.keyCode == R.keyTab && !k.command && !k.control && !k.option {
@@ -275,11 +316,8 @@ extension AppModel {
             movePanelReply(k.keyCode == R.keyRight ? 1 : -1)
             return true
         case R.keyDelete, R.keyForwardDelete:
-            guard case .reminder(let m) = stop else { return false }
-            let list = panelStops
-            let after = list.firstIndex(of: stop).flatMap { $0 + 1 < list.count ? list[$0 + 1] : nil }
-            removeReminder(m)
-            panelMenus.stop = after
+            guard case .person(let i) = stop, let a = selectedEvent.map(shownGuests), a.indices.contains(i) else { return false }
+            keepingStop { removeSelectedGuest(email: a[i].email, name: a[i].name) }
             return true
         default:
             if bare && k.characters == " " { activatePanelStop(stop); return true }
@@ -287,10 +325,7 @@ extension AppModel {
         }
     }
 
-    private func pickPanelMenuChoice(_ choices: [PanelMenuChoice], _ i: Int?) {
-        guard let i, choices.indices.contains(i) else { return }
-        let c = choices[i]
-        if !c.staysOpen { closePanelMenu() }
-        c.run()
+    func pickHighlighted(_ m: PanelMenu) {
+        if let c = panelMenuChoices(m).first(where: { $0.key == panelMenus.highlight }) { pick(c) }
     }
 }

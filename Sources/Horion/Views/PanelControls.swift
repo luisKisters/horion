@@ -7,6 +7,15 @@ import HorionKit
 enum PanelMetrics {
     /// One column, one width.
     static let width: CGFloat = Dim.panelWidth
+    /// The event panel's lines: icons start at `inset`, texts at `inset + icon + gap`, everything ends `inset` before the edge.
+    static let inset: CGFloat = 16
+    static let icon: CGFloat = 16
+    static let gap: CGFloat = 12
+    static let row: CGFloat = Dim.row
+    static let rowGap: CGFloat = 4
+    /// An icon button's glyph, not its hover fill, ends on the right line.
+    static let iconBleed: CGFloat = -(Dim.iconButton - Dim.iconGlyph) / 2
+    static let smallIconBleed: CGFloat = -(Dim.iconButtonSmall - Dim.iconGlyphSmall) / 2
 }
 
 enum PanelFocus: Hashable { case title, date, start, end, place, guest, video, notes }
@@ -24,7 +33,7 @@ struct PanelInputChrome: ViewModifier {
         content
             .padding(.horizontal, 7)
             .frame(height: height)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(focused ? Theme.bg : (hover && editable ? Theme.hoverRail : Color.clear)))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(focused ? Theme.raised : (hover && editable ? Theme.hoverRail : Color.clear)))
             .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(bad ? Theme.live : (focused ? Theme.focus : Color.clear), lineWidth: 1.5))
             .padding(.vertical, 1)
             .padding(.leading, hang ? -7 : 0)
@@ -64,9 +73,8 @@ struct PanelShake: GeometryEffect {
 /// A field that commits on Return or when it loses focus (times, date, video link). A refused value puts the real one back with a shake;
 /// an accepted one is replaced by the model's text ("930" becomes "09:30").
 struct PanelCommitField: View {
+    @Environment(AppModel.self) private var model
     let value: String
-    var width: CGFloat?
-    var minWidth: CGFloat = 0
     var placeholder: String?
     var centered = false
     var tabular = false
@@ -85,15 +93,15 @@ struct PanelCommitField: View {
     @State private var shakes: CGFloat = 0
     /// A commit was accepted while the field kept the focus: take the model's text when it arrives.
     @State private var accepted = false
+    /// The text the last commit took: leaving the field does not write it again.
+    @State private var taken: String?
 
     var body: some View {
         let focused = focus.wrappedValue == focusKey
         let font: Font = tabular ? .textTab : .text
-        // the field is as wide as its text (`field-sizing: content`), or fixed
+        // the field is as wide as its text
         Text(editable ? (text.isEmpty ? " " : text) : value).font(font).foregroundStyle(Theme.fg).lineLimit(1).fixedSize()
             .opacity(editable ? 0 : 1)
-            .frame(width: width.map { $0 - 14 }, alignment: centered ? .center : .leading)
-            .frame(minWidth: max(0, minWidth - 14), alignment: .leading)
             .overlay {
                 if editable {
                     TextField("", text: $text)
@@ -114,15 +122,16 @@ struct PanelCommitField: View {
             text = value; accepted = false
         }
         .onChange(of: text) { _, t in
-            bad = false
-            if focused && editable && t != value { onType(t) }
+            bad = false; taken = nil
+            if focused && editable && t != value { model.panelMenus.pending = apply; onType(t) }
         }
         .onChange(of: resync) { _, _ in text = value; accepted = false }
     }
 
     private func apply() {
-        guard text != value else { return }
-        if commit(text) { accepted = true } else {
+        model.panelMenus.pending = nil
+        guard text != value, text != taken else { return }
+        if commit(text) { accepted = true; taken = text } else {
             text = value
             withAnimation(Motion.slow) { shakes += 1 }
             after(0.01) { bad = true }
@@ -159,29 +168,18 @@ struct PanelSwitch: View {
     }
 }
 
-/// `kbd`: a shortcut hint (now plain grey text, see `Keycap`).
-typealias PanelKbd = Keycap
-
-/// A Primary `HButton` with one keycap (the editor foot's Save).
-struct PanelFillButton: View {
-    let title: String
-    var small = false
-    var key: String?
-    var fullWidth = false
-    let action: () -> Void
-    var body: some View { HButton(title: title, kind: .primary, keys: key.map { [$0] } ?? [], fullWidth: fullWidth, action: action) }
-}
-
 /// `.ibtn`: 26 pt square, radius 6, fg2, a Ghost: the hover fill of the shade it sits on.
 struct PanelIconButton: View {
     let icon: PanelIcon.Name
+    var size = Dim.iconButton
+    var glyph = Dim.iconGlyph
     let action: () -> Void
     @State private var hover = false
     @Environment(\.hoverWash) private var wash
     var body: some View {
         Button(action: action) {
-            PanelIcon(name: icon, size: Dim.iconGlyph, color: hover ? Theme.fg : Theme.fg2)
-                .frame(width: Dim.iconButton, height: Dim.iconButton)
+            PanelIcon(name: icon, size: glyph, color: hover ? Theme.fg : Theme.fg2)
+                .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : Color.clear))
                 .contentShape(Rectangle())
         }
@@ -216,21 +214,29 @@ struct CopyLinkButton: View {
         }
         .buttonStyle(PressStyle())
         .onHover { hover = $0 }
-        .overlay(alignment: .topTrailing) {
-            if hover || copied {
-                Text(tip).font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg).fixedSize()
+        .iconTip(hover || copied ? tip : nil, .topTrailing)
+        .animation(Motion.fast, value: hover)
+        .accessibilityLabel(tip)
+    }
+}
+
+extension View {
+    /// A small label above (or below) an icon button, at once and not after the system tooltip's wait; nil hides it.
+    func iconTip(_ text: String?, _ edge: Alignment) -> some View {
+        overlay(alignment: edge) {
+            if let text {
+                Text(text).font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg).fixedSize()
                     .padding(.horizontal, 7).frame(height: 20)
-                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.bg2))
+                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
+                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.raised))
                     .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Theme.hair2, lineWidth: 1))
-                    .offset(x: 4, y: -(20 + 6))
-                    .allowsHitTesting(false)
+                    .offset(x: edge == .topTrailing ? 4 : 0, y: edge.vertical == .top ? -(20 + 6) : 20 + 6)
+                    .allowsHitTesting(false).accessibilityHidden(true)
                     .transition(.opacity)
             }
         }
-        .zIndex(1)
-        .animation(Motion.fast, value: hover)
-        .animation(Motion.fast, value: copied)
-        .accessibilityLabel(tip)
+        .zIndex(text == nil ? 0 : 1)
+        .animation(Motion.fast, value: text)
     }
 }
 
@@ -241,11 +247,9 @@ struct PanelStopMark: ViewModifier {
     let stop: PanelStop
     var radius: CGFloat = Radius.row
     var inset: CGFloat = -3
-    /// False: the control draws its own ring (`PanelSwitch` rings only its track).
-    var drawsRing = true
 
     func body(content: Content) -> some View {
-        let ring = drawsRing && model.panelMenus.stop == stop && !stop.isText
+        let ring = model.panelMenus.stop == stop && !stop.isText
         let letter = model.panelMenus.jumpLetters ? stop.jumpLetter : nil
         content
             .overlay {
@@ -255,7 +259,7 @@ struct PanelStopMark: ViewModifier {
             }
             .overlay(alignment: .topLeading) {
                 if let letter {
-                    Text(String(letter).uppercased()).font(.smallTabSemibold).foregroundStyle(Theme.bg)
+                    Text(String(letter).uppercased()).font(.smallTabSemibold).foregroundStyle(Theme.window)
                         .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                         .background(RoundedRectangle(cornerRadius: Radius.mark).fill(Theme.fg))
                         .offset(x: -10, y: -8)
@@ -268,7 +272,7 @@ struct PanelStopMark: ViewModifier {
 }
 
 extension View {
-    func panelStop(_ s: PanelStop, radius: CGFloat = Radius.row, inset: CGFloat = -3, drawsRing: Bool = true) -> some View {
-        modifier(PanelStopMark(stop: s, radius: radius, inset: inset, drawsRing: drawsRing))
+    func panelStop(_ s: PanelStop, radius: CGFloat = Radius.row, inset: CGFloat = -3) -> some View {
+        modifier(PanelStopMark(stop: s, radius: radius, inset: inset))
     }
 }

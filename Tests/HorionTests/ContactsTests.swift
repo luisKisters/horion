@@ -25,7 +25,7 @@ struct ContactsTests {
         let (m, fake) = model(grants: false)
         m.allowContacts()
         #expect(m.services.contacts.access == .denied)
-        #expect(EditorRows.withoutName(m.displayed(m.event(id: "v4.wg")!.attendees)) == 2)
+        #expect(m.displayed(m.event(id: "v4.wg")!.attendees).filter { $0.name == nil && !$0.isMe }.count == 2)
         m.allowContacts()
         #expect(fake.requests == 1)     // macOS asks once
         #expect(m.toast?.text.contains("System Settings") == true)

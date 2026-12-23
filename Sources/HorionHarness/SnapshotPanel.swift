@@ -6,7 +6,7 @@ import HorionKit
 @MainActor
 enum SnapshotPanel {
     /// The editor scenes (design/mockup-v4 `preset()`). "v4-event" and "v4-delete" are in `SnapshotV4`.
-    static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-pending"]
+    static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-invite-ask", "v4-pending", "v4-more", "add-guests", "add-notes", "add-tip"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
     static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
@@ -55,7 +55,16 @@ enum SnapshotPanel {
         case "v4-calendar": open("wg"); m.openPanelMenu(.calendar)
         case "v4-reminders": open("wg"); m.openPanelMenu(.reminders)
         case "v4-guests": open("wg"); m.openPanelMenu(.guests)
-        case "v4-invite":
+        // the add strip's buttons: the row comes with the keyboard in it
+        case "add-guests": open("c3"); m.addRow(.participants)
+        case "add-notes": open("a1"); m.addRow(.notes)
+        case "add-tip":
+            // the word over an add button that has the keyboard (or the pointer)
+            _ = apply("create-event", m)
+            m.blurTick += 1; m.titleFocusPending = false
+            m.panelMenus.stop = .add(.location)
+        case "v4-more": open("wg"); m.openPanelMenuByKeyboard(.more)
+        case "v4-invite", "v4-invite-ask":
             // A new event on Saturday 18:00 with Mara and Theo, "Talk rehearsal", a Meet link made on save
             let s = m.math.date(on: m.math.addDays(DemoDataV4.weekStart, 5), minutes: 18 * 60)
             m.createEvent(start: s, end: s.addingTimeInterval(3600))
@@ -68,6 +77,7 @@ enum SnapshotPanel {
             m.addMeet()
             m.blurTick += 1
             m.titleFocusPending = false
+            if state == "v4-invite-ask" { m.deselect() }        // a click on the empty grid
             SnapshotV4.scroll(m, to: 18 * DemoDataV4.hourHeight - 160)
             return true
         case "picker-start-time": open("wg"); m.openFieldPicker(.start)
@@ -86,6 +96,7 @@ enum SnapshotPanel {
             // a macOS Calendar event: the guests are read-only and the row says why
             (m.store as? DemoStore)?.canEditParticipants = false
             open("c3")
+            m.addRow(.participants)
         case "picker-repeat": open("wg"); m.openRepeatMenu(byKeyboard: true); m.panelMenus.highlight = "rep:until"
         case "picker-zone":
             open("wg"); m.setSelectedTimeZone("America/New_York"); m.openZonePicker(byKeyboard: true); m.zoneQueryChanged("eu")
@@ -93,10 +104,10 @@ enum SnapshotPanel {
             open("wg"); m.openFieldPicker(.date)
             if let d = m.panelMenus.pickDay { m.showPickDay(m.math.addDays(d, 9)); m.panelMenus.picking = true }
         case "v4-pending":
-            // Flat dinner with Sam's iCloud address and the call removed, not sent yet: the split button's menu
+            // Flat dinner with Sam's iCloud address and the call removed, not sent yet: the foot, and the more menu with Discard changes
             open("wg")
             m.updateSelected { e in e.attendees.removeAll { $0.email == DemoDataV4.person("icloud").email }; e.conferencing = "" ; e.notes = MeetNotes.visible(e.notes).text }
-            m.openPanelMenu(.send)
+            m.openPanelMenu(.more)
         default: return false
         }
         SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)

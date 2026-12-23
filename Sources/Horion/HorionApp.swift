@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             let m = AppContext.model
             let errors = m.services.google.writeErrors      // before anything is saved or a dialog waits
+            guard Self.askAboutInvite(m) else { return Self.stay() }
             if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
             let n = m.panelState.unsent.count
             guard n > 0 else { return Self.afterWrites(m, errors: errors) }
@@ -108,6 +109,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             default: return .terminateCancel
             }
         }
+    }
+
+    /// A new event with guests: quitting asks as a click elsewhere does. False: keep editing.
+    @MainActor private static func askAboutInvite(_ m: AppModel) -> Bool {
+        if m.isDraftOpen { m.commitFields() }
+        guard let d = m.draft, m.mailsGuests(d) else { return true }
+        if case .inviteGuests? = m.overlay { m.overlay = nil }       // the same question, already open in the window
+        m.returnToDraft()
+        let a = NSAlert()
+        a.messageText = "The new event has guests"
+        a.informativeText = "Send \(EditorRows.names(d.attendees)) an invitation, or save the event without sending it."
+        a.addButton(withTitle: "Send invite")
+        a.addButton(withTitle: "Save without sending")
+        a.addButton(withTitle: "Keep editing")
+        switch a.runModal() {
+        case .alertFirstButtonReturn: m.saveDraft(notify: true)
+        case .alertSecondButtonReturn: m.saveDraft()
+        default: return false
+        }
+        return true
     }
 
     /// The new event could not be saved: go back to it, or quit and lose it.

@@ -3,7 +3,7 @@ import AppKit
 import HorionKit
 
 // The editor's menus (design/mockup-v4 `.pop`, `popHTML`, `place()`): `.surface()`, padding 4, 28 pt rows.
-// They are drawn in the window (not as NSMenus) so the calendar menu can hold the colour grid and snapshots can show them.
+// They are drawn in the window (not as NSMenus) so the pickers can hold a month and snapshots can show them.
 
 /// The layer over the whole window that draws the open menu next to its anchor. A press outside closes it. `frames` are the anchor
 /// preferences resolved in the window (RootView's `overlayPreferenceValue`): they are exact in every layout pass.
@@ -17,7 +17,8 @@ struct PanelMenuLayer: View {
     var body: some View {
         let menus = model.panelMenus
         GeometryReader { geo in
-            if let m = menus.open, let a = frames[m] {
+            // a menu of the more menu opens in its place (also when a pick gives the event a row for it)
+            if let m = menus.open, let a = (menus.fromMore ? nil : frames[m]) ?? frames[.more] {
                 ZStack(alignment: .topLeading) {
                     if m != .places && !AppModel.fieldPickers.contains(m) {
                         Color.clear.contentShape(Rectangle()).onTapGesture { model.closePanelMenu() }
@@ -45,12 +46,10 @@ struct PanelMenuLayer: View {
         case .guests: 400
         case .maps: 272
         case .places: 296
-        case .reminders: 136
-        case .availability: 84
-        case .visibility: 164
+        case .more: 232
+        case .color, .reminders: 176
+        case .availability, .visibility: 136
         case .call: 190
-        case .send, .inviteSend: 260
-        case .deleteSend: 300
         case .startTime: 64
         case .endTime: 136
         case .datePicker: 236
@@ -170,79 +169,22 @@ struct PanelMenuContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch menu {
-            case .calendar: PanelCalendarMenu()
-            case .reminders: reminders
-            case .availability: availability
-            case .visibility: visibility
-            case .maps: maps
+            case .more, .calendar, .color, .reminders, .availability, .visibility, .maps, .call: PanelChoiceList(menu: menu)
             case .places: places
-            case .call: call
             case .guests: PanelGuestMenu()
             case .startTime, .endTime: PanelTimeList(menu: menu)
             case .datePicker: PanelDatePicker()
             case .timeZone: PanelZoneList()
             case .repeats: PanelRepeatMenu()
-            case .send:
-                PopItem(danger: true, action: { model.discardUnsent() }) { Text("Discard changes") }
-                PopItem(action: { model.sendUnsent(notify: false) }) { Text("Save without sending") } end: {
-                    PanelIcon(name: .help, size: 15).help("Saves the change in Google. Nobody gets an email.")
-                }
-            case .inviteSend:
-                PopItem(action: { model.closePanelMenu(); model.saveDraft(notify: false) }) { Text("Save without sending invite") } end: {
-                    PanelIcon(name: .help, size: 15).help("Saves the event. Guests get nothing yet.")
-                }
-            case .deleteSend:
-                PopItem(action: {
-                    if case .deleteWithGuests(let id)? = model.overlay { model.deleteWithGuests(id, notify: false) }
-                }) { Text("Delete without cancellation email") } end: {
-                    PanelIcon(name: .help, size: 15).help("Guests keep the event in their calendars.")
-                }
             }
         }
-    }
-
-    private var reminders: some View {
-        let on = model.selectedEvent?.reminders ?? []
-        return ForEach(Reminders.choices, id: \.self) { r in
-            PopItem(check: on.contains(r), row: "menu:rem\(r)", action: { model.toggleReminder(r) }) {
-                Text(Reminders.label(r)).font(.textTab).lineLimit(1).fixedSize()
-            }
-        }
-    }
-
-    private var availability: some View {
-        let cur = model.selectedEvent?.availability
-        return ForEach(Availability.allCases, id: \.self) { a in
-            let key = "menu:avail:\(a.rawValue)"
-            PopItem(check: cur == a, row: key, action: {
-                model.closePanelMenu(); model.updateSelected { $0.availability = a }
-            }) { Text(PanelDetailView.availability(a)).lineLimit(1).fixedSize() }
-        }
-    }
-
-    private var visibility: some View {
-        let cur = model.selectedEvent?.visibility
-        return ForEach(EventVisibility.allCases, id: \.self) { v in
-            let key = "menu:vis:\(v.rawValue)"
-            PopItem(check: cur == v, row: key, action: {
-                model.closePanelMenu(); model.updateSelected { $0.visibility = v }
-            }) { Text(PanelDetailView.visibility(v)).lineLimit(1).fixedSize() }
-        }
-    }
-
-    @ViewBuilder private var maps: some View {
-        let loc = model.selectedEvent?.location ?? ""
-        PopSection(text: loc)
-        PopItem(action: { model.openMaps(.apple) }) { HStack(spacing: 10) { MapLogo(kind: .apple); Text("Open in Apple Maps") } }
-        PopItem(action: { model.openMaps(.google) }) { HStack(spacing: 10) { MapLogo(kind: .google); Text("Open in Google Maps") } }
-        PopSep()
-        PopItem(action: { model.copyLocation() }) { HStack(spacing: 10) { PanelIcon(name: .copy, size: 15, color: Theme.fg2); Text("Copy address") } }
     }
 
     @ViewBuilder private var places: some View {
         let q = model.panelMenus.placeQuery.trimmingCharacters(in: .whitespaces)
-        ForEach(Array(model.panelMenus.places.enumerated()), id: \.element) { i, p in
-            PopItem(alignTop: true, highlighted: i == 0, action: { model.pickPlace(p.text) }) {
+        let hl = model.panelMenus.highlight
+        ForEach(model.panelMenus.places, id: \.self) { p in
+            PopItem(alignTop: true, highlighted: hl == "menu:place:\(p.text)", action: { model.pickPlace(p.text) }) {
                 HStack(alignment: .top, spacing: 10) {
                     PanelIcon(name: .pin, size: 15).padding(.top, 1)
                     PopTwoLine(title: PanelMenuContent.highlight(p.title, q), sub: p.subtitle)
@@ -250,7 +192,7 @@ struct PanelMenuContent: View {
             }
         }
         PopSep()
-        PopItem(action: { model.pickPlace(model.panelMenus.placeQuery) }) {
+        PopItem(highlighted: hl == "menu:asis", action: { model.pickPlace(model.panelMenus.placeQuery) }) {
             HStack(spacing: 10) {
                 PanelIcon(name: .notes, size: 15)
                 Text("Use \u{201C}\(model.panelMenus.placeQuery)\u{201D} as written").foregroundStyle(Theme.fg2).lineLimit(1)
@@ -258,25 +200,46 @@ struct PanelMenuContent: View {
         }
     }
 
-    @ViewBuilder private var call: some View {
-        if model.canInventVideoLink {
-            PopItem(alignTop: true, row: "menu:meet", action: { model.addMeet() }) {
-                HStack(alignment: .top, spacing: 10) {
-                    CallLogo(kind: .meet, size: 16).padding(.top, 2)
-                    PopTwoLine(title: Text("Google Meet"), sub: model.isDraftOpen ? "Link made when you save" : "A new meeting link")
-                }
-            }
-            PopSep()
-        }
-        PopItem(row: "menu:paste", action: { model.startPastingLink() }) {
-            HStack(spacing: 10) { PanelIcon(name: .link, size: 16); Text("Paste a link\u{2026}") }
-        }
-    }
-
     /// The query in bold inside a name (mockup `hl`).
     static func highlight(_ text: String, _ q: String) -> Text {
         guard !q.isEmpty, let r = text.range(of: q, options: .caseInsensitive) else { return Text(text) }
         return Text(text[..<r.lowerBound]) + Text(text[r]).font(.textSemibold) + Text(text[r.upperBound...])
+    }
+}
+
+/// A menu that is a plain list (`PanelMenuChoice`): the same rows for the pointer and the keyboard.
+struct PanelChoiceList: View {
+    @Environment(AppModel.self) private var model
+    let menu: PanelMenu
+    var body: some View {
+        ForEach(model.panelMenuChoices(menu), id: \.key) { c in
+            if c.separated { PopSep() }
+            if let s = c.section { PopSection(text: s, indent: c.check != nil) }
+            PopItem(check: c.check, danger: c.danger, alignTop: !c.sub.isEmpty, row: c.key, action: { pick(c) }) {
+                HStack(alignment: c.sub.isEmpty ? .center : .top, spacing: 10) {
+                    if let m = c.mark { mark(m).padding(.top, c.sub.isEmpty ? 0 : 2) }
+                    PopTwoLine(title: Text(c.title).font(.textTab), sub: c.sub)
+                }
+            } end: {
+                if let v = c.value { Text(v).font(.small).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
+                if c.opens != nil { PanelIcon(name: .down, size: 12).rotationEffect(.degrees(-90)) }
+            }
+        }
+    }
+
+    /// The pointer opens the next menu without a highlighted row.
+    private func pick(_ c: PanelMenuChoice) {
+        if let m = c.opens { model.openPanelMenu(m) } else { model.pick(c) }
+    }
+
+    @ViewBuilder private func mark(_ m: PanelMenuChoice.Mark) -> some View {
+        switch m {
+        case .swatch(let hex): Circle().fill(Theme.calendarMark(hex)).frame(width: Dim.dot, height: Dim.dot)
+        case .icon(let n): PanelIcon(name: n, size: 16, color: Theme.fg2)
+        case .call(let k): CallLogo(kind: k, size: 16)
+        case .appleMaps: MapLogo(kind: .apple)
+        case .googleMaps: MapLogo(kind: .google)
+        }
     }
 }
 

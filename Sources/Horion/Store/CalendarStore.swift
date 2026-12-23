@@ -55,6 +55,9 @@ protocol CalendarStore: AnyObject {
     func canEditParticipants(calendarID: String) -> Bool
     /// Google makes a new Meet link (`conferenceData.createRequest`); the demo makes one up.
     func canCreateMeetLinks(calendarID: String) -> Bool
+    /// The reminders a new event in this calendar gets. Google has them per calendar; macOS does not say, so 10 min before, or none
+    /// for a whole day.
+    func defaultReminders(calendarID: String, allDay: Bool) -> [Int]
     /// The in-memory demo store (made-up call links, demo place suggestions, teammate overlays).
     var isDemo: Bool { get }
     /// Google instances do not carry their series' rule: the store reads it (the Repeat row asks), then reports a change.
@@ -72,6 +75,7 @@ extension CalendarStore {
     func canRespond(calendarID: String) -> Bool { canRespond }
     func canEditParticipants(calendarID: String) -> Bool { canEditParticipants }
     func canCreateMeetLinks(calendarID: String) -> Bool { isDemo }
+    func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { allDay ? [] : [10] }
     func repeats(_ event: CalendarEvent) -> Bool { occurrence(of: event, after: true) != nil || occurrence(of: event, after: false) != nil }
     @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try create(event) }
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try update(event, span: span) }
