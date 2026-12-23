@@ -196,35 +196,13 @@ extension AppModel {
     }
 
     func run(_ id: CommandID) {
+        // These replace the menu; the search keeps its field. Everything else closes it first.
+        if ![.goToDate, .searchEvents, .meetWith, .settings, .shortcuts].contains(id) { overlay = nil }
         switch id {
-        case .goToDate: openPalette(.goTo); return
-        case .searchEvents: focusColumnSearch(); return
-        case .meetWith: openPalette(.meet); return
-        case .settings: overlay = .settings; return
-        case .shortcuts: overlay = .shortcuts; return
-        default: break
-        }
-        overlay = nil
-        switch id {
-        case .newEvent: createAtNextFreeSlot()
-        case .today: goToToday(); deselect()
-        case .nextPeriod: next()
-        case .previousPeriod: previous()
-        case .viewDay: setMode(.day)
-        case .viewWeek: setMode(.week)
-        case .viewMonth: setMode(.month)
-        case .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: showDays(id.days)
-        case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
         case .toggleWeekends: settings.hideWeekends.toggle()
-        case .undo: undo()
-        case .duplicate: duplicateEvent()
-        case .copy: copyEvent()
-        case .cut: cutEvent()
-        case .paste: pasteEvent()
-        case .deleteSelected: requestDeleteSelected()
         case .fitWeek: fitHourScale()
-        case .goToDate, .searchEvents, .meetWith, .settings, .shortcuts: break
+        default: if let a = id.action { handle(a) }
         }
     }
 

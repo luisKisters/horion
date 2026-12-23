@@ -67,7 +67,7 @@ extension AppModel {
 
     /// The grid follows the keyboard: the event's day, and only as much scrolling as it takes to show it.
     func keepVisible(_ e: CalendarEvent) {
-        reveal(e.start)
+        reveal(e.start, settling: e.id != draftEventID)
         guard viewMode != .month, !e.isAllDay, let p = flatTimed.first(where: { $0.event.id == e.id }) else { return }
         showMinutes(p.startMinute, p.endMinute)
     }

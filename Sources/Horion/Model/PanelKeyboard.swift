@@ -227,7 +227,7 @@ extension AppModel {
         typealias R = ShortcutResolver
         let bare = !k.command && !k.control && !k.option
 
-        if k.option && !k.command && !k.control && !typing, let c = k.characters.lowercased().first,
+        if k.option && !k.command && !k.control && !typing, let c = k.letter.first,
            let s = PanelTabOrder.jump(c, in: panelStops) {
             jumpToPanelStop(s)
             return true

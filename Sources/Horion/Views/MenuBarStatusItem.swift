@@ -158,7 +158,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     /// ⌘J, ⌘E, ⌘C, ⌘O act on the highlighted row (or the row whose menu is open), never on the first row that has the key.
     private func rowShortcut(_ e: NSEvent) -> Bool {
-        guard let ch = e.charactersIgnoringModifiers?.lowercased(), ["j", "e", "c", "o"].contains(ch) else { return false }
+        guard case let ch = KeyInput(e).letter, ["j", "e", "c", "o"].contains(ch) else { return false }
         let sub = open.reversed().lazy.compactMap { m -> NSMenu? in
             if m.items.contains(where: { $0.representedObject is MenuBarAction }) { return m }
             if let it = m.highlightedItem, it.view is MenuBarRowView { return it.submenu }

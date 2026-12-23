@@ -18,6 +18,7 @@ extension AppModel {
         guard column != old else { return }
         if let id = selectedEventID, let e = index.event(id: id) { opened = e }
         if old == .search {
+            keyWait = nil      // its field does not come any more
             chromeState.columnQuery = ""
             chromeState.searchFocused = false
             chromeState.searchMoved = nil

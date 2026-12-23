@@ -57,10 +57,7 @@ final class KeyRouter {
         // Return still held from the title must not answer the question it opened
         if event.isARepeat, model.overlay != nil, model.overlay != .command, event.keyCode == ShortcutResolver.keyReturn || event.keyCode == ShortcutResolver.keyEnter { return true }
         if hold(event, model: model) { return true }
-        let mods = event.modifierFlags
-        let input = KeyInput(characters: event.charactersIgnoringModifiers ?? "", keyCode: event.keyCode,
-                             command: mods.contains(.command), option: mods.contains(.option),
-                             control: mods.contains(.control), shift: mods.contains(.shift))
+        let input = KeyInput(event)
         let window = event.window ?? NSApp.keyWindow
         // half-typed text (´ before e, Japanese) takes Return, Esc and the arrows itself
         if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
@@ -80,8 +77,8 @@ final class KeyRouter {
             case ShortcutResolver.keyDelete: if model.paletteBack() { return true }
             case 48: return true      // Tab stays in the field
             default:
-                if input.control && input.characters == "n" { model.movePaletteSelection(1); return true }
-                if input.control && input.characters == "p" { model.movePaletteSelection(-1); return true }
+                if input.control && input.letter == "n" { model.movePaletteSelection(1); return true }
+                if input.control && input.letter == "p" { model.movePaletteSelection(-1); return true }
             }
         }
 
@@ -96,7 +93,7 @@ final class KeyRouter {
         default: nil
         }
         if let dialog, !input.command, !input.control, !input.option {
-            let ch = input.characters.lowercased()
+            let ch = input.letter
             switch input.keyCode {
             case ShortcutResolver.keyReturn, ShortcutResolver.keyEnter: dialog.choose(); return true
             case ShortcutResolver.keyTab: dialog.move(input.shift ? -1 : 1, true); return true
@@ -122,9 +119,10 @@ final class KeyRouter {
         }
 
         guard let action = ShortcutResolver.resolve(input, textFocused: typing) else {
-            // A sheet keeps every other key from the grid underneath. Outside a field a bare character has no other
-            // meaning: swallow it rather than let it beep.
-            return (model.overlay?.isSheet == true || Self.isBareCharacter(input)) && !typing
+            // A sheet keeps every key from the grid underneath, but ⌘Q, ⌘H, ⌘W and ⌘M are the menu bar's. Outside a field a bare
+            // character has no other meaning: swallow it rather than let it beep.
+            let menuBar = input.command && input.letter.first?.isLetter == true
+            return (model.overlay?.isSheet == true && !menuBar || Self.isBareCharacter(input)) && !typing
         }
         switch model.overlay {
         case .command?:
@@ -148,5 +146,13 @@ final class KeyRouter {
     static func isBareCharacter(_ k: KeyInput) -> Bool {
         guard !k.command, !k.control, !k.option, k.characters.unicodeScalars.count == 1, let u = k.characters.unicodeScalars.first else { return false }
         return u.value >= 0x20 && u.value != 0x7F && !(0xF700...0xF8FF).contains(u.value)
+    }
+}
+
+extension KeyInput {
+    init(_ e: NSEvent) {
+        let m = e.modifierFlags
+        self.init(characters: e.charactersIgnoringModifiers ?? "", keyCode: e.keyCode, command: m.contains(.command), option: m.contains(.option),
+                  control: m.contains(.control), shift: m.contains(.shift), withCommand: e.characters(byApplyingModifiers: .command))
     }
 }
