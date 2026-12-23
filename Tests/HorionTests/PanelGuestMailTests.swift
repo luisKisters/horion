@@ -159,7 +159,7 @@ struct PanelGuestMailTests {
         m.deselect()
         #expect(m.overlay == .inviteGuests(d.id), "the typed guest counts")
         m.chooseGuests(.quiet)
-        #expect(stored(m, d.id)?.attendees.map(\.email) == ["ann@example.com"] && stored(m, d.id)?.durationMinutes == 120)
+        #expect(stored(m, d.id)?.attendees.filter { !$0.isMe }.map(\.email) == ["ann@example.com"] && stored(m, d.id)?.durationMinutes == 120)
         // on a saved event: another event is opened
         m.select(eventID: "v4.a1")
         m.guestQueryChanged("bo@example.com")

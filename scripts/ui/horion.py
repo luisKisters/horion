@@ -131,7 +131,7 @@ class Horion:
 
     def acted(self, at=None):
         """After every click or key. at: where a click must have landed."""
-        time.sleep(0.3)      # it settles before the next look
+        time.sleep(0.25)      # it settles before the next look, and no person is faster
         self.pointer = self.mac("pointer")
         if at and max(abs(a - b) for a, b in zip(at, map(int, self.pointer.split()))) > 2:
             raise Failed(f"the mouse is at {at[0]:.0f} {at[1]:.0f} after the click (it is at {self.pointer})")
@@ -140,7 +140,7 @@ class Horion:
         """A real click on an element, given by itself or by its name, or on a point."""
         p = self.middle(target)
         self.guard(p)
-        self.cua.click(*p, count, button)
+        self.cua.click(*p, count, button, behind=not self.state()["active"])
         self.acted(p)
 
     def click_menu_bar(self):

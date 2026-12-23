@@ -101,6 +101,14 @@ struct GridScrollTests {
         #expect(m.gridScroll.x == x && m.gridScroll.moving && m.visibleStart == date(m, 9, 29))
     }
 
+    /// Every day had the new event in its layout, hours below its end: seven of them for VoiceOver.
+    @Test func aNewEventIsOnlyOnItsOwnDay() {
+        let m = model()
+        let day = m.visibleDays[2]
+        m.createEvent(start: m.math.date(on: day, minutes: 600), end: m.math.date(on: day, minutes: 660))
+        #expect(m.visibleDays.filter { d in m.dayLayout(d).timed.contains { $0.event.id == m.draftEventID } } == [day])
+    }
+
     @Test func aDayKeepsItsPictureUntilItChanges() {
         let m = model()
         let mon = date(m, 9, 28), tue = date(m, 9, 29)

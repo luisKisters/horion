@@ -17,8 +17,9 @@ struct PanelMenuLayer: View {
     var body: some View {
         let menus = model.panelMenus
         GeometryReader { geo in
-            // a menu of the more menu opens in its place (also when a pick gives the event a row for it)
-            if let m = menus.open, let a = (menus.fromMore ? nil : frames[m]) ?? frames[.more] {
+            // Never over a dialog: this layer is on top of it, and would take the click that answers it.
+            // A menu of the more menu opens in its place (also when a pick gives the event a row for it)
+            if model.overlay == nil, let m = menus.open, let a = (menus.fromMore ? nil : frames[m]) ?? frames[.more] {
                 ZStack(alignment: .topLeading) {
                     if m != .places && !AppModel.fieldPickers.contains(m) {
                         Color.clear.contentShape(Rectangle()).onTapGesture { model.closePanelMenu() }

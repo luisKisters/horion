@@ -58,7 +58,7 @@ struct AllDayView: View {
                     }
                     .buttonStyle(.plain)
                     .onHover { hoverToggle = $0 }
-                    .help(expanded ? "Collapse all-day section" : "Expand all-day section")
+                    .named(expanded ? "Collapse all-day section" : "Expand all-day section")
                     .padding(.trailing, Self.labelInset - 4)
                 }
             }
