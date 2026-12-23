@@ -26,7 +26,8 @@ def check(app):
     app.click(dinner)
     app.keys("cmd+k")
     app.type("month")      # it went into the title of the open event
-    app.until("the menu has the word", lambda: "month" in app.fields() and "Flat dinner" in app.fields())
+    app.until("the menu has the word", lambda: "month" in app.fields())
     app.keys("enter")
+    app.opened("Flat dinner")      # its title is as it was; behind the open menu nothing has a name
     app.see("October 2026", "text")
     app.see("Flat dinner, Sun Oct 25, 19:00–20:00")

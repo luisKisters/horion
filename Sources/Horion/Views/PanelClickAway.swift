@@ -20,7 +20,7 @@ final class PanelClickAway {
                     model.settleDraft()
                 }
                 if let model = self?.model, let w = event.window, !(w is NSPanel), let content = w.contentView {
-                    Self.closesPicker(at: event.locationInWindow, in: content.bounds.size, model: model)
+                    Self.pressed(at: event.locationInWindow, in: content.bounds.size, model: model)
                 }
             }
             return event
@@ -28,10 +28,15 @@ final class PanelClickAway {
     }
 
     /// A field's picker has no click-catcher (its field must take the press): a press outside it and outside its field closes it.
-    static func closesPicker(at point: CGPoint, in size: CGSize, model: AppModel) {
+    /// A press on the field that still has the keyboard, after a pick or Esc closed the picker, opens it again.
+    static func pressed(at point: CGPoint, in size: CGSize, model: AppModel) {
         let menus = model.panelMenus
-        guard let m = menus.open, AppModel.fieldPickers.contains(m) else { return }
         let p = CGPoint(x: point.x, y: size.height - point.y)
+        if menus.open == nil, model.overlay == nil, let f = menus.stop?.focus, let m = model.fieldPicker(f), menus.frames[m]?.contains(p) == true {
+            model.openFieldPicker(f)
+            return
+        }
+        guard let m = menus.open, AppModel.fieldPickers.contains(m) else { return }
         if menus.menuFrame.contains(p) || menus.frames[m]?.contains(p) == true { return }
         model.closePanelMenu()
     }
