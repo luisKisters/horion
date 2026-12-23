@@ -33,7 +33,16 @@ if [ ${#FLAGS[@]} -gt 0 ]; then
   swift build "${FLAGS[@]}" > artifacts/tmp/harness-build.log 2>&1 || { grep -E "error:" artifacts/tmp/harness-build.log | sort -u | head -20 || true; echo "the harness build failed (full log: artifacts/tmp/harness-build.log)"; exit 1; }
   BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/HorionHarness"
 else
-  BIN=build/Horion.app/Contents/MacOS/Horion
+  # Through `open`, so that macOS sees Horion as its own app. Started directly it counts as a part of the terminal, and
+  # macOS hides its menu bar item, also later for the installed Horion, when the terminal is off in System Settings, Menu Bar.
+  APP="$PWD/build/Horion.app"
+  [ -d "$APP" ] || { echo "$APP not found: run scripts/app.sh --build ..."; exit 1; }
+  mkdir -p artifacts/tmp; LOG="$PWD/artifacts/tmp/app.log"; : > "$LOG"
+  # `open` ends at the time limit or on ⌃C, Horion does not: stop it, and wait until it is gone. Then show what it printed.
+  HORION="^$(printf %s "$APP/Contents/MacOS/Horion" | sed 's/[][\.*^$+?(){}|]/\\&/g')( |\$)"
+  trap 'while pkill -f "$HORION"; do sleep 0.2; done; cat "$LOG"' EXIT
+  perl -e 'alarm shift; exec @ARGV' 900 open -n -W --stdout "$LOG" --stderr "$LOG" "$APP" --args "$@"
+  exit
 fi
 [ -x "$BIN" ] || { echo "$BIN not found: run scripts/app.sh --build ..."; exit 1; }
 # A new process, not `exec`: the speed check counts from the start of its process, and this one is as old as the build above.
