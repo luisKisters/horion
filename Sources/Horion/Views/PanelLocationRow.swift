@@ -20,7 +20,7 @@ struct PanelLocationRow: View {
                 if open == .places, let first = model.panelMenus.places.first { model.pickPlace(first.text) } else { model.movePanelStop(1) }
             }
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-            .editorField(focused: focused && open != .maps, editable: canEdit || !e.location.isEmpty, key: "field:location", held: open == .maps)
+            .editorField(focused: focused && open != .maps, editable: canEdit || !e.location.isEmpty, held: open == .maps)
             .panelStop(.place)
             .panelMenuAnchor(.maps)
             .panelMenuAnchor(.places)

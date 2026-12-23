@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import HorionKit
+@testable import Horion
 
 /// The meeting notifications (design/mockup-v23) on a plain desk: "meeting-alerts" in Dark, "meeting-alerts-paper" in Paper.
 /// Top: a Meet call in 1 min (Join, the ⌃⌘J cap). Then a Zoom call that started 4 min ago (Join, not answered), and a Teams call
@@ -10,7 +11,7 @@ enum SnapshotMeetingAlerts {
     static let screens = ["meeting-alerts", "meeting-alerts-paper"]
 
     /// `paper`: the `~paper` suffix (`meeting-alerts~paper` is the same as `meeting-alerts-paper`).
-    static func run(_ state: String, _ m: AppModel, _ o: LaunchOptions, out: String, paper forcePaper: Bool = false) -> Int32? {
+    static func run(_ state: String, _ m: AppModel, _ o: HarnessOptions, out: String, paper forcePaper: Bool = false) -> Int32? {
         guard screens.contains(state) else { return nil }
         let paper = forcePaper || state.hasSuffix("paper")
         if paper { m.settings.appearance = .light }

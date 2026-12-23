@@ -1,5 +1,6 @@
 import AppKit
 import HorionKit
+@testable import Horion
 
 /// Snapshot states of the v4 mockup scenes (design/mockup-v4/index.html `preset()`), rendered on the v4 fixture (the demo data)
 /// so they compare one to one with design/mockup-v4/shots. `SnapshotStates.apply` falls through to this for names it does not know.

@@ -55,7 +55,7 @@ struct PanelCallRow: View {
                     Text(EditorRow.call.placeholder!).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .editorField(focused: false, editable: true, key: "field:call", held: model.panelMenus.open == .call)
+                .editorField(focused: false, editable: true, held: model.panelMenus.open == .call)
                 .panelStop(.addCall)
                 .panelMenuAnchor(.call)
             } else {
@@ -72,15 +72,13 @@ struct JoinBigButton: View {
     let action: () -> Void
     @State private var hover = false
     var body: some View {
-        let h = hover || HoverProbe.shared.target == "joinbig"
         Button(action: action) {
-            JoinFillLabel(call: call, hot: h)
+            JoinFillLabel(call: call, hot: hover)
         }
         .buttonStyle(PressStyle(scale: 0.98))
         .onHover { hover = $0 }
-        .animation(Motion.fast, value: h)
+        .animation(Motion.fast, value: hover)
         .help("Join \(call.name)  \u{2318}J")
-        .tourAnchor("joinbig")
     }
 }
 
@@ -131,7 +129,7 @@ struct LinkField: View {
                 .onSubmit { if !commit(text) { text = value }; model.movePanelStop(1) }
                 .panelPlaceholder("Meeting link", when: text.isEmpty, font: .text)
                 .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                .editorField(focused: focused, editable: editable, key: "field:link")
+                .editorField(focused: focused, editable: editable)
                 .panelStop(.link)
                 .padding(.trailing, 8)
             if unsentAdded { UnsentDot(removed: false) }

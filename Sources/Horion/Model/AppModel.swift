@@ -4,7 +4,7 @@ import SwiftUI
 import Observation
 import HorionKit
 
-/// Main-thread delayed call on a common-mode Timer. (GCD `asyncAfter` on the main queue cannot run while the headless drivers
+/// Main-thread delayed call on a common-mode Timer. (GCD `asyncAfter` on the main queue cannot run while the the harness and tests
 /// pump a nested run loop from inside a main-queue block, and a Timer also keeps firing while menus track events.)
 @MainActor
 func after(_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) {
@@ -157,7 +157,7 @@ final class AppModel {
         // The overlap layout works in points: lay the days out again when the columns change width.
         didSet { if abs(gridGeometry.blockWidth - oldValue.blockWidth) >= 1 { reload() } }
     }
-    /// Frame of the scrolling grid in window coordinates (top-left origin) and its scroll offset. Published by the view; used by the walkthrough to aim real mouse events.
+    /// Frame of the scrolling grid in window coordinates (top-left origin) and its scroll offset. Published by the view.
     var gridViewport = CGRect.zero
     var gridScrollY: CGFloat = 0
     var press: GridPress?

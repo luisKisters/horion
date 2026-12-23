@@ -49,7 +49,7 @@ final class Services {
         googleNamesVersion += 1
     }
 
-    /// The services for a run: the real ones for the app, fakes for `--demo`, snapshots, tours and tests.
+    /// The services for a run: the real ones for the app, fakes for `--demo`, snapshots and tests.
     static func make(_ o: LaunchOptions) -> Services {
         // Real Contacts only inside the app bundle (the usage description lives in its Info.plist): never in `swift test` or `swift run`.
         if o.demo || !Bundle.main.bundlePath.hasSuffix(".app") { return demo() }

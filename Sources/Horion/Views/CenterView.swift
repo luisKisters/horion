@@ -43,7 +43,7 @@ struct ToolbarView: View {
         let right = model.rightColumnVisible
         HStack(spacing: 10) {
             if !model.sidebarVisible {
-                ChromeIconButton(icon: .side, probe: "showSidebar", help: "Show sidebar  \u{2318}B") { model.toggleSidebar() }
+                ChromeIconButton(icon: .side, help: "Show sidebar  \u{2318}B") { model.toggleSidebar() }
             }
             HeaderTitle()
             ForEach(model.shownTeammates) { MateChip(mate: $0).fixedSize() }
@@ -51,11 +51,11 @@ struct ToolbarView: View {
             ViewTabs()
             // `.nav`: gap 4.
             HStack(spacing: 4) {
-                ChromeIconButton(icon: .left, probe: "prev", help: "Previous \(unit)  K") { model.previous() }
+                ChromeIconButton(icon: .left, help: "Previous \(unit)  K") { model.previous() }
                 TodayButton()
-                ChromeIconButton(icon: .right, probe: "next", help: "Next \(unit)  J") { model.next() }
+                ChromeIconButton(icon: .right, help: "Next \(unit)  J") { model.next() }
             }
-            ChromeIconButton(icon: .sideRight, on: !right, probe: "togRight",
+            ChromeIconButton(icon: .sideRight, on: !right,
                              help: "\(right ? "Hide" : "Show") right column  \u{2325}\u{2318}I") { model.toggleRightColumn() }
         }
         .padding(.leading, model.sidebarVisible ? ChromeDim.headerLeading : ChromeDim.headerInsetNoSidebar).padding(.trailing, ChromeDim.headerTrailing)
@@ -66,7 +66,7 @@ struct ToolbarView: View {
 /// "Today": a Secondary `HButton` on the header (Window).
 struct TodayButton: View {
     @Environment(AppModel.self) private var model
-    var body: some View { HButton(title: "Today", kind: .secondary, probe: "today", help: "Go to today  T") { model.goToToday() } }
+    var body: some View { HButton(title: "Today", kind: .secondary, help: "Go to today  T") { model.goToToday() } }
 }
 
 /// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg3, line 24. In week and day view its tooltip is the ISO week.
@@ -122,7 +122,6 @@ struct MateChip: View {
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .help("Hide \(mate.name)\u{2019}s calendar")
-        .tourAnchor("chip:mate")
     }
 }
 

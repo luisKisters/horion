@@ -39,7 +39,7 @@ struct GhostButton: View {
     var key: String?
     let action: () -> Void
     var body: some View {
-        HButton(title: title, kind: .ghost, keys: key.map { [$0] } ?? [], probe: "btn:\(title)", action: action).tourAnchor("btn:\(title)")
+        HButton(title: title, kind: .ghost, keys: key.map { [$0] } ?? [], action: action)
     }
 }
 
@@ -47,7 +47,7 @@ struct GhostButton: View {
 struct PlainButton: View {
     let title: String
     let action: () -> Void
-    var body: some View { HButton(title: title, kind: .secondary, probe: "btn:\(title)", action: action).tourAnchor("btn:\(title)") }
+    var body: some View { HButton(title: title, kind: .secondary, action: action) }
 }
 
 /// `.split`: one button (`Dim.button`) in two parts: the action, and a chevron (28 wide, a 25 % line between) that opens its menu.
@@ -65,13 +65,12 @@ struct SplitButton: View {
     var body: some View {
         let fill = red ? Theme.danger : Theme.act, hoverFill = red ? Theme.dangerHover : Theme.actHover
         let ink = red ? Theme.onDanger : Theme.onAct
-        let ha = hoverA || HoverProbe.shared.target == "split:\(title)"
-        let hb = hoverB || HoverProbe.shared.target == "split:\(menu.rawValue)" || model.panelMenus.open == menu
+        let hb = hoverB || model.panelMenus.open == menu
         HStack(spacing: 0) {
             Button(action: action) {
                 Text(title).font(.textSemibold).foregroundStyle(ink)
                     .padding(.horizontal, 12).frame(maxHeight: .infinity)
-                    .background(ha ? hoverFill : .clear)
+                    .background(hoverA ? hoverFill : .clear)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(help)

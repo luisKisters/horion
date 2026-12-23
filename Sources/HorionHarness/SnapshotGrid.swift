@@ -1,5 +1,6 @@
 import AppKit
 import HorionKit
+@testable import Horion
 
 /// Snapshot states of the GRID area on the demo week (views, appearance, hour height, creating by drag). `SnapshotStates.apply` falls
 /// through to this for names it does not know.
@@ -16,14 +17,12 @@ enum SnapshotGrid {
         // state has week numbers on in the mini month).
         case "v11-week": m.settings.showWeekNumbers = true; SnapshotV4.scroll(m, to: DemoDataV11.scroll)
         case "v11-week-paper": m.settings.appearance = .light; m.settings.showWeekNumbers = true; SnapshotV4.scroll(m, to: DemoDataV11.scroll)
-        // v5 I chrome states (v8 decisions D, E): Family hidden (dimmed, eye-slash), iCloud folded (chevron right, "2"), the
-        // pointer on Work (its eye); and the week with the right column hidden (the header button stays lit).
+        // v5 I chrome states (v8 decisions D, E): Family hidden (dimmed, eye-slash), iCloud folded (chevron right, "2"); and the week with the right column hidden (the header button stays lit).
         case "v11-sidebar", "v11-sidebar-paper":
             if state.hasSuffix("paper") { m.settings.appearance = .light }
             m.settings.showWeekNumbers = true
             let cals = m.store.accounts.flatMap(\.calendars)
             if let family = cals.first(where: { $0.title == "Family" }) { m.toggleCalendar(family.id) }
-            if let work = cals.first(where: { $0.title == "Work" }) { HoverProbe.shared.target = "cal:\(work.id)" }
             if let icloud = m.store.accounts.first(where: { AccountName.display($0.name) == "iCloud" }) { m.toggleGroup(icloud.id) }
             SnapshotV4.scroll(m, to: DemoDataV11.scroll)
         case "v11-right-hidden": m.settings.showWeekNumbers = true; m.toggleRightColumn(); SnapshotV4.scroll(m, to: DemoDataV11.scroll)

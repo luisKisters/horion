@@ -34,7 +34,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
-                ChromeIconButton(icon: .side, small: true, rail: true, probe: "hideSidebar", help: "Hide sidebar  \u{2318}B") { model.toggleSidebar() }
+                ChromeIconButton(icon: .side, small: true, rail: true, help: "Hide sidebar  \u{2318}B") { model.toggleSidebar() }
             }
             .frame(height: SidebarDim.topRow)
             .padding(.bottom, Space.m)
@@ -347,13 +347,12 @@ struct AccountSection: View {
     let account: CalendarAccount
     @State private var hover = false
     var body: some View {
-        let hot = hover || HoverProbe.shared.target == "acct:\(account.id)"
         let closed = model.collapsedGroups.contains(account.id)
         let hidden = account.calendars.filter { model.hiddenCalendars.contains($0.id) }.count
         VStack(alignment: .leading, spacing: 0) {
             Button { model.toggleGroup(account.id) } label: {
                 HStack(spacing: Space.xs) {
-                    Text(AccountName.display(account.name)).font(.label).tracking(TypeTrack.label).foregroundStyle(hot ? Theme.fg : Theme.fg3)
+                    Text(AccountName.display(account.name)).font(.label).tracking(TypeTrack.label).foregroundStyle(hover ? Theme.fg : Theme.fg3)
                         .lineLimit(1).truncationMode(.tail)
                     if closed {
                         Text("\(account.calendars.count)" + (hidden > 0 ? " \u{00B7} \(hidden) hidden" : "")).font(.textTab).tracking(TypeTrack.text)
@@ -362,7 +361,7 @@ struct AccountSection: View {
                     ChromeIcon(name: .down, size: 12, color: Theme.fg3)
                         .rotationEffect(.degrees(closed ? -90 : 0))
                         .frame(width: 16, height: 16)
-                        .opacity(hot || closed ? 1 : 0).padding(.leading, 2)
+                        .opacity(hover || closed ? 1 : 0).padding(.leading, 2)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, SidebarDim.rowLeading).padding(.trailing, SidebarDim.rowTrailing)
@@ -378,7 +377,7 @@ struct AccountSection: View {
                 ForEach(account.calendars) { CalendarRow(cal: $0) }
             }
         }
-        .animation(Motion.base, value: hot)
+        .animation(Motion.base, value: hover)
         .animation(Motion.base, value: closed)
     }
 }
@@ -395,8 +394,6 @@ struct CalendarRow: View {
     var body: some View {
         let dark = scheme == .dark
         let off = model.hiddenCalendars.contains(cal.id)
-        let hot = hover || HoverProbe.shared.target == "cal:\(cal.id)"
-        let eyeHot = hoverEye || HoverProbe.shared.target == "eye:\(cal.id)"
         let mark = Palettes.cc(cal.colorHex, dark: dark)
         let help = "\(off ? "Show" : "Hide") \(cal.title)"
         HStack(spacing: SidebarDim.squareGap) {
@@ -411,24 +408,24 @@ struct CalendarRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(cal.title + (off ? " \u{00B7} hidden" : "") + (cal.icon == .feed ? " \u{00B7} read-only feed" : "") + (cal.isDefault ? " \u{00B7} default" : ""))
             Button { model.toggleCalendar(cal.id) } label: {
-                ChromeIcon(name: off ? .eyeOff : .eye, size: 15, color: eyeHot ? Theme.fg : Theme.fg3)
+                ChromeIcon(name: off ? .eyeOff : .eye, size: 15, color: hoverEye ? Theme.fg : Theme.fg3)
                     .frame(width: Dim.iconButtonSmall, height: Dim.iconButtonSmall)
-                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(eyeHot ? Theme.eyeHover : .clear))
+                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(hoverEye ? Theme.eyeHover : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hoverEye = $0 }
-            .opacity(hot || off ? 1 : 0)
+            .opacity(hover || off ? 1 : 0)
             .help(help)
         }
         .padding(.leading, SidebarDim.rowLeading).padding(.trailing, SidebarDim.rowTrailing)
         .frame(height: SidebarDim.row)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hot ? Theme.hoverRail : Color.clear))
+        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover ? Theme.hoverRail : Color.clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .padding(.horizontal, -SidebarDim.rowOutset)
-        .animation(Motion.fast, value: hot)
-        .animation(Motion.fast, value: eyeHot)
+        .animation(Motion.fast, value: hover)
+        .animation(Motion.fast, value: hoverEye)
     }
 }
 
@@ -438,20 +435,19 @@ struct SidebarFoot: View {
     @Environment(AppModel.self) private var model
     @State private var hover = false
     var body: some View {
-        let hot = hover || HoverProbe.shared.target == "settings"
         Button { model.overlay = .settings } label: {
             HStack(spacing: Space.m) {
-                Text("Settings").font(.text).tracking(TypeTrack.text).foregroundStyle(hot ? Theme.fg : Theme.fg2)
+                Text("Settings").font(.text).tracking(TypeTrack.text).foregroundStyle(hover ? Theme.fg : Theme.fg2)
                 Spacer(minLength: 0)
                 Keycaps(keys: ["\u{2318}", ","])
             }
             .padding(.horizontal, SidebarDim.rowOutset).frame(height: Dim.row)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(hot ? Theme.hoverRail : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover ? Theme.hoverRail : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .animation(Motion.fast, value: hot)
+        .animation(Motion.fast, value: hover)
         .help("Settings  \u{2318},")
     }
 }

@@ -101,7 +101,6 @@ struct GuestRow: View {
 
     var body: some View {
         let key = "guest:\(a.isMe ? "me" : (a.email.isEmpty ? a.label : a.email))"
-        let h = hover || HoverProbe.shared.target == key
         // expanded per event: another event's "me" row never opens by itself
         let open = model.panelMenus.expandedGuest == "\(eventID)|\(key)"
         // the name from Contacts or Google when the event has none (display only: the stored guest keeps its bare address)
@@ -129,7 +128,7 @@ struct GuestRow: View {
             }
             Spacer(minLength: 0)
             if gone || added { UnsentDot(removed: gone) }
-            if h {
+            if hover {
                 HStack(spacing: 0) {
                     if gone {
                         PanelIconButton(icon: .history) { model.restoreGuest(a) }.help("Keep this guest")
@@ -148,11 +147,10 @@ struct GuestRow: View {
         }
         .padding(.leading, 8).padding(.vertical, 2)
         .frame(minHeight: 28)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(h ? Theme.hoverRail : Color.clear))
+        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover ? Theme.hoverRail : Color.clear))
         .padding(.leading, -8)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .tourAnchor(key)
     }
 }
 
@@ -186,7 +184,7 @@ struct NoGuestsCard: View {
             Button { model.openAccountsForGuests() } label: {
                 Text("Open Accounts").font(.smallMedium).foregroundStyle(Theme.fg)
                     .padding(.horizontal, 8).frame(height: 24)
-                    .background(HoverFill(key: "field:guestsGoogle", on: true, fill: Theme.bg3, radius: Radius.small))
+                    .background(HoverFill(on: true, fill: Theme.bg3, radius: Radius.small))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -197,7 +195,6 @@ struct NoGuestsCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
         .padding(.leading, -10)
-        .tourAnchor("guests:eventkit")
     }
 }
 
@@ -215,11 +212,10 @@ struct NameHint: View {
             }
             .font(.small)
             .padding(.horizontal, 8).frame(height: 32)
-            .background(HoverFill(key: "namehint"))
+            .background(HoverFill())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.leading, -8).padding(.top, 4)
-        .tourAnchor("namehint")
     }
 }

@@ -2,6 +2,16 @@ import SwiftUI
 import AppKit
 import HorionKit
 
+let launchOptions = LaunchOptions.parse(CommandLine.arguments)
+
+/// Starts Horion. The app target (Sources/HorionApp) holds nothing else, so the harness and the tests can link everything here.
+@MainActor
+public func runHorion() {
+    Typeface.register()
+    if !launchOptions.demo { LegacyMigration.run() }
+    HorionApp.main()
+}
+
 /// Process-wide singletons for the real app (the model is shared by the main window and the menu bar item).
 @MainActor
 enum AppContext {
@@ -28,7 +38,7 @@ struct HorionApp: App {
                     guard launchOptions.printLaunch else { return }
                     // Two run-loop turns later the first frame has been laid out and committed.
                     DispatchQueue.main.async { DispatchQueue.main.async {
-                        let ms = Date().timeIntervalSince(Perf.processStart()) * 1000
+                        let ms = Date().timeIntervalSince(LaunchOptions.processStart) * 1000
                         print(String(format: "launch to interactive window: %.0f ms", ms))
                         let fr = NSApp.windows.first { !($0 is NSPanel) }?.firstResponder
                         print("first responder: \(fr.map { String(describing: type(of: $0)) } ?? "none")")

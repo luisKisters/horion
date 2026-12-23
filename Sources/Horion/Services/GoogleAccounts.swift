@@ -170,7 +170,7 @@ final class GoogleAccounts {
         }
     }
 
-    /// Headless tours and snapshots: sam.rivera@example.com, answered by `DemoGoogleServer` through a fake HTTP client.
+    /// Demo runs and snapshots: sam.rivera@example.com, answered by `DemoGoogleServer` through a fake HTTP client.
     @discardableResult
     func connectDemo(server: DemoGoogleServer = DemoGoogleServer()) -> GoogleStore {
         let client = server.client
@@ -218,7 +218,7 @@ final class GoogleAccounts {
 
     var stores: [GoogleStore] { composite?.google ?? [] }
 
-    /// Tests and tours: every request has come back.
+    /// Tests: every request has come back.
     var isIdle: Bool { stores.allSatisfy { $0.inFlight == 0 } }
     /// A write to Google is still on the way (quit waits for it).
     var isWriting: Bool { stores.contains { $0.isWriting } }

@@ -43,12 +43,11 @@ final class PanelMenuState {
     /// "Paste a link…" was chosen: the call row shows a link field.
     var pastingLink = false
 
-    /// Frames (window points, top-left origin) of the editor's rows and controls by name: "menu.<menu>" for the control a menu
-    /// opens from, the rest for the walkthrough to point at. Written by `PanelMenuLayer` from the anchor preferences; not observed.
-    @ObservationIgnored var frames: [String: CGRect] = [:]
+    /// Frames (window points, top-left origin) of the control each menu opens from. Written by `PanelMenuLayer`; not observed.
+    @ObservationIgnored var frames: [PanelMenu: CGRect] = [:]
     /// The open menu's own frame (window points, top-left origin), for a press outside a field's picker.
     @ObservationIgnored var menuFrame: CGRect = .zero
-    /// A field the editor should focus (the walkthrough, and "Paste a link…").
+    /// A field the editor should focus ("Paste a link…").
     var focusRequest: PanelFocus?
     var focusTick = 0
     /// Where the keyboard is in the panel (`PanelTabOrder`): a text field, or a switch, button or menu that shows the focus ring.

@@ -4,6 +4,12 @@ import HorionKit
 import CoreText
 @testable import Horion
 
+/// The event with this title on a day of the visible week (0 = Monday).
+@MainActor
+func timed(_ m: AppModel, _ title: String, day: Int) -> CalendarEvent? {
+    m.layout.timed[day].first { $0.event.title == title }?.event
+}
+
 @MainActor
 func makeModel() -> AppModel {
     let o = LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"])

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests what the tours cannot reach, with real key presses and real clicks: the global shortcuts (the app, menu and
+# Tests the app with real key presses and real clicks: the global shortcuts (the app, menu and
 # Join keys), the real menu bar menu, and clicks on the menu bar item, a menu row and an event in the window.
 # It starts the built app on demo data, presses keys and clicks through cua-driver, looks at the app's windows from
 # outside the app, and quits it. Takes about a minute.

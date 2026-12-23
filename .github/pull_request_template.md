@@ -4,10 +4,10 @@
 <!-- What Luis will see or notice. -->
 
 ## Before and after
-<!-- A screenshot for a change Luis can see. A video when motion matters: scripts/pr-video.sh <tour>. -->
+<!-- A screenshot for a change Luis can see. A video when motion matters. -->
 
 ## How it was checked
-<!-- The result of verify.sh, the tours you ran, what the reviewing agent found, and what was not tested. -->
+<!-- The result of verify.sh, what the reviewing agent found, and what was not tested. -->
 
 ## Try it yourself
 <!-- Only for a ticket of a project: 3 to 5 things to try by hand. -->

@@ -609,7 +609,7 @@ final class GoogleStore: CalendarStore {
         after(0.5) { [weak self] in self?.sync() }
     }
 
-    /// Work outside the store that the tests and tours wait for (the People API read).
+    /// Work outside the store that the tests wait for (the People API read).
     func track(_ d: Int) { inFlight += d; tracked += d }
     private var tracked = 0
 

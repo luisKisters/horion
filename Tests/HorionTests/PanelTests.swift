@@ -29,7 +29,7 @@ struct PanelTests {
         #expect(PanelText.until(12) == "in 12 min" && PanelText.until(125) == "in 2h 5m")
         #expect(PanelText.initials("Sam Okafor") == "SO" && PanelText.initials("mateo.alvarez@northwind.example.com") == "MA")
         #expect(PanelText.place("Halden College, North Campus,\n12 Example Street") == "Halden College, North Campus")
-        let hours = SnapshotStates.find(m, "Office hours", day: 3)!
+        let hours = timed(m, "Office hours", day: 3)!
         #expect(PanelText.repeats(hours, m.fmt) == "Weekly on Thu")
     }
 
@@ -63,7 +63,7 @@ struct PanelTests {
 
     @Test func timeAndDateFields() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Deep work", day: 3)!       // 08:00-09:30
+        let e = timed(m, "Deep work", day: 3)!       // 08:00-09:30
         m.select(eventID: e.id)
         m.setSelectedStart(TimeParser.parse("3pm")!)
         #expect(m.fmt.time(m.selectedEvent!.start) == "15:00" && m.selectedEvent!.durationMinutes == 90)
@@ -82,7 +82,7 @@ struct PanelTests {
 
     @Test func emptyRowsArePresentWithoutAddChips() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Pitch rehearsal", day: 4)!
+        let e = timed(m, "Pitch rehearsal", day: 4)!
         m.select(eventID: e.id)
         // v4: no "+ Place" chips; the empty location and notes rows are there with their placeholders
         let rows = EditorRows.rows(m.editorContext(e))

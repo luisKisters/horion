@@ -1,7 +1,7 @@
 import Foundation
 import HorionKit
 
-/// In-memory store used for `--demo`, tests, snapshots, the walkthrough and perf runs: the design/mockup-v4 week (`DemoDataV4`).
+/// In-memory store used for `--demo`, tests, snapshots and perf runs: the design/mockup-v4 week (`DemoDataV4`).
 @MainActor
 final class DemoStore: CalendarStore {
     private(set) var accounts: [CalendarAccount]

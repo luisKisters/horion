@@ -13,7 +13,7 @@ struct PanelCalendarMenu: View {
                 if !cals.isEmpty {
                     PopSection(text: AccountName.display(a.name), indent: true)
                     ForEach(cals) { c in
-                        PopItem(check: e.calendarID == c.id, key: "menu:cal:\(c.id)", highlighted: model.panelMenus.highlight == "menu:cal:\(c.id)",
+                        PopItem(check: e.calendarID == c.id, highlighted: model.panelMenus.highlight == "menu:cal:\(c.id)",
                                 action: { model.setSelectedCalendar(c.id) }) {
                             HStack(spacing: 10) {
                                 RoundedRectangle(cornerRadius: Radius.swatch).fill(Theme.calendarMark(c.colorHex)).frame(width: 12, height: 12)
@@ -69,6 +69,5 @@ struct SwatchGrid: View {
         }
         .buttonStyle(.plain)
         .help(name)
-        .tourAnchor("swatch:\(hex ?? "none")")
     }
 }

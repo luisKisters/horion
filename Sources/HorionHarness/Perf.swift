@@ -1,27 +1,18 @@
 import AppKit
 import SwiftUI
 import HorionKit
-import Darwin
+@testable import Horion
 
 @MainActor
 enum Perf {
-    static func processStart() -> Date {
-        var kp = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
-        sysctl(&mib, 4, &kp, &size, nil, 0)
-        let tv = kp.kp_proc.p_un.__p_starttime
-        return Date(timeIntervalSince1970: Double(tv.tv_sec) + Double(tv.tv_usec) / 1_000_000)
-    }
-
     static func percentile(_ v: [Double], _ p: Double) -> Double {
         let s = v.sorted()
         return s[min(s.count - 1, Int(Double(s.count) * p))]
     }
 
-    static func run(_ o: LaunchOptions) -> Int32 {
+    static func run(_ o: HarnessOptions) -> Int32 {
         Motion.forcedInstant = true      // layout + render cost is measured with animations off; animated cost is reported separately
-        let t0 = processStart()
+        let t0 = LaunchOptions.processStart
         print(String(format: "  (perf started %.0f ms after process start)", Date().timeIntervalSince(t0) * 1000))
         // Cold launch: normal demo data, model + window + first frame, measured from process start.
         let coldModel = HeadlessRunner.makeModel(o)

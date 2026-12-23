@@ -209,8 +209,7 @@ private struct EventsLayer: View {
     }
 }
 
-/// Single gesture surface for the whole grid. The gesture only forwards points to the model; the walkthrough
-/// drives the very same model entry points.
+/// Single gesture surface for the whole grid. The gesture only forwards points to the model.
 private struct GridGestureLayer: View {
     @Environment(AppModel.self) private var model
     let g: GridGeometry

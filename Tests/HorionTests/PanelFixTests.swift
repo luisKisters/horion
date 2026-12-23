@@ -110,7 +110,7 @@ struct PanelFixTests {
         let m = makeModel()
         let e = draft(m)
         m.updateSelected { $0.title = "Titled" }
-        let other = SnapshotStates.find(m, "Club committee", day: 3)!
+        let other = timed(m, "Club committee", day: 3)!
         m.select(eventID: other.id)
         #expect(m.draftEventID == nil && inStore(m, e.id) && m.selectedEventID == other.id)
     }
@@ -158,7 +158,7 @@ struct PanelFixTests {
 
     @Test func refusedTimesAndDates() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         let before = m.selectedEvent!
         #expect(TimeParser.parse("9:5") == nil && TimeParser.parse("25") == nil)
@@ -171,7 +171,7 @@ struct PanelFixTests {
 
     @Test func aDateWithoutYearKeepsTheEventsYear() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         #expect(m.setSelectedDay("2026-01-06"))
         #expect(m.setSelectedDay("Tue 13 Jan"))
@@ -187,7 +187,7 @@ struct PanelFixTests {
         #expect(PanelText.videoLink("call me") == nil && PanelText.videoLink("zoom") == nil && PanelText.videoLink("ftp://x.com") == nil)
         let m = makeModel()
         #expect(m.canInventVideoLink)
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         #expect(!m.setVideoLink("tomorrow"))
         #expect(m.setVideoLink("zoom.us/j/42") && m.selectedEvent?.conferencing == "https://zoom.us/j/42")
