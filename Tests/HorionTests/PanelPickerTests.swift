@@ -23,6 +23,20 @@ struct PanelPickerTests {
         m.panelFieldFocusChanged(f)
     }
 
+    /// A pick closes the list and the field keeps the keyboard: a click on that field opens it again.
+    @Test func aClickOnTheFieldOpensItsListAgain() {
+        let m = makeModelV4(), window = CGSize(width: 1000, height: 700)
+        _ = open(m)
+        focus(m, .date)
+        m.panelMenus.frames[.datePicker] = CGRect(x: 800, y: 100, width: 60, height: 20)
+        m.pickDate(m.math.addDays(m.now, 1))
+        #expect(m.panelMenus.open == nil)
+        PanelClickAway.pressed(at: CGPoint(x: 100, y: 590), in: window, model: m)
+        #expect(m.panelMenus.open == nil, "a click elsewhere does not")
+        PanelClickAway.pressed(at: CGPoint(x: 830, y: 590), in: window, model: m)
+        #expect(m.panelMenus.open == .datePicker)
+    }
+
     // MARK: Times
 
     @Test func timeSlots() {
