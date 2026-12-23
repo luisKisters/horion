@@ -6,7 +6,7 @@ import HorionKit
 /// through to this for names it does not know.
 @MainActor
 enum SnapshotGrid {
-    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "month-more", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed", "scrolled", "month-scrolled"]
+    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "month-more", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed", "scrolled", "month-scrolled", "month-drag"]
     /// States drawn in Paper: `HeadlessRunner` switches the window to light for them.
     static let paper: Set<String> = ["light-week", "month-light", "v11-week-paper"]
 
@@ -37,6 +37,16 @@ enum SnapshotGrid {
         // Swiped to the days around 1 October, between two days: the month line and an all-day title held at the edge.
         case "scrolled": m.gridScroll.drag(by: -2.4)
         case "month-scrolled": m.setMode(.month); m.gridScroll.drag(by: -2.6)
+        case "month-drag":
+            // Deep work of Monday 28 September, held over Thursday 8 October.
+            m.setMode(.month)
+            after(0.05) {
+                let f = m.gridState.monthFrame, day = CGSize(width: f.width / 7, height: f.height / CGFloat(MonthLayout.rows))
+                let row = m.monthLayout(DemoDataV4.weekStart, size: MonthLayout.rowSize(in: f.size))
+                guard let it = row.items.first(where: { $0.event?.title == "Deep work" }) else { return }
+                m.monthDragBegan(CGPoint(x: it.rect.midX, y: it.rect.midY))
+                m.monthDragged(CGPoint(x: day.width * 3.5, y: day.height * 1.5), option: false)
+            }
         case "week-zoomed": m.settings.hourHeight = 96; SnapshotV4.scroll(m, to: 12 * 96)
         default: return false
         }

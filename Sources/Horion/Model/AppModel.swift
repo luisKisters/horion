@@ -160,8 +160,8 @@ final class AppModel {
     private(set) var dayCount = 7
     /// Every loaded event. Views and keys read events here (or with `shownEvents`), never from the store.
     let index: EventIndex
-    /// An event opened from outside the loaded days.
-    @ObservationIgnored private var opened: CalendarEvent?
+    /// An event opened from outside the loaded days, or dragged far from them.
+    @ObservationIgnored var opened: CalendarEvent?
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
 

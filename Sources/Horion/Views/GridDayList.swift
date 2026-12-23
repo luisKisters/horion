@@ -52,9 +52,9 @@ extension AppModel {
     /// Window frame of the "n more" the list hangs from.
     func dayListAnchor(_ l: GridDayList) -> CGRect? {
         if viewMode == .month {
-            let f = gridState.monthFrame, row = f.height / CGFloat(MonthLayout.rows), at = stripColumn(of: l.day)
-            guard let it = monthLayout(stripStart(at), size: CGSize(width: f.width, height: row)).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
-            return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * row)
+            let f = gridState.monthFrame, size = MonthLayout.rowSize(in: f.size), at = stripColumn(of: l.day)
+            guard let it = monthLayout(stripStart(at), size: size).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
+            return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * size.height)
         }
         guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, l.day) }), let fold = allDayFold else { return nil }
         let f = gridState.allDayFrame

@@ -32,6 +32,8 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 
 ## Month
 Number, dot, title and "+3 more" start 11 in from the day's edge. Under 120 wide a day shows titles without times.
+Lines start 30 under the day's top edge and are 20 to 22 high with their gap of 2: as high as fills the day, so "+3 more" stands only where not one more line fits. Past events and numbers are dimmed, today's number is filled, the days to come have full ink.
+A dragged event shows at the place it would get, in its solid colour, and its day has the hover fill. On a full day it takes the last line, so it stays in sight.
 
 ## Meeting notification
 340 wide, 12 from the right edge of the screen, 8 under the menu bar. The event's dot, title, time left and start; ✕, then Join on the right.
