@@ -14,6 +14,8 @@ struct GoogleEvents {
     /// Event id to (Google calendar id, Google event id).
     private(set) var refs: [String: (cal: String, gid: String)] = [:]
 
+    static let busyHex = "#B9B9B9"
+
     subscript(id: String) -> CalendarEvent? { byID[id] }
 
     func events(in range: DateInterval) -> [CalendarEvent] {
@@ -39,7 +41,11 @@ struct GoogleEvents {
                     guard let new = GoogleMapping.event(g, id: id, calendarID: key, defaultReminders: defaults, zone: zone, seriesPrefix: key + "/") else { continue }
                     e = new
                     // someone else's private event: Google tells only that the time is taken
-                    if g.summary == nil, e.visibility == .private, !c.isWritable { e.title = "Busy" }
+                    if g.summary == nil, !c.isWritable, e.visibility == .private || c.isBusyOnly { e.title = "Busy" }
+                    if c.isBusyOnly {
+                        // quiet: grey, and nothing reminds me of it. Without its iCalUID it hides no copy that has a title.
+                        e.colorHex = Self.busyHex; e.reminders = []; e.externalID = nil
+                    }
                 }
                 mapped[id] = (g, defaults, e)
                 if e.recurrence == nil, let sid = g.recurringEventId, let r = rules["\(c.id)/\(sid)"] { e.recurrence = r }

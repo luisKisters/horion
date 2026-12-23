@@ -7,9 +7,10 @@ extension GoogleStore {
     /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
     struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
 
-    /// A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
+    /// Where an event is at Google when it is no longer in the list: an older one whose piece was let go is known by its own id. A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
     func insertedSeries(_ id: String) -> (cal: String, gid: String)? {
-        guard let key = aliases.first(where: { $0.value == id })?.key, let slash = key.lastIndex(of: "/") else { return nil }
+        let own = "google:\(email)/"
+        guard let key = aliases.first(where: { $0.value == id })?.key ?? (id.hasPrefix(own) && !id.contains("/local-") ? String(id.dropFirst(own.count)) : nil), let slash = key.lastIndex(of: "/") else { return nil }
         return (String(key[..<slash]), String(key[key.index(after: slash)...]))
     }
 

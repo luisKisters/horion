@@ -48,6 +48,9 @@ extension AppModel {
 }
 
 extension AppModel {
+    /// Calendars whose events are not on my own day: hidden ones, and other people's busy times.
+    var notMine: Set<String> { hiddenCalendars.union(store.allCalendars.filter(\.isBusyOnly).map(\.id)) }
+
     func isWritable(_ e: CalendarEvent) -> Bool {
         if e.ownerEmail != nil { return false }
         return calendarInfo(e.calendarID)?.isWritable ?? true

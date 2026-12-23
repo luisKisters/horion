@@ -31,7 +31,8 @@ final class GoogleStore: CalendarStore {
     var onRequest: ((String) -> Void)?
 
     private(set) var calendars: [GCalendarListEntry] = []
-    private(set) var syncs: [String: GoogleCalendarSync] = [:]
+    var syncs: [String: GoogleCalendarSync] = [:]
+    var older = GoogleOlder()
     /// Every event of the account, mapped.
     private(set) var list = GoogleEvents()
     private(set) var inFlight = 0
@@ -91,8 +92,6 @@ final class GoogleStore: CalendarStore {
     }
 
     func events(in range: DateInterval) -> [CalendarEvent] { list.events(in: range) }
-    /// Whether an event with this iCalUID is in a calendar outside `hidden` (the composite store hides EventKit's CalDAV copy of it).
-    func has(externalID uid: String, hiding hidden: Set<String>) -> Bool { list.uids.contains { $0.value.contains(uid) && !hidden.contains($0.key) } }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { list.all.occurrence(of: event, after: after) }
 
     // MARK: Sync
@@ -106,7 +105,7 @@ final class GoogleStore: CalendarStore {
         Log.notice(.sync, "google round start", .id(accountID))
         writesDuringSync = []
         inFlight += 1
-        let api = api, start = syncs, window = window()
+        let api = api, start = syncsWithoutOlder, window = window()
         Task.detached {
             let result: Result<SyncResult, Error>
             do {
@@ -120,16 +119,14 @@ final class GoogleStore: CalendarStore {
     private func arrived(_ list: [GCalendarListEntry], _ done: (id: String, sync: GoogleCalendarSync)?) {
         guard isSyncing, !isClosed, done != nil || list != calendars else { return }
         calendars = list
-        if let done { syncs[done.id] = withOurWrites(done.sync, done.id) }
+        if let done { syncs[done.id] = withOlder(withOurWrites(done.sync, done.id), done.id) }
         rebuild()
-        if done != nil { saveCache() }
+        if done != nil { older.expire(); saveCache() }
         onChange?()
     }
 
     private func withOurWrites(_ sync: GoogleCalendarSync, _ cal: String) -> GoogleCalendarSync { sync.applying(writesDuringSync.filter { $0.cal == cal }.map { ($0.gid, $0.event) }) }
 
-    /// The calendar's events are here (also from the cache). Before its first sync another copy of it shows, if there is one.
-    func hasSynced(_ gcal: String) -> Bool { syncs[gcal]?.syncToken != nil }
     /// Every calendar's events were here once, except those that Google refuses to give. A calendar added later changes nothing.
     private(set) var isComplete = false
     private func checkComplete(refused: Set<String> = []) {
@@ -145,8 +142,9 @@ final class GoogleStore: CalendarStore {
             case .success(let res):
                 Log.notice(.sync, "google round done", .id(s.accountID), .n("calendars", res.calendars.count), .n("failed", res.errors.count), .ms(since: s.syncStarted))
                 // per calendar into the live state: a calendar that failed keeps its own
+                let kept = s.syncsWithoutOlder; s.forgetOlder()
                 var next: [String: GoogleCalendarSync] = [:]
-                for c in res.calendars { if let v = res.syncs[c.id] ?? s.syncs[c.id] { next[c.id] = s.withOurWrites(v, c.id) } }
+                for c in res.calendars { if let v = res.syncs[c.id] ?? kept[c.id] { next[c.id] = s.withOlder(s.withOurWrites(v, c.id), c.id) } }
                 s.writesDuringSync = []
                 var changedSeries: Set<String> = []
                 for (cal, sync) in next {
@@ -167,6 +165,7 @@ final class GoogleStore: CalendarStore {
                 if news { s.rebuild() }
                 if news || full { s.saveCache() }
                 if news || status != (false, s.lastError, false) { s.onChange?() }
+                s.olderAfterRound(full: full)
             case .failure(let e):
                 Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
                 s.writesDuringSync = []
@@ -236,10 +235,13 @@ final class GoogleStore: CalendarStore {
     /// Our own write into the sync state (and into the list a running round re-applies).
     func upsert(_ cal: String, _ g: GEvent) {
         syncs[cal, default: GoogleCalendarSync()].upsert(g)
-        if isSyncing, let id = g.id { writesDuringSync.append((cal, id, g)) }
+        guard let id = g.id else { return }
+        older.release(cal, id); older.written.insert([cal, id])
+        if isSyncing { writesDuringSync.append((cal, id, g)) }
     }
     func removeG(_ cal: String, _ gid: String) {
         syncs[cal]?.remove(gid)
+        older.release(cal, gid); older.written.insert([cal, gid])
         if isSyncing { writesDuringSync.append((cal, gid, nil)) }
     }
 
@@ -468,12 +470,13 @@ final class GoogleStore: CalendarStore {
             guard let self, let d = self.deletedSeries[event.id] else { return }
             for g in d.items { if let id = g.id { self.removeG(cal, id) } }
             self.deletedSeries[event.id]?.taken = true; self.deletedSeries[event.id]?.rule = rule
-            if d.undone { self.restoreDeletedSeries(event) }
+            self.older.expire(); if d.undone { self.restoreDeletedSeries(event) }
         }, failed: { [weak self] in self?.deletedSeries[event.id] = nil })
     }
 
     /// A series change: the next round brings the changed instances.
     func scheduleResync() {
+        older.expire()      // no round tells about the occurrences there
         after(0.5) { [weak self] in
             guard let self else { return }
             if self.isSyncing { self.syncAgain = true } else { self.sync() }      // a running round may have read that calendar already
@@ -481,7 +484,7 @@ final class GoogleStore: CalendarStore {
     }
 
     /// Not after Remove: an answer still on the way must not bring the file back.
-    private func saveCache() { if !isClosed { file?.save(.init(calendars: calendars, syncs: syncs)) } }
+    private func saveCache() { if !isClosed { file?.save(.init(calendars: calendars, syncs: syncsWithoutOlder)) } }
     func deleteCache() { file?.delete() }
 
     /// Work outside the store that the tests wait for (the People API read).

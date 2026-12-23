@@ -301,8 +301,8 @@ final class AppModel {
         let today = math.startOfDay(now)
         let days = DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 8))
         index.pin(today: days)
-        let evs = index.events(in: days)
-            .filter { !hiddenCalendars.contains($0.calendarID) }
+        let others = notMine
+        let evs = index.events(in: days).filter { !others.contains($0.calendarID) }
         upcoming = Upcoming.summarize(events: evs, now: now, fmt: fmt)
         refreshPanelToday(evs)
         refreshMeetingAlerts(near: evs)

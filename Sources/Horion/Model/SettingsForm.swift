@@ -103,7 +103,7 @@ extension AppModel {
         let accounts = store.accounts
         func rows(_ a: CalendarAccount?) -> [SettingsRowData] {
             (a?.calendars ?? []).map { c in
-                SettingsRowData(title: c.title, detail: c.isWritable ? nil : "Read-only", dot: c.colorHex,
+                SettingsRowData(title: c.title, detail: c.isWritable ? nil : c.isBusyOnly ? "Busy times only" : "Read-only", dot: c.colorHex,
                                 controls: [SettingsControl(id: "cal:" + c.id, kind: .toggle(!hiddenCalendars.contains(c.id)) { [weak self] in self?.toggleCalendar(c.id) })])
             }
         }

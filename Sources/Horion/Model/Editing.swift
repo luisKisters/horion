@@ -23,8 +23,9 @@ extension AppModel {
         if visibleCursor != nil { createAtCursor(); return }
         let day = math.startOfDay(now), from = math.minutesSinceMidnight(now)
         let dur = settings.defaultDurationMinutes
+        let others = notMine
         let dayEvents = index.events(in: DateInterval(start: day, end: math.addDays(day, 1)))
-            .filter { !$0.isAllDay && !hiddenCalendars.contains($0.calendarID) }
+            .filter { !$0.isAllDay && !others.contains($0.calendarID) }
             .map { (start: $0.start < day ? 0 : math.minutesSinceMidnight($0.start),
                     end: $0.end >= math.addDays(day, 1) ? 1440 : math.minutesSinceMidnight($0.end)) }
         guard let startMin = FreeSlot.next(from: from + 1, duration: dur, busy: dayEvents) else { showToast("No free slot left today"); return }
