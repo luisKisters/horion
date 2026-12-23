@@ -74,7 +74,7 @@ struct UndoKeepsTests {
         g.onError = { said = $0 }
         let e = try #require(g.searchCorpus(around: .now).first { $0.title == "Family dinner" })
         #expect(!e.iAmOrganizer)
-        try g.delete(e, span: .this); await g.idle()
+        try g.delete(e, span: .this, notify: false); await g.idle()
         _ = try g.restoreDeleted(e); await g.idle()
         #expect(said?.contains("Family dinner\u{201D} is still deleted") == true && !http.sent.contains { $0.method == "POST" })
         #expect(!g.searchCorpus(around: .now).contains { $0.title == "Family dinner" })
@@ -87,7 +87,7 @@ struct UndoKeepsTests {
         g.deliver = GoogleStore.taskDeliver
         g.sync(); await g.idle()
         let e = try g.create(CalendarEvent(calendarID: g.defaultCalendarID!, title: "Paint", start: ten, end: ten.addingTimeInterval(3600)))
-        try g.delete(e, span: .this)
+        try g.delete(e, span: .this, notify: false)
         _ = try g.restoreDeleted(e)
         await g.idle()
         #expect(g.events(in: DateInterval(start: ten, duration: 3600)).filter { $0.title == "Paint" }.count == 1)
@@ -101,10 +101,10 @@ struct UndoKeepsTests {
         g.sync(); await g.idle()
         func dinner() -> CalendarEvent? { g.searchCorpus(around: .now).first { $0.title == "Flat dinner" } }
         let e = try #require(dinner())
-        try g.delete(e, span: .this)
+        try g.delete(e, span: .this, notify: false)
         _ = try g.restoreDeleted(e)
         #expect(dinner() == e)
-        try g.delete(e, span: .this)
+        try g.delete(e, span: .this, notify: false)
         await g.idle()
         #expect(dinner() == nil)
         g.sync(); await g.idle()

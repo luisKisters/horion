@@ -55,18 +55,18 @@ extension AppModel {
         if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: before, notify: nil) { return }
         if textOnly && panelState.seriesBase?.id != e.id { panelState.seriesBase = before.seriesID != nil && store.repeats(before) ? before : nil }
         if store.coalescesTextEdits && textOnly {
-            edits.type(e, span: span) { [weak self] in self?.flushPendingEdit() }
+            edits.type(e, base: before, span: span) { [weak self] in self?.flushPendingEdit() }
             patchLayout(e)
             return
         }
         flushPendingEdit()
-        if textOnly { commitWords(e, span: span) } else { commit(e, span: span, old: before) }
+        if textOnly { commitWords(e, base: before, span: span) } else { commit(e, base: before, span: span, old: before) }
     }
 
     /// Words, colour or reminders, changed in one occurrence of a series: says so, and offers the change to all of them.
-    private func commitWords(_ e: CalendarEvent, span: EditSpan) {
+    private func commitWords(_ e: CalendarEvent, base from: CalendarEvent, span: EditSpan) {
         let was = panelState.seriesBase
-        guard let saved = commit(e, span: span, old: nil), var base = was, base.id == e.id else { return }
+        guard let saved = commit(e, base: from, span: span, old: nil), var base = was, base.id == e.id else { return }
         base.id = saved.id
         panelState.seriesBase = base
         guard EditorRows.carry(from: base, to: saved, onto: base) != base, let twin = seriesTwin(of: base) else { return }
@@ -92,7 +92,7 @@ extension AppModel {
     func changeSeries(_ c: SeriesChange) {
         flushPendingEdit()
         do {
-            try edits.update(EditorRows.carry(from: c.base, to: event(id: c.edited.id) ?? c.edited, onto: c.twin), span: .all)
+            try edits.update(EditorRows.carry(from: c.base, to: event(id: c.edited.id) ?? c.edited, onto: c.twin), base: c.twin, span: .all)
             panelState.seriesBase = nil
             storeChanged()
             showToast("All events changed")
@@ -102,17 +102,18 @@ extension AppModel {
     /// Writes a coalesced text edit to the store now (called by the debounce timer, before selection changes, undo, delete and quit).
     func flushPendingEdit() {
         guard let p = edits.takePending() else { return }
-        commitWords(p.event, span: p.span)
+        commitWords(p.event, base: p.base, span: p.span)
     }
 
     /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
     @discardableResult
-    func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) -> CalendarEvent? {
+    func commit(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent?) -> CalendarEvent? {
+        let whole = edits.takesSeriesAlong(e, from: base)
         do {
             isWriting = true; defer { isWriting = false }
-            let saved = try edits.update(e, span: span, old: old)
+            let saved = try edits.update(e, base: base, span: span, old: old)
             wrote(saved)
-            if let old { showToast(undoToastText(old: old, new: saved), undo: true) }
+            if let old { showToast(whole ? "The whole series moved to \(calendarInfo(e.calendarID)?.title ?? "the other calendar")" : undoToastText(old: old, new: saved), undo: true) }
             keepOpen(saved, for: e)
             return saved
         } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged(); return nil }
@@ -288,7 +289,8 @@ extension AppModel {
             // onto the store's copy: its shared fields may be newer than the base (a send on the way, a change from Google)
             let times = [base.start, base.end, e.start, e.end]
             let near = DateInterval(start: times.min()!.addingTimeInterval(-86400), end: times.max()!.addingTimeInterval(86400))
-            commit(EditorRows.personal(of: e, onto: store.events(in: near).first { $0.id == e.id } ?? base), span: .this, old: nil)
+            let now = store.events(in: near).first { $0.id == e.id } ?? base
+            commit(EditorRows.personal(of: e, onto: now), base: now, span: .this, old: nil)
         } else {
             reload()
         }
@@ -349,7 +351,7 @@ extension AppModel {
     /// A move or resize from the grid or the keyboard: a repeating event asks which occurrences first.
     func commitMove(_ e: CalendarEvent, old: CalendarEvent) {
         if askSpan(base: old, edited: e, old: old, notify: nil) { return }
-        commit(e, span: .this, old: old)
+        commit(e, base: old, span: .this, old: old)
     }
 
     /// A changed time of a repeating event (not the event being created) waits for the recurring-edit dialog. Returns false
@@ -373,16 +375,16 @@ extension AppModel {
         guard let r = edits.recurringEdit, r.edited.id == id, let span = choice.span else { overlay = nil; return }
         edits.recurringEdit = nil
         overlay = nil
-        if r.rule && r.notify == nil { saveRecurrence(r.edited, span: span); return }
+        if r.rule && r.notify == nil { saveRecurrence(r.edited, base: r.base, span: span); return }
         if let notify = r.notify {
             sendUnsent(id, span: span, notify: notify)
         } else if span == .this {
-            commit(r.edited, span: .this, old: r.old)
+            commit(r.edited, base: r.base, span: .this, old: r.old)
         } else {
             // undo moves one occurrence back: not offered for a change to several
             do {
                 isWriting = true; defer { isWriting = false }
-                let saved = try edits.update(r.edited, span: span)
+                let saved = try edits.update(r.edited, base: r.base, span: span)
                 storeChanged(near: r.edited)
                 keepOpen(saved, for: r.edited)
                 showToast(span == .all ? "All events changed" : "This and following events changed")

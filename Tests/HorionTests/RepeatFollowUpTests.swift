@@ -26,6 +26,18 @@ struct RepeatFollowUpTests {
         return (demo, second)
     }
 
+    /// HORION-88: no calendar takes a single occurrence, so the series goes and Horion says so.
+    @Test func anotherCalendarTakesTheWholeSeries() throws {
+        let m = makeModelV4(), demo = try #require(m.store as? DemoStore)
+        var wg = try #require(m.event(id: "v4.wg"))
+        wg.attendees = []; wg.recurrence = Recurrence(frequency: .weekly)
+        try demo.update(wg, span: .all)
+        m.select(eventID: wg.id)
+        m.setSelectedCalendar(DemoDataV4.club)
+        #expect(demo.series(of: wg).count > 2 && demo.series(of: wg).allSatisfy { $0.calendarID == DemoDataV4.club })
+        #expect(m.toast?.text.hasPrefix("The whole series moved to ") == true)
+    }
+
     /// HORION-82: the demo calendar does as Google and macOS do.
     @Test(arguments: [EditSpan.all, .future]) func aMovedWeekdayMovesInTheRule(span: EditSpan) throws {
         let m = makeModelV4(), demo = try #require(m.store as? DemoStore), cal = m.math.calendar
@@ -141,7 +153,7 @@ struct RepeatFollowUpTests {
         var e = try flatDinner(m)
         e.id = "v4.wg.unread"; e.recurrence = nil
         #expect(m.ruleNotLoaded(e))
-        try demo.create(e)
+        try demo.create(e, notify: false)
         m.select(eventID: e.id)
         try #require(m.selectedEvent?.recurrence == nil && m.selectedEvent?.seriesID != nil)
         m.openRepeatMenu()
@@ -170,7 +182,7 @@ struct RepeatFollowUpTests {
         let demo = try #require(m.store as? DemoStore)
         var e = try flatDinner(m)
         e.id = "v4.wg.unread"; e.recurrence = nil
-        try demo.create(e)
+        try demo.create(e, notify: false)
         m.select(eventID: e.id)
         m.setSelectedTitle("Dinner")
         try #require(m.selectedUnsent?.base.recurrence == nil)

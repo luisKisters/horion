@@ -69,9 +69,10 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
         return s
     }
 
-    /// Our own write, applied at once (the next incremental round confirms it).
+    /// Our own write, applied at once (the next incremental round confirms it). A later version that a round read stays: someone changed
+    /// the event after us, and no later round would bring that again.
     public mutating func upsert(_ e: GEvent) {
-        guard let id = e.id else { return }
+        guard let id = e.id, !e.isOlder(than: items[id]) else { return }
         items[id] = e
         if pending != nil { pending?[id] = e }
     }

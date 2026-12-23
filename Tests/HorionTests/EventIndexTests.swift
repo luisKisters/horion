@@ -29,9 +29,9 @@ final class SlowStore: CalendarStore {
         return found
     }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { list.append(event); return event }
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { list = list.map { $0.id == event.id ? event : $0 }; return event }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { list.removeAll { span.covers($0, of: event) } }
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { list.append(event); return event }
+    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent { list = list.map { $0.id == event.id ? event : $0 }; return event }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { list.removeAll { span.covers($0, of: event) } }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { list.occurrence(of: event, after: after) }
     func restoreDeletedSeries(_ event: CalendarEvent) {}
 
@@ -234,7 +234,7 @@ struct EventIndexTests {
         s.holds = true
         var a = try #require(m.event(id: "a"))
         a.start = math.addDays(a.start, 120); a.end = math.addDays(a.end, 120)
-        m.commit(a, span: .this, old: nil)
+        m.commit(a, base: a, span: .this, old: nil)
         #expect(m.event(id: "a")?.start == a.start)
         m.go(to: a.start)
         #expect(m.flatTimed.map(\.event.id) == ["a"])
@@ -247,7 +247,7 @@ struct EventIndexTests {
         s.holds = true
         var a = try #require(m.event(id: "a"))
         a.start = a.start.addingTimeInterval(86400); a.end = a.end.addingTimeInterval(86400)
-        m.commit(a, span: .this, old: nil)
+        m.commit(a, base: a, span: .this, old: nil)
         #expect(m.layout.timed[1].map(\.event.id) == ["b"] && m.layout.timed[2].map(\.event.id) == ["a"])
         m.delete(try #require(m.event(id: "b")), span: .this)
         #expect(m.layout.timed[1].isEmpty)
@@ -281,8 +281,8 @@ struct EventIndexTests {
         await s.settle()
         let day = old.addDays(DemoDataV4.weekStart, 2), cal = try #require(g.defaultCalendarID)
         m.go(to: day)
-        let fair = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Fair", start: day, end: old.addDays(day, 1), isAllDay: true))
-        let call = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Call", start: day.addingTimeInterval(12 * 3600), end: day.addingTimeInterval(13 * 3600)))
+        let fair = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Fair", start: day, end: old.addDays(day, 1), isAllDay: true), notify: false)
+        let call = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Call", start: day.addingTimeInterval(12 * 3600), end: day.addingTimeInterval(13 * 3600)), notify: false)
         try await waitOnMainLoop("Google took both") { g.inFlight == 0 }
         m.storeChanged()
         // a change that waits for "Send update"

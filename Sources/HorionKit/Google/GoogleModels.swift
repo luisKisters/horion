@@ -218,3 +218,10 @@ public struct GCalendarList: Codable, Hashable, Sendable {
     public var nextPageToken: String?
     public init(items: [GCalendarListEntry]? = nil, nextPageToken: String? = nil) { self.items = items; self.nextPageToken = nextPageToken }
 }
+
+extension GEvent {
+    func isOlder(than other: GEvent?) -> Bool {
+        guard let a = updated.flatMap(RFC3339.date), let b = other?.updated.flatMap(RFC3339.date) else { return false }
+        return a < b
+    }
+}

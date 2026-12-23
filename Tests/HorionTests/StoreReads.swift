@@ -19,10 +19,11 @@ final class CountingStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { reads.append(range.duration / 86400); return base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try base.create(event, notify: notify) }
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
+    func update(_ event: CalendarEvent, base from: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        try base.update(event, base: from, span: span, notify: notify, done: done)
+    }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try base.delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
     func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
 }

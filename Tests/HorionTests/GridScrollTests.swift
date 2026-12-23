@@ -290,7 +290,7 @@ struct GridScrollTests {
 
     @Test func keysStartFromWhatIsOnScreenInAScrolledMonth() throws {
         let m = month()
-        for d in [20, 22] { try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "D\(d)", start: m.math.date(on: date(m, 10, d), minutes: 600), end: m.math.date(on: date(m, 10, d), minutes: 660))) }
+        for d in [20, 22] { try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "D\(d)", start: m.math.date(on: date(m, 10, d), minutes: 600), end: m.math.date(on: date(m, 10, d), minutes: 660)), notify: false) }
         m.reload()
         m.gridScroll.drag(by: -3); m.gridScroll.release(v: 0); settle(m)      // from 19 October, titled November
         m.select(eventID: m.shownEvents(in: DateInterval(start: date(m, 10, 20), end: date(m, 10, 21))).first!.id)
@@ -325,7 +325,7 @@ struct GridScrollTests {
     @Test func aTimedEventOverSeveralDaysIsOneBar() throws {
         let m = month()
         let start = m.math.date(on: date(m, 10, 6), minutes: 600)
-        try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "Trip", start: start, end: m.math.addDays(start, 2)))
+        try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "Trip", start: start, end: m.math.addDays(start, 2)), notify: false)
         m.reload()
         let items = m.monthLayout(date(m, 10, 5), size: CGSize(width: 700, height: 120)).items.filter { $0.event?.title == "Trip" }
         #expect(items.count == 1 && items.first?.kind == .bar && items.first?.rect.width == 3 * 100 - 8)

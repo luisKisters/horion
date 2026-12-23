@@ -235,7 +235,7 @@ final class EventKitStore: CalendarStore {
     // MARK: Writing
 
     @discardableResult
-    func create(_ event: CalendarEvent) throws -> CalendarEvent {
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent {
         let ek = EKEvent(eventStore: store)
         ek.calendar = store.calendar(withIdentifier: event.calendarID) ?? store.defaultCalendarForNewEvents
         apply(event, to: ek, was: nil)
@@ -244,18 +244,21 @@ final class EventKitStore: CalendarStore {
     }
 
     @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
-        guard let ek = ekEvent(event.id) else { throw EventGone() }
+    func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        guard let ek = ekEvent(edited.id) else { throw EventGone() }
+        let event = base.map { edited.rebased(from: $0, onto: convert(ek)) } ?? edited
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             let skip = try apply(event, to: master, series: ek, first: convert(master).start)
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             remove(skip, of: master)
+            done?(nil)
             return convert(master)
         }
         var skip: [Date] = []
         if span == .future, ek.hasRecurrenceRules { skip = try apply(event, to: ek, series: ek, first: nil) } else { apply(event, to: ek, was: convert(ek)) }
         try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true) }
         remove(skip, of: ek)
+        done?(nil)
         return convert(ek)
     }
     /// Occurrences that the series' new rule adds and the series never had.
@@ -267,9 +270,8 @@ final class EventKitStore: CalendarStore {
         }
     }
 
-
     /// The events leave the grid at once; EventKit removes them on `writer`. A failure brings them back with a toast.
-    func delete(_ event: CalendarEvent, span: EditSpan) throws {
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         guard let ident = ek.eventIdentifier, let start = ek.startDate, let end = ek.endDate else {
             try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; return

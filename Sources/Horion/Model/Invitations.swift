@@ -11,7 +11,9 @@ extension AppModel {
         // my events (I organise them) have nothing to answer; an invitation with an organizer must list me
         guard var e = event(id: id) ?? far, canRespond(e), !e.iAmOrganizer, e.organizer == nil || e.attendees.contains(where: \.isMe),
               isWritable(e), e.status != s else { return false }
+        var before = e
         if var u = edits.unsent[id] {
+            before = u.base
             u.base.status = s; u.edited.status = s
             e = u.base
             edits.unsent[id] = u
@@ -19,7 +21,7 @@ extension AppModel {
             e.status = s
         }
         flushPendingEdit()
-        do { try edits.update(e, span: span) } catch { showToast("Could not save your reply") }
+        do { try edits.update(e, base: before, span: span) } catch { showToast("Could not save your reply") }
         storeChanged(near: e)
         return true
     }

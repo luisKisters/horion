@@ -101,7 +101,7 @@ struct GoogleOlderTests {
         for d in stride(from: -450.0, through: -2700, by: -60) { await look(s, d) }
         #expect(s.older.pieces.count <= GoogleOlder.most && s.events(in: DateInterval(start: at(-4000), end: at(1))).count < 12)
         #expect(!titles(s, -2700).isEmpty)
-        try s.delete(s.events(in: around(0))[0], span: .this); await s.idle()      // writes the file
+        try s.delete(s.events(in: around(0))[0], span: .this, notify: false); await s.idle()      // writes the file
         let file = try JSONDecoder().decode(GoogleStore.Cache.self, from: Data(contentsOf: cache))
         #expect(file.syncs[cal]?.items.isEmpty == true && file.syncs[cal]?.syncToken == "t")
         // back in the present: the next round lets them go
@@ -117,7 +117,7 @@ struct GoogleOlderTests {
         var a = try #require(s.events(in: around(-700)).first { $0.title == "a" })
         a.title = "renamed"
         try s.update(a, span: .this)
-        try s.delete(try #require(s.events(in: around(-700)).first { $0.title == "b" }), span: .this)
+        try s.delete(try #require(s.events(in: around(-700)).first { $0.title == "b" }), span: .this, notify: false)
         await s.idle()
         #expect(titles(s, -700) == ["renamed"])
         s.older.readAt = [:]
@@ -136,7 +136,7 @@ struct GoogleOlderTests {
         let n = reads
         s.shows(around(-701))
         try await waitOnMainLoop("the read is on its way") { reads > n }
-        try s.delete(a, span: .this)
+        try s.delete(a, span: .this, notify: false)
         try await waitOnMainLoop("the delete is answered") { s.inFlight == 1 }
         server.gate = nil
         gate.signal()
@@ -201,7 +201,7 @@ struct GoogleOlderTests {
         await look(s, -700)
         let a = try #require(s.events(in: around(-700)).first)
         await look(s, 0); s.sync(); await s.idle()
-        try s.delete(a, span: .this); await s.idle()
+        try s.delete(a, span: .this, notify: false); await s.idle()
         #expect(server.events[cal]?.isEmpty == true)
     }
 

@@ -79,7 +79,7 @@ struct ModelBehaviourTests {
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         // The fixture holds one week: give the series a second occurrence, the next Sunday.
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.select(eventID: ev.id)
         m.requestDeleteSelected()       // recurring: asks first
         #expect(m.overlay == .deleteRecurring(ev.id))
@@ -92,12 +92,12 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         // First occurrence: "This and following" would be "All events"; last: it would be "This event".
         #expect(!m.deleteOffersFollowing(ev))
         #expect(!m.deleteOffersFollowing(next))
         var third = ev; third.id = "v4.g1.third"; third.start = m.math.addDays(ev.start, 14); third.end = m.math.addDays(ev.end, 14)
-        try! m.store.create(third)
+        try! m.store.create(third, notify: false)
         #expect(m.deleteOffersFollowing(next))
         m.delete(next, span: .future)
         #expect(m.store.series(of: ev).map(\.id) == [ev.id])
@@ -106,7 +106,7 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.select(eventID: ev.id)
         m.requestDeleteSelected()
         #expect(m.spanChoice == .this)
@@ -126,7 +126,7 @@ struct ModelBehaviourTests {
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var prev = ev; prev.id = "v4.g1.prev"; prev.start = m.math.addDays(ev.start, -7); prev.end = m.math.addDays(ev.end, -7)
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(prev); try! m.store.create(next)
+        try! m.store.create(prev, notify: false); try! m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: ev.id)
         m.nudgeSelected(dx: 0, dy: 4)                       // an hour later: held, the dialog asks
@@ -147,7 +147,7 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: ev.id)
         m.nudgeSelected(dx: 0, dy: 4)
@@ -225,10 +225,10 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let club = m.layout.timed[3].first { $0.event.title == "Club committee" }!.event
         var later = club; later.end = club.end.addingTimeInterval(1800)
-        m.commit(later, span: .this, old: club)
+        m.commit(later, base: club, span: .this, old: club)
         #expect(m.toast?.undo == true && m.toast?.text.hasPrefix("Ends") == true)
         var moved = later; moved.start = club.start.addingTimeInterval(3600); moved.end = later.end.addingTimeInterval(3600)
-        m.commit(moved, span: .this, old: later)
+        m.commit(moved, base: later, span: .this, old: later)
         #expect(m.toast?.text.hasPrefix("Moved to") == true)          // the newer action's pill, at once
         m.handle(.undo)                                               // Cmd-Z: the pill that offered it goes
         #expect(m.toast == nil && m.event(id: club.id)?.start == club.start)

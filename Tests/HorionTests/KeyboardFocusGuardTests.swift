@@ -96,7 +96,7 @@ struct KeyboardFocusGuardTests {
         let ev = timed(m, "Long run", day: 6).event
         var next = ev; next.id = "guard.long-run.next"
         next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try m.store.create(next)
+        try m.store.create(next, notify: false)
         let router = KeyRouter()
         let esc = KeyInput(characters: "\u{1B}", keyCode: ShortcutResolver.keyEscape)
         let ret = KeyInput(characters: "\r", keyCode: ShortcutResolver.keyReturn)

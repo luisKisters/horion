@@ -10,8 +10,8 @@ final class EditSession {
     /// The event being created (drag, double-click, C): drawn dashed on the grid, shown with Save / Discard in the panel.
     /// It lives only here until it is saved (`saveDraft`, `settleDraft`).
     var draft: CalendarEvent?
-    /// Typed text on its way to the store.
-    private(set) var pendingEdit: (event: CalendarEvent, span: EditSpan)?
+    /// Typed text on its way to the store. `base`: the event before the typing began.
+    private(set) var pendingEdit: (event: CalendarEvent, base: CalendarEvent, span: EditSpan)?
     @ObservationIgnored private var editTimer: Timer?
     /// A change to a repeating event that waits for the recurring-edit dialog: drawn on the grid until it is chosen or cancelled.
     var recurringEdit: RecurringEdit?
@@ -42,8 +42,8 @@ final class EditSession {
     // MARK: Typed text
 
     /// Real stores (EventKit -> Google/iCloud) sync every save over the network: typing is written once, when it pauses (`flush`).
-    func type(_ e: CalendarEvent, span: EditSpan, flush: @escaping @MainActor () -> Void) {
-        pendingEdit = (e, span)
+    func type(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, flush: @escaping @MainActor () -> Void) {
+        pendingEdit = (e, pendingEdit.flatMap { $0.event.id == e.id ? $0.base : nil } ?? base, span)
         editTimer?.invalidate()
         let t = Timer(timeInterval: 0.6, repeats: false) { _ in MainActor.assumeIsolated { flush() } }
         RunLoop.main.add(t, forMode: .common)
@@ -51,7 +51,7 @@ final class EditSession {
     }
 
     /// Takes the typed text out, to write it or to keep it elsewhere.
-    func takePending() -> (event: CalendarEvent, span: EditSpan)? {
+    func takePending() -> (event: CalendarEvent, base: CalendarEvent, span: EditSpan)? {
         editTimer?.invalidate(); editTimer = nil
         defer { if pendingEdit != nil { pendingEdit = nil } }
         return pendingEdit
@@ -77,7 +77,7 @@ final class EditSession {
         func same(_ e: CalendarEvent) -> CalendarEvent { m.keepingDay(e, from: old) }
         func same(_ u: UnsentEdit) -> UnsentEdit { UnsentEdit(base: same(u.base), edited: same(u.edited)) }
         draft = draft.map(same)
-        pendingEdit = pendingEdit.map { (same($0.event), $0.span) }
+        pendingEdit = pendingEdit.map { (same($0.event), same($0.base), $0.span) }
         unsent = unsent.mapValues(same)
         sending = sending.mapValues(same)
         if let r = recurringEdit { recurringEdit?.base = same(r.base); recurringEdit?.edited = same(r.edited); recurringEdit?.old = r.old.map(same) }
@@ -93,15 +93,19 @@ final class EditSession {
         return saved
     }
 
-    /// `old`: undo goes back to it.
+    /// `base`: the event as it was when the edit began; only what differs is written. `old`: undo goes back to it.
     @discardableResult
-    func update(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
-        let saved = try logged("save event failed", e, span) { try store.update(e, span: span, notify: false) }
+    func update(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
+        let span = takesSeriesAlong(e, from: base) ? .all : span
+        let saved = try logged("save event failed", e, span) { try store.update(e, base: base, span: span, notify: false, done: nil) }
         // the id of an event of this Mac holds its start; a change to a whole series says nothing about this occurrence's new id
         if span != .all { renamed(e.id, to: saved.id) }
         if let old { undoStack.push(.updated(old: old, new: saved)) }
         return saved
     }
+
+    /// A calendar takes a series only as a whole.
+    func takesSeriesAlong(_ e: CalendarEvent, from base: CalendarEvent) -> Bool { e.calendarID != base.calendarID && store.repeats(base) }
 
     /// The store knows the event by another id now: so do the changes that can still be undone.
     private func renamed(_ id: String, to new: String) {
@@ -126,7 +130,7 @@ final class EditSession {
         let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
         do {
             try logged("send held change failed", u.edited, span) {
-                try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
+                try store.update(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
                     self?.answered(id, failed: why != nil)
                     done(why)
                 }
@@ -154,7 +158,7 @@ final class EditSession {
             defer { unsent[e.id] = nil }
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
             let cur = current(e.id) ?? e
-            try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this) }
+            try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this, notify: false) }
             return nil
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); return e
@@ -165,11 +169,12 @@ final class EditSession {
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             func moved(_ e: CalendarEvent) -> CalendarEvent { var e = e; e.start = old.start; e.end = old.end; e.isAllDay = old.isAllDay; e.calendarID = old.calendarID; return e }
-            guard let u = unsent[new.id] else { return try update(moved(current(new.id) ?? new), span: .this) }
+            guard let u = unsent[new.id] else { let now = current(new.id) ?? new; return try update(moved(now), base: now, span: .this) }
             // guests that wait for "Send update" keep waiting: only the time goes back
             // on the store's own copy, which can be newer than the base: another guest list or a send on its way
             let near = DateInterval(start: min(new.start, u.base.start), end: max(new.end, u.base.end).addingTimeInterval(1))
-            let saved = try update(moved(store.events(in: near).first { $0.id == new.id } ?? u.base), span: .this)
+            let now = store.events(in: near).first { $0.id == new.id } ?? u.base
+            let saved = try update(moved(now), base: now, span: .this)
             var base = moved(u.base), edited = moved(u.edited)
             base.id = saved.id; edited.id = saved.id
             if let s = sending.removeValue(forKey: new.id) { sending[saved.id] = UnsentEdit(base: moved(s.base), edited: moved(s.edited)) }

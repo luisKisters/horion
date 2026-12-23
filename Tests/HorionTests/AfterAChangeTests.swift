@@ -26,7 +26,7 @@ struct AfterAChangeTests {
         let e = saved(m)
         #expect(e.organizer == nil)
         m.addGuest("theo.park@example.com")
-        #expect(store.notices.isEmpty && m.edits.unsent[e.id] != nil && stored(m, e.id)?.attendees.isEmpty == true, "held, not saved without a word")
+        #expect(!store.notices.contains { $0.kind == "update" } && m.edits.unsent[e.id] != nil && stored(m, e.id)?.attendees.isEmpty == true, "held, not saved without a word")
         #expect(m.panelFoot(m.selectedEvent!) == .send)
         m.sendUnsent(notify: true)
         #expect(store.notices.last?.notify == true && stored(m, e.id)?.attendees.count == 1)
@@ -193,8 +193,8 @@ final class RenamingStore: CalendarStore {
     func add(_ e: CalendarEvent) { events.append(named(e, e.seriesID ?? e.title)) }
     func events(in range: DateInterval) -> [CalendarEvent] { events.filter { $0.touches(range) } }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { made += 1; let e = named(event, "\(event.title) \(made)"); events.append(e); onChange?(); return e }      // a deleted event comes back as another one
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { made += 1; let e = named(event, "\(event.title) \(made)"); events.append(e); onChange?(); return e }      // a deleted event comes back as another one
+    func update(_ event: CalendarEvent, base from: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         let old = events.first { $0.id == event.id }!, by = event.start.timeIntervalSince(old.start), length = event.end.timeIntervalSince(event.start)
         var first: CalendarEvent?
         for i in events.indices where span.covers(events[i], of: old) {
@@ -206,7 +206,7 @@ final class RenamingStore: CalendarStore {
         onChange?()
         return first!
     }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { events.removeAll { span.covers($0, of: event) }; onChange?() }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { events.removeAll { span.covers($0, of: event) }; onChange?() }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
     func restoreDeletedSeries(_ event: CalendarEvent) {}
 }

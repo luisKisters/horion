@@ -124,7 +124,7 @@ struct ChromeV4Tests {
         let day = m.math.addDays(m.math.startOfDay(m.now), 1)
         func add(_ title: String, _ hour: Int, allDay: Bool = false) throws {
             let s = m.math.date(on: day, minutes: hour * 60)
-            _ = try m.store.create(CalendarEvent(calendarID: DemoDataV4.family, title: title, start: s, end: s.addingTimeInterval(3600), isAllDay: allDay))
+            _ = try m.store.create(CalendarEvent(calendarID: DemoDataV4.family, title: title, start: s, end: s.addingTimeInterval(3600), isAllDay: allDay), notify: false)
         }
         try add("B", 11); try add("A", 9); try add("C", 0, allDay: true)
         #expect(m.panelState.today.tomorrow.map(\.title) == ["A", "B"])

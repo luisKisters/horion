@@ -193,7 +193,7 @@ struct PanelV4Tests {
         let base = m.event(id: "v4.wg")!
         var next = base
         next.id = "v4.wg.next"; next.start = m.math.addDays(base.start, 7); next.end = m.math.addDays(base.end, 7)
-        _ = try? m.store.create(next)
+        _ = try? m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: base.id)
         m.requestDeleteSelected()

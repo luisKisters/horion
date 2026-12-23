@@ -28,7 +28,7 @@ enum SnapshotPanel {
             // Long run repeats every Sunday; the fixture holds one week, so the series gets its next occurrence first.
             if let e = SnapshotV4.event(m, "g1") {
                 var next = e; next.id = "v4.g1.next"; next.start = m.math.addDays(e.start, 7); next.end = m.math.addDays(e.end, 7)
-                _ = try? m.store.create(next)
+                _ = try? m.store.create(next, notify: false)
                 m.storeChanged()
                 m.select(eventID: e.id); m.requestDeleteSelected()
             }

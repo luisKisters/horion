@@ -120,6 +120,20 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
         self.ownerEmail = ownerEmail; self.colorHex = colorHex; self.secondaryBarHex = secondaryBarHex
     }
 
+    /// This edit of `base`, made to the event as it is now: only what the edit changed is taken over. The times are one thing.
+    public func rebased(from base: CalendarEvent, onto now: CalendarEvent) -> CalendarEvent {
+        var e = now
+        func take<T: Equatable>(_ k: WritableKeyPath<CalendarEvent, T>) { if self[keyPath: k] != base[keyPath: k] { e[keyPath: k] = self[keyPath: k] } }
+        take(\.calendarID); take(\.title); take(\.location); take(\.notes); take(\.recurrence); take(\.conferencing)
+        take(\.reminders); take(\.availability); take(\.visibility); take(\.colorHex)
+        if (start, end) != (base.start, base.end) || isAllDay != base.isAllDay || timeZoneID != base.timeZoneID {
+            (e.start, e.end, e.isAllDay, e.timeZoneID) = (start, end, isAllDay, timeZoneID)
+        }
+        if let guests = GoogleMapping.mergedGuests(base: base, edited: self, now: now) { e.attendees = guests }
+        take(\.status)
+        return e
+    }
+
     public var durationMinutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }
     /// Has a part in `r`. An event without a length counts by its start.
     public func touches(_ r: DateInterval) -> Bool { end > r.start && start < r.end || start == end && start >= r.start && start < r.end }

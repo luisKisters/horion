@@ -7,27 +7,41 @@ extension GoogleStore {
     /// What a delete took away: one event or a series. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
     struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
 
-    /// Where an event is at Google when it is no longer in the list: an older one whose piece was let go is known by its own id. A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
+    /// Where the rule put an occurrence: it may have been moved alone since.
+    func place(_ ref: (cal: String, gid: String)) -> Date? {
+        syncs[ref.cal]?.items[ref.gid]?.originalStartTime.flatMap { GoogleMapping.date($0, zone: zone) }
+    }
+    /// Where a series is cut for this and following: at the occurrence's place, as the count and UNTIL go by places, not by moved starts.
+    func cutoff(_ e: CalendarEvent, _ ref: (cal: String, gid: String)) -> (Date, zone: TimeZone) {
+        let own = calendars.first { $0.id == ref.cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
+        var placed = e
+        placed.start = place(ref) ?? e.start
+        return (GoogleMapping.cutoff(placed, appZone: zone, calendarZone: own), own)
+    }
+
+    /// Where an event is at Google when it is no longer in the list: an older one whose piece was let go is known by its own id. A
+    /// series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
     func insertedSeries(_ id: String) -> (cal: String, gid: String)? {
         let own = "google:\(email)/"
-        guard let key = aliases.first(where: { $0.value == id })?.key ?? (id.hasPrefix(own) && !id.contains("/local-") ? String(id.dropFirst(own.count)) : nil), let slash = key.lastIndex(of: "/") else { return nil }
+        guard let key = aliases.first(where: { $0.value == id })?.key ?? (id.hasPrefix(own) ? String(id.dropFirst(own.count)) : nil), let slash = key.lastIndex(of: "/") else { return nil }
         return (String(key[..<slash]), String(key[key.index(after: slash)...]))
     }
 
     /// Google keeps a deleted event as "cancelled": the event or the series is confirmed again, or gets its old rule back. Nobody is emailed.
     func restoreDeletedSeries(_ event: CalendarEvent) {
+        if queue.cancelDelete(event.id) { rebuild(); onChange?(); return }       // it had not gone to Google
         guard let d = deletedSeries[event.id] else { return }
         guard d.taken else {
             // the delete's own answer starts the undo; it shows at once
             deletedSeries[event.id]?.undone = true
-            for e in d.events { openWrites[e.id]?.event = e }
+            for e in d.events { queue.show(e) }
             rebuild(); onChange?()
             return
         }
         deletedSeries[event.id] = nil
         for g in d.items { upsert(d.cal, g) }
         let api = api, back = GEvent(status: "confirmed", recurrence: d.rule)
-        run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) },
+        run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) }, on: d.items.first?.recurringEventId ?? d.master,
             shows: Dictionary(d.events.map { ($0.id, list[$0.id] ?? $0) }, uniquingKeysWith: { a, _ in a }),
             report: { [weak self] why in if let why { self?.onError?("\u{201C}\(event.title.isEmpty ? "(No title)" : event.title)\u{201D} is still deleted: \(why)") } },
             done: { [weak self] g in
@@ -78,14 +92,21 @@ extension GoogleCalendarAPI {
             let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
             past = RRule.positions(instances: try await instanceCount(calendarID: cal, eventID: master, before: cut, zone: rz), lines: lines, before: cut, zone: rz)
         }
+        let ownRule = change.recurrence
         var change = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), first = shift.new
         if let r = try GoogleMapping.moved(m, by: shift, following: true, newRule: change.recurrence != nil) {
             first = r.event
             if let lines = r.lines { change.recurrence = RRule.counted(lines, minus: past) }
         }
         let (start, end) = GoogleMapping.times(first, zone: shift.math.timeZone)
-        let made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
-        let g = try await insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
+        var made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
+        // sent again after a lost answer it is the same new series, not one more
+        made.id = GoogleMapping.newID("\(master)/\(RRule.stamp(cut))")
+        // an earlier try ended the old series already: its rule has an end now that the new series must not get
+        if ownRule == nil, lines.contains(where: { RRule.parse($0)?.until.map { $0 < cut } ?? false }) {
+            made.recurrence = try await get(calendarID: cal, eventID: made.id!).recurrence
+        }
+        let g = try await insertOnce(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
         do {
             try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)
         } catch {

@@ -110,7 +110,7 @@ struct GoogleStoreTests {
         let base = try #require(event(s, "g1"))
         var e = base
         e.title = "Long walk"
-        try s.send(e, base: base, span: .this, notify: false) { why = $0 }
+        try s.update(e, base: base, span: .this, notify: false) { why = $0 }
         await s.idle()
         #expect(refused == 1 && errors == 0 && why != nil)
     }
@@ -157,7 +157,7 @@ struct GoogleStoreTests {
         let made = try s.create(CalendarEvent(calendarID: cal, title: "Planning", start: start, end: start.addingTimeInterval(1800),
                                               attendees: [Attendee(email: "sam.rivera@example.com", isOrganizer: true, isMe: true, status: .confirmed),
                                                           Attendee(email: "mara.hoffmann@example.com")]), notify: true)
-        #expect(made.id.contains("/local-"))
+        #expect(made.id.hasPrefix("\(made.calendarID)/"))
         await s.idle()
         // create without notify (undo) emails nobody
         let post = try #require(http.sent.last { $0.method == "POST" })
@@ -392,7 +392,7 @@ extension GoogleStoreTests {
         gate.open()
         await s.idle()
         let patch = try #require(http.sent.last { $0.method == "PATCH" })
-        #expect(patch.json?["summary"] as? String == "Draft, renamed" && !patch.path.contains("local-"))
+        #expect(patch.json?["summary"] as? String == "Draft, renamed" && made.id.hasSuffix(patch.path.split(separator: "/").last ?? "?"))
         // and a delete that waits for its insert
         gate.close()
         let other = try s.create(CalendarEvent(calendarID: cal, title: "Gone", start: start, end: start.addingTimeInterval(600)), notify: false)
@@ -736,7 +736,7 @@ extension GoogleStoreTests {
         // an EventKit copy of Flat dinner in a calendar named differently from the Google address
         var copy = CalendarEvent(calendarID: DemoDataV4.work, title: "Flat dinner (CalDAV copy)", start: DemoDataV4.now, end: DemoDataV4.now.addingTimeInterval(3600))
         copy.externalID = "wg@google.com"
-        _ = try base.create(copy)
+        _ = try base.create(copy, notify: false)
         let week = DateInterval(start: DemoDataV4.weekStart, duration: 7 * 86400)
         #expect(!c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
         #expect(base.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
@@ -754,7 +754,7 @@ extension GoogleStoreTests {
         c.add(g)
         var copy = CalendarEvent(calendarID: DemoDataV4.work, title: "Flat dinner (CalDAV copy)", start: DemoDataV4.now, end: DemoDataV4.now.addingTimeInterval(3600))
         copy.externalID = "wg@google.com"
-        _ = try base.create(copy)
+        _ = try base.create(copy, notify: false)
         let family = g.calendarKey(DemoDataV4.family)
         c.hiddenCalendarIDs = [family]
         var flat = try #require(g.searchCorpus(around: .now).first { $0.externalID == "wg@google.com" })
