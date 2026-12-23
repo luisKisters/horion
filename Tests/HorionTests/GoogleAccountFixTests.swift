@@ -102,7 +102,7 @@ struct GoogleAccountFixTests {
             return n.next() == 0 ? (Data(), 401) : (Data(#"{"items":[]}"#.utf8), 200)
         }
         let p = GoogleTokenProvider(clientID: "c", refreshToken: "r", http: http, initial: .init(access_token: "A1", expires_in: 3600), retryDelay: 0)
-        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess() })
+        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess($0) })
         _ = try await api.calendarList()
         #expect(http.sent.map(\.url.host) == ["www.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"])
     }
@@ -110,7 +110,7 @@ struct GoogleAccountFixTests {
     @Test func a401WhoseRefreshIsRefusedAsksToConnectAgain() async {
         let http = FakeHTTPClient { r in r.url == GoogleOAuth.tokenEndpoint ? (Data(#"{"error":"invalid_grant"}"#.utf8), 400) : (Data(), 401) }
         let p = GoogleTokenProvider(clientID: "c", refreshToken: "r", http: http, initial: .init(access_token: "A1", expires_in: 3600), retryDelay: 0)
-        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess() })
+        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess($0) })
         await #expect(throws: GoogleCalendarAPI.APIError.needsReconnect) { try await api.calendarList() }
     }
 

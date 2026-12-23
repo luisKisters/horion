@@ -187,4 +187,54 @@ struct GoogleWriteResultTests {
         await s.idle()
         #expect(event(s, "wg")?.title == "Written, not answered yet")
     }
+
+    /// A follow-up round asked for while a round runs starts when that one ends: the running one may have read the calendar already.
+    @Test func aFollowUpRoundIsNotLostWhileARoundRuns() async throws {
+        let gate = Gate(), hold = Held(false)
+        let server = DemoGoogleServer()
+        let http = FakeHTTPClient { r in
+            if hold.value, r.path.hasSuffix("/calendarList") { hold.value = false; let a = server.handle(r); gate.wait(); return a }
+            return server.handle(r)
+        }
+        let s = await store(http)
+        let rounds = { http.sent.filter { $0.path.hasSuffix("/calendarList") }.count }
+        let before = rounds()
+        var e = try #require(event(s, "wg"))
+        hold.value = true
+        s.sync()                                     // waits at the gate
+        e.location = "Elsewhere"
+        try s.update(e, span: .all, notify: false)   // its answer asks for a round after 0.5 s
+        try await waitOnMainLoop("the write is answered") { s.inFlight == 1 }
+        let asked = Date().addingTimeInterval(0.8)
+        try await waitOnMainLoop("the follow-up was asked for") { Date() > asked }
+        #expect(rounds() == before + 1)
+        gate.open()
+        try await waitOnMainLoop("the follow-up round ran") { rounds() == before + 2 && s.inFlight == 0 }
+    }
+
+    /// The events are read by their place in the list: one that began long before the range is still found.
+    @Test func aLongEventIsFoundOnEachOfItsDays() async throws {
+        let s = await store(DemoGoogleServer().client)
+        var trip = try #require(event(s, "wg")); let start = trip.start
+        trip.title = "Trip"; trip.seriesID = nil; trip.recurrence = nil; trip.end = start.addingTimeInterval(40 * 86400)
+        let id = try s.create(trip).id
+        func found(_ day: Double) -> Bool { s.events(in: DateInterval(start: start.addingTimeInterval(day * 86400), duration: 86400)).contains { $0.id == id } }
+        #expect(found(0) && found(39) && !found(41) && !found(-2))
+        await s.idle()
+        #expect(found(0) && found(39) && !found(41) && !found(-2))
+    }
+
+    /// Several calls at once with an expired access token make one refresh.
+    @Test func callsSideBySideShareOneTokenRefresh() async throws {
+        let http = FakeHTTPClient { _ in (Data(#"{"access_token":"new","expires_in":3600}"#.utf8), 200) }
+        let p = GoogleTokenProvider(clientID: "id", refreshToken: "r", http: http)
+        let tokens = try await withThrowingTaskGroup(of: String.self) { g in
+            for _ in 0..<8 { g.addTask { try await p.token() } }
+            return try await g.reduce(into: []) { $0.append($1) }
+        }
+        #expect(tokens == Array(repeating: "new", count: 8) && http.sent.count == 1)
+        // a late 401 for an older token does not throw the new one away
+        await p.dropAccess("old"); _ = try await p.token()
+        #expect(http.sent.count == 1)
+    }
 }

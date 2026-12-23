@@ -86,6 +86,16 @@ actor GoogleTokenProvider {
     /// the account must sign in again (`needsReconnect`) and is not retried.
     func token() async throws -> String {
         if let a = access, a.expires > Date() { return a.token }
+        // calls run side by side: all wait for one refresh
+        if let r = refreshing { return try await r.value }
+        let r = Task { try await refresh() }
+        refreshing = r
+        defer { refreshing = nil }
+        return try await r.value
+    }
+    private var refreshing: Task<String, Error>?
+
+    private func refresh() async throws -> String {
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)
         r.httpMethod = "POST"
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -114,8 +124,8 @@ actor GoogleTokenProvider {
         }
     }
 
-    /// Google answered 401 to a call: the cached access token is no longer good.
-    func dropAccess() { access = nil }
+    /// Google answered 401 to a call: the access token it used is no longer good (another call may have a new one by now).
+    func dropAccess(_ used: String) { if access?.token == used { access = nil } }
 
     /// Remove account: the refresh token is revoked at Google. True when Google took it, or said the token was not valid anyway
     /// (400 `invalid_token`). False: the token may still work at Google (offline, a server error), so the user is told.

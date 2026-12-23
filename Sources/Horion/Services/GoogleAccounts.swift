@@ -96,7 +96,7 @@ final class GoogleAccounts {
 
     private func makeStore(email: String, provider: GoogleTokenProvider, cache: URL?, http override: HTTPClient? = nil) -> GoogleStore {
         providers[email] = provider
-        let api = GoogleCalendarAPI(http: override ?? http, token: { try await provider.token() }, dropToken: { await provider.dropAccess() })
+        let api = GoogleCalendarAPI(http: override ?? http, token: { try await provider.token() }, dropToken: { await provider.dropAccess($0) })
         return GoogleStore(email: email, api: api, zone: zone, cacheURL: cache)
     }
 

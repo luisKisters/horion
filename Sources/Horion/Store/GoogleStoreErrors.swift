@@ -73,3 +73,12 @@ extension GoogleStore {
         return Array(Set(GoogleMapping.popupMinutes(cal?.defaultReminders ?? []))).sorted()
     }
 }
+
+extension Array {
+    /// The first place whose element fits, in a list where every one after it fits too.
+    func partitionIndex(where fits: (Element) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high { let mid = (low + high) / 2; if fits(self[mid]) { high = mid } else { low = mid + 1 } }
+        return low
+    }
+}

@@ -1,0 +1,8 @@
+- 2026-12-23 | health check | high | Google sync | Every answer from Google mapped all events again on the main thread, with two new date formatters per event: about 1.7 s for 7,200 events (debug build) | fixed: yes, dates are read without a formatter and only changed events are mapped: 0.09 s
+- 2026-12-23 | health check | medium | Google sync | A follow-up round after a series change was lost when a round was already running: the change showed up to a minute later | fixed: yes, with a test
+- 2026-12-23 | health check | medium | Google sync | A new series asked for its occurrences after one second, also when Google had not answered the insert yet | fixed: yes, the answer asks for them
+- 2026-12-23 | health check | medium | Google sync | Opening a repeating event mapped all events again and wrote the cache file | fixed: yes, with a test
+- 2026-12-23 | health check | low | Google sync | The calendars of an account were read one after the other | fixed: yes, four at a time
+- 2026-12-23 | health check | low | loading | Reading a week looked at every Google event of three years, and collected every iCalUID when calendars of this Mac show too | fixed: yes, with a test for long events
+- 2026-12-23 | review | low | Google sync | With calendars read side by side, a late "401" for an old access token threw the new one away | fixed: yes, with a test
+- 2026-12-23 | health check | medium | time zones | After a trip to another time zone the grid keeps the old zone until Horion starts again: only the clock follows the change | fixed: no: part of HORION-50
