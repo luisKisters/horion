@@ -149,7 +149,7 @@ struct CommandMenu: View {
                                         .padding(.horizontal, 10).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
                                 }
                                 PaletteRowView(row: r, current: i == idx) { model.run(r) }
-                                    .onHover { if $0 { model.chromeState.paletteIndex = i } }
+                                    .onContinuousHover { if case .active = $0, i != idx, KeyRouter.shared.mouseMoved { model.chromeState.paletteIndex = i } }
                                     .id(r.id)
                             }
                         }

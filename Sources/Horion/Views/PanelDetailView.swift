@@ -8,8 +8,11 @@ import HorionKit
 /// While the new event is the selected event the title has the keyboard and the foot (`PanelFoot`) has Save.
 struct PanelDetailView: View {
     @Environment(AppModel.self) private var model
+    /// This panel's own event, also while it fades out and another one is open already.
     let e: CalendarEvent
     @FocusState private var focus: PanelFocus?
+    /// While it fades out, its fields must not write into the event that is open now.
+    private var isOpen: Bool { model.selectedEventID == e.id }
 
     var body: some View {
         let canEdit = model.editorCanEdit(e)
@@ -52,7 +55,7 @@ struct PanelDetailView: View {
             dot(menu: !rows.contains(.calendar))
             Group {
                 if canEdit {
-                    TextField("", text: Binding(get: { model.selectedEvent?.title ?? "" }, set: { model.setSelectedTitle($0) }), prompt: nil, axis: .vertical)
+                    TextField("", text: Binding(get: { (model.event(id: e.id) ?? e).title }, set: { if isOpen { model.setSelectedTitle($0) } }), prompt: nil, axis: .vertical)
                         .textFieldStyle(.plain)
                         // a sentence in a new event stays readable while its words are on offer
                         .lineLimit(model.isDraftOpen ? 1...2 : 1...1)
@@ -225,7 +228,7 @@ struct PanelDetailView: View {
             // One field, always in the hierarchy; only its visibility follows the focus. Swapping a placeholder field for the real
             // one on focus (as this did) sent Tab into a loop: the focused field left the hierarchy, focus fell back, the
             // placeholder came back and took it again, and SwiftUI never finished the update (the app hung).
-            TextField("", text: Binding(get: { MeetNotes.visible(model.selectedEvent?.notes ?? "").text }, set: { model.setSelectedNotes($0) }), axis: .vertical)
+            TextField("", text: Binding(get: { MeetNotes.visible((model.event(id: e.id) ?? e).notes).text }, set: { if isOpen { model.setSelectedNotes($0) } }), axis: .vertical)
                 .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...14)
                 .focused($focus, equals: .notes).disabled(!canEdit)
                 .panelPlaceholder(EditorRow.notes.placeholder!, when: editing && v.text.isEmpty)

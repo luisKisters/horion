@@ -14,6 +14,9 @@ final class KeyRouter {
     /// Keys that wait for a field (`hold`).
     var held: [NSEvent] = []
     var watching = false, looks = 0
+    /// Where the mouse was at the last key press. A menu that opens, or rows that move, under a resting mouse are not pointed at.
+    private var mouseAtKey = CGPoint(x: -1, y: -1)
+    var mouseMoved: Bool { NSEvent.mouseLocation != mouseAtKey }
 
     func install(model: AppModel) {
         self.model = model
@@ -49,6 +52,7 @@ final class KeyRouter {
     }
 
     func handle(_ event: NSEvent, model: AppModel) -> Bool {
+        mouseAtKey = NSEvent.mouseLocation
         if event.window is NSPanel { return false }
         // Return still held from the title must not answer the question it opened
         if event.isARepeat, model.overlay != nil, model.overlay != .command, event.keyCode == ShortcutResolver.keyReturn || event.keyCode == ShortcutResolver.keyEnter { return true }

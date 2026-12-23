@@ -125,7 +125,7 @@ struct PopItem<Label: View, End: View>: View {
 
 extension PanelMenuState {
     /// The pointer moves the highlight. A menu that a key press opens under a resting pointer keeps the keyboard's row.
-    func pointAt(_ row: String) { if NSApp.currentEvent?.type != .keyDown { highlight = row } }
+    func pointAt(_ row: String) { if KeyRouter.shared.mouseMoved { highlight = row } }
 }
 
 extension PopItem where End == EmptyView {
