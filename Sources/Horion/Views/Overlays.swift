@@ -34,7 +34,7 @@ struct OverlayHost: View {
                 }
             }
         }
-        .animation(isSheet ? Motion.slow : Motion.base, value: model.overlay)
+        .animation(Motion.base, value: model.overlay)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // while a sheet is open its toast sits above the scrim (the column's own toast would be dimmed under it)
         .overlay(alignment: .bottom) { if isSheet { ToastHost() } }
@@ -82,7 +82,7 @@ struct ToastView: View {
     let toast: AppModel.ToastState
     @State private var hoverUndo = false
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.s) {
             Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
             if toast.undo {
                 Button { model.dismissToast(); model.undo() } label: {
@@ -90,8 +90,8 @@ struct ToastView: View {
                         Text("Undo").font(.textSemibold).foregroundStyle(Theme.fg)
                         Keycaps(keys: ["\u{2318}", "Z"])
                     }
-                    .padding(.leading, 9).padding(.trailing, 5).frame(height: Dim.button)
-                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(hoverUndo ? Theme.hoverPop : .clear))
+                    .padding(.leading, Space.s).padding(.trailing, 6).frame(height: Dim.button)
+                    .background(RoundedRectangle(cornerRadius: Radius.control).fill(hoverUndo ? Theme.hoverPop : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle(scale: 0.97))
@@ -100,7 +100,7 @@ struct ToastView: View {
             }
             IconButton(name: "xmark", small: true, color: Theme.fg3) { model.dismissToast() }
         }
-        .padding(.leading, 14).padding(.trailing, 6).frame(height: 40)
+        .padding(.leading, Space.l).padding(.trailing, Space.s).frame(height: 40)
         .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
         .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
         .popShadow()
@@ -273,22 +273,19 @@ struct SheetFrame<Content: View>: View {
     let title: String
     let width: CGFloat
     var closable = true
-    var bottom: CGFloat = 18
-    /// Next to the close button (Settings: its page switch).
-    var accessory: AnyView?
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title).font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg).lineLimit(1)
                 Spacer()
-                if let accessory { accessory.padding(.trailing, 8) }
-                if closable { IconButton(name: "xmark") { model.closeOverlay() } }
+                // the glyph, not its hover square, ends where the content ends
+                if closable { IconButton(name: "xmark", help: "Close  esc") { model.closeOverlay() }.padding(.trailing, -Space.s) }
             }
             .frame(height: Dim.iconButton)
             content
         }
-        .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, bottom)
+        .padding(.horizontal, Space.xl).padding(.top, Space.l).padding(.bottom, Space.xl)
         .frame(width: width)
         .surface()
     }
@@ -339,7 +336,7 @@ struct ShortcutsSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.top, 14)
+            .padding(.top, Space.m)
             Text("Single keys work whenever the caret is not in a field.").font(.small).foregroundStyle(Theme.fg3).padding(.top, 12)
         }
     }
@@ -352,12 +349,12 @@ struct DeleteRecurringDialog: View {
         let event = model.event(id: eventID)
         let guests = event.map { model.deleteNeedsGuestDialog($0) } ?? false
         let following = model.spanChoices(eventID).contains(.future)
-        SheetFrame(title: "Delete recurring event \u{201C}\(Self.name(event))\u{201D}", width: following ? 480 : 400, closable: false, bottom: 20) {
+        SheetFrame(title: "Delete recurring event \u{201C}\(Self.name(event))\u{201D}", width: following ? 480 : 400, closable: false) {
             Text("This event repeats. Which events should be deleted?").font(.text).foregroundStyle(Theme.fg2).padding(.top, 12)
             if guests {
-                PanelSwitch(label: "Send the guests a cancellation email", isOn: model.deleteNotify) { model.deleteNotify.toggle() }.padding(.top, 10)
+                PanelSwitch(label: "Send the guests a cancellation email", isOn: model.deleteNotify) { model.deleteNotify.toggle() }.padding(.top, Space.m)
             }
-            SpanButtons(eventID: eventID, choose: model.chooseDelete).padding(.top, 16)
+            SpanButtons(eventID: eventID, kind: .danger, choose: model.chooseDelete).padding(.top, 16)
         }
     }
 
@@ -372,7 +369,7 @@ struct EditRecurringDialog: View {
     var body: some View {
         let edit = model.recurringEdit
         let following = model.spanChoices(eventID).contains(.future)
-        SheetFrame(title: "Edit recurring event \u{201C}\(DeleteRecurringDialog.name(edit?.edited ?? model.event(id: eventID)))\u{201D}", width: following ? 480 : 400, closable: false, bottom: 20) {
+        SheetFrame(title: "Edit recurring event \u{201C}\(DeleteRecurringDialog.name(edit?.edited ?? model.event(id: eventID)))\u{201D}", width: following ? 480 : 400, closable: false) {
             Text(edit?.rule == true ? "This event repeats. Use the new rule for which events?" : "This event repeats. Which events should change?")
                 .font(.text).foregroundStyle(Theme.fg2).padding(.top, 12)
             if let edit, edit.rule {
@@ -409,16 +406,14 @@ struct EditRecurringDialog: View {
 private struct SpanButtons: View {
     @Environment(AppModel.self) private var model
     let eventID: String
+    var kind = ButtonKind.primary
     let choose: (String, SpanChoice) -> Void
     var body: some View {
         HStack(spacing: 8) {
             Spacer()
             ForEach(model.spanChoices(eventID), id: \.title) { c in
-                if c == model.spanChoice {
-                    PrimaryButton(title: c.title) { choose(eventID, c) }
-                } else {
-                    SecondaryButton(title: c.title) { choose(eventID, c) }
-                }
+                let on = c == model.spanChoice
+                HButton(title: c.title, kind: !on ? .secondary : c == .cancel ? .primary : kind) { choose(eventID, c) }
             }
         }
     }

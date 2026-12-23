@@ -5,10 +5,12 @@ import HorionKit
 /// its controls on the right. The keyboard's control has the focus ring and scrolls into view.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
+    /// The height is the most it takes: a short page makes a short dialog, and its top edge stays where it is.
     static let size = CGSize(width: 600, height: 600)
 
     var body: some View {
         GeometryReader { geo in
+            let most = min(Self.size.height, geo.size.height - 48)
             VStack(spacing: 0) {
                 ZStack {
                     SettingsControlView(control: model.settingsPages)
@@ -20,24 +22,29 @@ struct SettingsSheet: View {
                 }
                 .padding(.leading, Space.xl).padding(.trailing, Space.l).padding(.vertical, Space.l)
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        VStack(alignment: .leading, spacing: Space.l) {
-                            ForEach(model.settingsForm(model.services.settingsPage)) { SettingsGroup(group: $0) }
-                        }
-                        .padding(.horizontal, Space.xl).padding(.bottom, Space.xl).padding(.top, Space.xs)
+                    ViewThatFits(in: .vertical) {
+                        page
+                        ScrollView(.vertical) { page }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
                     .id(model.services.settingsPage)
                     .onChange(of: model.settingsFocus.at) { _, id in if let id { proxy.scrollTo(id) } }
                 }
             }
-            .frame(width: min(Self.size.width, geo.size.width - 48), height: min(Self.size.height, geo.size.height - 48))
+            .frame(width: min(Self.size.width, geo.size.width - 48))
             .surface()
             .simultaneousGesture(TapGesture().onEnded { model.settingsFocus.at = nil })
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: most, alignment: .top)
+            .frame(maxHeight: .infinity)
         }
         .onAppear { model.settingsFocus.opensAtLogin = LoginItem.isOn }
         .onDisappear { model.settingsFocus.at = nil }
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: Space.l) {
+            ForEach(model.settingsForm(model.services.settingsPage)) { SettingsGroup(group: $0) }
+        }
+        .padding(.horizontal, Space.xl).padding(.bottom, Space.xl).padding(.top, Space.xs)
     }
 }
 

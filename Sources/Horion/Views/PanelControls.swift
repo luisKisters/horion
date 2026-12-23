@@ -133,7 +133,7 @@ struct PanelCommitField: View {
         guard text != value, text != taken else { return }
         if commit(text) { accepted = true; taken = text } else {
             text = value
-            withAnimation(Motion.slow) { shakes += 1 }
+            withAnimation(Motion.base) { shakes += 1 }
             after(0.01) { bad = true }
         }
     }

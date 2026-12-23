@@ -11,7 +11,7 @@ struct GuestMailDialog: View {
         if let e = model.event(id: eventID) {
             let deletes = model.overlay == .deleteWithGuests(eventID)
             let name = e.title.trimmingCharacters(in: .whitespaces).isEmpty ? (deletes ? "(No title)" : "New event") : e.title
-            SheetFrame(title: deletes ? "Delete \u{201C}\(name)\u{201D}?" : "Invite guests to \u{201C}\(name)\u{201D}?", width: 440, closable: false, bottom: 20) {
+            SheetFrame(title: deletes ? "Delete \u{201C}\(name)\u{201D}?" : "Invite guests to \u{201C}\(name)\u{201D}?", width: 440, closable: false) {
                 Text(deletes ? "\(EditorRows.names(model.displayed(e.attendees))) can get a cancellation email."
                      : "\(EditorRows.names(model.displayed(e.attendees))) can get an invitation by email.")
                     .font(.text).foregroundStyle(Theme.fg2).lineSpacing(4).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
