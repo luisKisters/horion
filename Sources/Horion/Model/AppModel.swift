@@ -147,10 +147,12 @@ final class AppModel {
     private(set) var upcoming: UpcomingSummary
     private(set) var searchGroups: [SearchGroup] = []
     private(set) var layoutGeneration = 0
-    private var eventsByID: [String: CalendarEvent] = [:]
-    private var windowRange = DateInterval(start: .distantPast, end: .distantPast)
-    private var windowEvents: [CalendarEvent] = []
-    private var corpus: [CalendarEvent]?
+    /// Every loaded event. Views and keys read events here (or with `shownEvents`), never from the store.
+    let index: EventIndex
+    @ObservationIgnored let dayLayouts = DayLayouts()
+    /// Events that are not in the index: the teammates' on screen, and one opened from outside the loaded days.
+    @ObservationIgnored private var mateEvents: [String: CalendarEvent] = [:]
+    @ObservationIgnored private var opened: CalendarEvent?
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
 
@@ -190,6 +192,7 @@ final class AppModel {
         let m = Self.math(s, demo: options.demo)
         use24h = options.demo || Fmt.uses24h()
         math = m
+        index = EventIndex(store: store, math: m)
         let n = options.now ?? Date()
         now = n
         anchor = m.startOfDay(n)
@@ -197,7 +200,9 @@ final class AppModel {
         miniMonth = m.startOfMonth(n)
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
-        store.onChange = { [weak self] in self?.storeChanged() }
+        shownAccounts = store.accounts
+        store.onChange = { [weak self] in self?.storeNoticed() }
+        index.onChange = { [weak self] in self?.eventsChanged() }
         panelMenus.onClose = { [weak self] m in if m == .repeats { self?.writeHeldRule() } }
         updateHiddenCalendars()
         wireServices()
@@ -238,8 +243,9 @@ final class AppModel {
     private func localeChanged() {
         if !options.demo { use24h = Fmt.uses24h() }
         math = Self.math(settings, demo: options.demo)
-        windowRange = DateInterval(start: .distantPast, end: .distantPast)
+        index.reset(math)
         reload()
+        refreshUpcoming()
     }
 
     private func tick() {
@@ -259,16 +265,48 @@ final class AppModel {
 
     // MARK: Store reload
 
-    func storeChanged() {
-        // Do not let a store refresh (our own saves fire it too) revert text the user is still typing.
+    /// After our own write (`near`: the written event), or a change of accounts or hidden calendars: the view is read again now.
+    func storeChanged(near event: CalendarEvent? = nil) {
+        readStoreState()
+        index.written(near: ([event].compactMap { $0 } + [selectedEvent].compactMap { $0 }).map { DateInterval(start: $0.start, end: $0.end) })
+        eventsChanged()
+    }
+
+    /// After a write that is not followed by `storeChanged()`: an in-memory store has said so itself by now.
+    func wrote(_ event: CalendarEvent? = nil) { if store.readsInBackground { storeChanged(near: event) } }
+
+    /// The store says something changed. A sync says so many times in a row: one background read per turn of the run loop.
+    private func storeNoticed() {
+        guard store.readsInBackground else { storeChanged(); return }
+        guard !noticed else { return }
+        noticed = true
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.noticed = false
+                let accounts = self.shownAccounts, access = self.authState
+                self.readStoreState()
+                // names, colours, access: on screen at once. Events: when the index has read them
+                if accounts != self.shownAccounts || access != self.authState { self.eventsChanged() }
+                self.storeVersion += 1      // what reads the store itself, also outside the loaded days (open invitations)
+                self.index.storeChanged()
+            }
+        }
+    }
+    @ObservationIgnored private var noticed = false
+    @ObservationIgnored private var shownAccounts: [CalendarAccount] = []
+
+    private func readStoreState() {
         authState = store.authorization
         styleCache.removeAll()
-        windowRange = DateInterval(start: .distantPast, end: .distantPast)
-        corpus = nil
-        corpusGeneration += 1
-        storeVersion += 1
+        shownAccounts = store.accounts
         services.google.refreshInfo()
         updateHiddenCalendars()
+    }
+
+    /// The loaded events changed: everything drawn from them again.
+    private func eventsChanged() {
+        storeVersion += 1
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }
@@ -327,59 +365,22 @@ final class AppModel {
         if !math.isSameMonth(start, visibleStart) { miniMonth = math.startOfMonth(start) }
         visibleStart = start
         let q = math.queryRange(mode: viewMode, start: start)
-        let fetched = !(windowRange.start <= q.start && windowRange.end >= q.end)
-        if fetched {
-            windowRange = DateInterval(start: math.addDays(q.start, -7), end: math.addDays(q.end, 7))
-            windowEvents = store.events(in: windowRange)
-            eventsByID.removeAll(keepingCapacity: true)
-            for e in windowEvents { eventsByID[e.id] = e }
+        index.show(q)
+        // the stored rule changed while other edits are held (read later, or changed elsewhere): the held copies follow it,
+        // so Send update does not write the old rule back. A held rule change stays.
+        for (id, var u) in panelState.unsent where u.base.recurrence == u.edited.recurrence {
+            guard let r = index.event(id: id)?.recurrence, r != u.base.recurrence else { continue }
+            u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u
         }
-        // Unsent edits (events with guests) show on the grid as the editor holds them.
-        for (id, held) in panelState.unsent {
-            var u = held
-            // the stored rule changed while other edits are held (read later, or changed elsewhere): the held copies follow it,
-            // so Send update does not write the old rule back. A held rule change stays.
-            if fetched, u.base.recurrence == u.edited.recurrence, let r = eventsByID[id]?.recurrence, r != u.base.recurrence {
-                u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u
-            }
-            if let i = windowEvents.firstIndex(where: { $0.id == id }) { windowEvents[i] = u.edited }
-            eventsByID[id] = u.edited
-        }
-        if let r = recurringEdit {
-            if let i = windowEvents.firstIndex(where: { $0.id == r.edited.id }) { windowEvents[i] = r.edited }
-            eventsByID[r.edited.id] = r.edited
-        }
-        // Filter and sort by index: CalendarEvent is a large reference-heavy struct, so copying it around is the real cost.
-        let showDeclined = settings.showDeclined
-        let hidden = hiddenCalendars
-        var visibleIdx: [Int] = []
-        visibleIdx.reserveCapacity(windowEvents.count / 2)
-        windowEvents.withUnsafeBufferPointer { buf in
-            for i in buf.indices {
-                let e = buf[i]
-                guard e.end > q.start && e.start < q.end || (e.end == e.start && e.start >= q.start && e.start < q.end) else { continue }
-                if hidden.contains(e.calendarID) || (!showDeclined && e.status == .declined) { continue }
-                visibleIdx.append(i)
-            }
-        }
+        let events = shownEvents(in: q)
 
         visibleDays = viewMode == .month ? math.days(from: q.start, count: 42) : math.days(from: start, count: viewMode.dayCount)
         if viewMode == .month {
             monthGrid = math.monthGrid(for: start)
             let starts = visibleDays          // 42 day starts
             var cells = [[CalendarEvent]](repeating: [], count: 42)
-            // Sort once (all-day, then timed; by start) and bucket stably instead of sorting 42 lists.
-            let ordered: [Int] = windowEvents.withUnsafeBufferPointer { buf in
-                var keyed: [(key: Double, idx: Int)] = visibleIdx.map { i in
-                    let e = buf[i]
-                    let cls: Double = e.isAllDay ? 0 : 1
-                    return (cls * 1e11 + e.start.timeIntervalSince1970, i)
-                }
-                keyed.sort { $0.key != $1.key ? $0.key < $1.key : $0.idx < $1.idx }
-                return keyed.map(\.idx)
-            }
-            for i in ordered {
-                let e = windowEvents[i]
+            // All-day first, then timed; `events` is by start already.
+            for e in events.filter(\.isAllDay) + events.filter({ !$0.isAllDay }) {
                 let first = max(0, RangeLayoutBuilder.dayIndex(e.start, starts: starts))
                 let lastInstant = e.end > e.start ? e.end.addingTimeInterval(-1) : e.end
                 let last = min(41, RangeLayoutBuilder.dayIndex(lastInstant, starts: starts))
@@ -398,14 +399,13 @@ final class AppModel {
             monthEvents = cells
             layout = .empty
         } else {
-            var shown = visibleIdx.map { windowEvents[$0] }
-            if let d = draft { shown.append(d) }
-            layout = gridLayout(RangeLayoutBuilder.build(events: shown, days: visibleDays, math: math, columnWidth: gridGeometry.blockWidth))
+            layout = gridLayout(RangeLayoutBuilder.build(events: events + [draft].compactMap { $0 }, days: visibleDays, math: math, columnWidth: gridGeometry.blockWidth))
         }
 
         var teamEvents: [CalendarEvent] = []
+        mateEvents = [:]
         for t in shownTeammates {
-            for var e in store.teammateEvents(t.email, in: q) { e.ownerEmail = t.email; teamEvents.append(e); eventsByID[e.id] = e }
+            for var e in store.teammateEvents(t.email, in: q) { e.ownerEmail = t.email; teamEvents.append(e); mateEvents[e.id] = e }
         }
         overlayLayout = viewMode == .month ? .empty : RangeLayoutBuilder.build(events: teamEvents, days: visibleDays, math: math,
                                                                                          columnWidth: gridGeometry.blockWidth)
@@ -417,7 +417,6 @@ final class AppModel {
 
     /// Puts an edited event into the drawn layout without rebuilding it (text edits: title, place, notes).
     private func patchLayout(_ e: CalendarEvent) {
-        if draft?.id != e.id { eventsByID[e.id] = e }
         for d in layout.timed.indices {
             for i in layout.timed[d].indices where layout.timed[d][i].event.id == e.id { layout.timed[d][i].event = e }
         }
@@ -431,11 +430,12 @@ final class AppModel {
 
     func refreshUpcoming() {
         let today = math.startOfDay(now)
-        let evs = store.events(in: DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 8)))
+        let days = DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 8))
+        index.pin(today: days)
+        let evs = index.events(in: days)
             .filter { !hiddenCalendars.contains($0.calendarID) }
         upcoming = Upcoming.summarize(events: evs, now: now, fmt: fmt)
         refreshPanelToday(evs)
-        for e in evs { eventsByID[e.id] = eventsByID[e.id] ?? e }
         callEvents = evs.filter { MeetingAlerts.call($0) != nil }
         refreshMeetingAlerts()
     }
@@ -498,7 +498,6 @@ final class AppModel {
         if persist { settings.save() }
         if old.firstWeekday != settings.firstWeekday { localeChanged() }
         if old.showDeclined != settings.showDeclined {
-            windowRange = DateInterval(start: .distantPast, end: .distantPast)
             reload()
         }
     }
@@ -514,7 +513,8 @@ final class AppModel {
         if let d = draft, d.id == id { return d }
         if let r = recurringEdit, r.edited.id == id { return r.edited }
         if let u = panelState.unsent[id] { return u.edited }
-        return eventsByID[id]
+        if let p = pendingEdit, p.event.id == id { return p.event }
+        return index.event(id: id) ?? mateEvents[id] ?? opened.flatMap { $0.id == id ? $0 : nil }
     }
     var selectedEvent: CalendarEvent? { event(id: selectedEventID) }
 
@@ -637,7 +637,7 @@ final class AppModel {
         if visibleCursor != nil { createAtCursor(); return }
         let day = math.startOfDay(now), from = math.minutesSinceMidnight(now)
         let dur = settings.defaultDurationMinutes
-        let dayEvents = store.events(in: DateInterval(start: day, end: math.addDays(day, 1)))
+        let dayEvents = index.events(in: DateInterval(start: day, end: math.addDays(day, 1)))
             .filter { !$0.isAllDay && !hiddenCalendars.contains($0.calendarID) }
             .map { (start: $0.start < day ? 0 : math.minutesSinceMidnight($0.start),
                     end: $0.end >= math.addDays(day, 1) ? 1440 : math.minutesSinceMidnight($0.end)) }
@@ -698,7 +698,7 @@ final class AppModel {
     func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
         do {
             let saved = try store.update(e, span: span)
-            eventsByID[saved.id] = saved
+            wrote(saved)
             if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
         } catch { Log.error(.ui, "save event failed", .id(e.id), .span(span), .error(error)); showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
@@ -717,6 +717,7 @@ final class AppModel {
         do {
             try store.delete(e, span: span, notify: notify)
             selectedEventID = nil
+            wrote()
             overlay = nil
             undoStack.push(span == .this ? .deleted(e) : .deletedSeries(e))
             showToast("Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}", undo: true)
@@ -729,6 +730,8 @@ final class AppModel {
         // The pill offering this undo goes at once, whether its button or Cmd-Z ran it.
         if toast?.undo == true { toast = nil }
         guard let change = undoStack.pop() else { showToast("Nothing to undo"); return }
+        var back: CalendarEvent?
+        defer { wrote(back) }
         switch change {
         case .created(let e):
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
@@ -736,17 +739,17 @@ final class AppModel {
             do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { Log.error(.ui, "undo create failed", .id(cur.id), .error(error)); showToast("Could not undo") }
             if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
-        case .deletedSeries(let e): store.restoreDeletedSeries(e); selectedEventID = e.id
+        case .deletedSeries(let e): store.restoreDeletedSeries(e); back = e; selectedEventID = e.id
         case .deleted(let e):
             // it comes back as a single event: with its series' rule, a real store would make a second series
             var single = e; single.recurrence = nil
-            do { selectedEventID = try store.create(single).id }
+            do { back = try store.create(single); selectedEventID = back?.id }
             catch { Log.error(.ui, "undo delete failed", .id(e.id), .error(error)); showToast("Could not undo") }
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
             var cur = event(id: new.id) ?? new
             cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
-            do { let saved = try store.update(cur, span: .this); eventsByID[saved.id] = saved; selectedEventID = saved.id }
+            do { back = try store.update(cur, span: .this); selectedEventID = back?.id }
             catch { Log.error(.ui, "undo move failed", .id(cur.id), .error(error)); showToast("Could not undo") }
         case .discarded(let e):
             settleDraft()
@@ -761,35 +764,15 @@ final class AppModel {
 
     private func runSearch() {
         let q = searchText.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { searchGroups = []; return }
-        if corpus == nil {
-            if store.searchCorpusIsAsync {
-                // A year of real calendar data can take a while to fetch: never block the main thread on it.
-                guard !corpusLoading else { return }
-                corpusLoading = true
-                let generation = corpusGeneration
-                let around = now
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    let loaded = await self.store.loadSearchCorpus(around: around)
-                    self.corpusLoading = false
-                    guard generation == self.corpusGeneration else { if !self.searchText.isEmpty { self.runSearch() }; return }
-                    self.corpus = loaded
-                    self.runSearch()
-                }
-                return
-            }
-            corpus = store.searchCorpus(around: now)
-        }
-        searchGroups = EventSearch.search((corpus ?? []).filter { !hiddenCalendars.contains($0.calendarID) }, query: q, math: math, near: now)
+        guard !q.isEmpty else { searchGroups = []; index.endSearch(); return }
+        // the days around the view answer at once; the rest of the two years arrives in the background and runs this again
+        searchGroups = EventSearch.search(index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }, query: q, math: math, near: now)
     }
-    private var corpusLoading = false
-    private var corpusGeneration = 0
 
     func openSearchResult(_ e: CalendarEvent) {
         go(to: e.start)
         if viewMode == .month { viewMode = .week; reload() }
-        eventsByID[e.id] = e
+        opened = e
         select(eventID: e.id)
         scrollToHourTick += 1
     }

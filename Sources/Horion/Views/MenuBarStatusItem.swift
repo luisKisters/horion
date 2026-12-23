@@ -7,7 +7,7 @@ extension AppModel {
     /// The menu bar item and menu for the current clock: today and the next two days, hidden calendars left out.
     var menuBarMenu: MenuBarMenuModel {
         let today = math.startOfDay(now)
-        let evs = store.events(in: DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 3)))
+        let evs = index.events(in: DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 3)))
             .filter { !hiddenCalendars.contains($0.calendarID) }
         return MenuBarMenu.build(events: evs, now: now, fmt: fmt, canRespondTo: { [store] in store.canRespond(calendarID: $0.calendarID) },
                                  guestAddresses: { menuBarGuestAddresses($0) }) { calendarColorHex(of: $0) }
@@ -19,7 +19,7 @@ extension AppModel {
     /// The other guests' addresses: their own, or a teammate's of that name.
     func menuBarGuestAddresses(_ e: CalendarEvent) -> [String] {
         e.attendees.filter { !$0.isMe }.compactMap { a in
-            a.email.isEmpty ? MenuBarMenu.guestAddress(a.label) ?? store.teammates.first { $0.name == a.label }?.email : a.email
+            a.email.isEmpty ? MenuBarMenu.guestAddress(a.label) ?? recentPeople.first { $0.name == a.label }?.email : a.email
         }
     }
 

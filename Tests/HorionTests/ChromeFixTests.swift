@@ -17,7 +17,6 @@ final class OwnCalendarsOnlyStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { base.searchCorpus(around: date) }
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
@@ -50,7 +49,6 @@ final class TweakedCalendarStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { base.searchCorpus(around: date) }
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
     func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }

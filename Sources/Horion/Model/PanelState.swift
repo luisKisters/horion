@@ -136,7 +136,7 @@ extension AppModel {
         let open = isDraftOpen
         closeDraft()
         undoStack.push(.created(saved))
-        storeChanged()      // the saved event shows at once, before the store's change notification
+        storeChanged(near: saved)      // the saved event shows at once, before the store's change notification
         if open { select(eventID: saved.id) }
     }
 

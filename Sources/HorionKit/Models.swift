@@ -119,6 +119,8 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     }
 
     public var durationMinutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }
+    /// Has a part in `r`. An event without a length counts by its start.
+    public func touches(_ r: DateInterval) -> Bool { end > r.start && start < r.end || start == end && start >= r.start && start < r.end }
     public var isRecurring: Bool { recurrence != nil || seriesID != nil }
     /// The Repeat menu may change the rule: Horion holds all of it, and a series' rule is known (a Google instance's is read later).
     public var ruleEditable: Bool { recurrence?.isHeld ?? (seriesID == nil) }

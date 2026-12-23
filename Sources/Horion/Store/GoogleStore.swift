@@ -115,10 +115,9 @@ final class GoogleStore: CalendarStore {
     func refresh() { sync() }
 
     func events(in range: DateInterval) -> [CalendarEvent] {
-        events.filter { $0.end > range.start && $0.start < range.end || ($0.start == $0.end && $0.start >= range.start && $0.start < range.end) }
+        events.filter { $0.touches(range) }
     }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { events }
     /// Every event's iCalUID outside the `hidden` calendars (the composite store hides EventKit's CalDAV copies of them).
     func externalIDs(hiding hidden: Set<String>) -> Set<String> { Set(uidCache.filter { !hidden.contains($0.key) }.values.joined()) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }

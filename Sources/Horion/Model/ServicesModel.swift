@@ -28,19 +28,22 @@ extension AppModel {
     func displayed(_ a: Attendee) -> Attendee { services.resolved(a) }
     func displayed(_ list: [Attendee]) -> [Attendee] { services.resolved(list) }
 
+    /// The people of the loaded events (the demo has its own list).
+    var recentPeople: [Teammate] { store.isDemo ? store.teammates : index.people }
+
     /// Everyone the guest field can suggest, without duplicates: the store's people (recent guests), Apple Contacts (once allowed),
     /// then Google contacts. The first entry for an address wins.
     func peopleDirectory() -> [Teammate] {
         var seen = Set<String>()
         var out: [Teammate] = []
-        for t in store.teammates + services.contacts.people() + services.googlePeople where seen.insert(t.email.lowercased()).inserted { out.append(t) }
+        for t in recentPeople + services.contacts.people() + services.googlePeople where seen.insert(t.email.lowercased()).inserted { out.append(t) }
         return out
     }
 
     /// Where a suggestion comes from, for its icon: recent (the store), Contacts or Google.
     func peopleSource(_ t: Teammate) -> PeopleSource {
         let mail = t.email.lowercased()
-        if store.teammates.contains(where: { $0.email.lowercased() == mail }) { return .recent }
+        if recentPeople.contains(where: { $0.email.lowercased() == mail }) { return .recent }
         if services.contacts.people().contains(where: { $0.email.lowercased() == mail }) { return .contacts }
         return .google
     }

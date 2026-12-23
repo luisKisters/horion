@@ -313,11 +313,11 @@ extension AppModel {
         let guests = e.attendees.contains { !$0.isMe }
         do {
             let saved = try store.update(e, span: span, notify: guests && store.canSendUpdates(calendarID: e.calendarID))
-            storeChanged()
+            storeChanged(near: saved)
             // the occurrence on screen stays selected when the new rule still has it
             if selectedEventID == e.id, event(id: e.id) == nil {
                 let day = DateInterval(start: math.startOfDay(e.start), end: math.addDays(math.startOfDay(e.start), 1))
-                let same = store.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
+                let same = index.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
                 selectedEventID = same?.id ?? saved.id
             }
         } catch { Log.error(.ui, "save repeat rule failed", .id(e.id), .span(span), .error(error)); showToast("Could not save the repeat rule") }
