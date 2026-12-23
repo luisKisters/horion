@@ -52,7 +52,7 @@ extension AppModel {
     /// The panel's stops for the open event.
     func panelStopContext(_ e: CalendarEvent) -> PanelStopContext {
         let context = editorContext(e)
-        var c = PanelStopContext(rows: EditorRows.rows(context))
+        var c = PanelStopContext(rows: EditorRows.shown(context))
         c.adds = panelAdds(e)
         c.canEdit = context.canEdit
         c.writable = isWritable(e)

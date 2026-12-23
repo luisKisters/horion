@@ -21,6 +21,7 @@ extension AppModel {
         case .event:
             let oneLine: Set<PanelStop> = [.title, .date, .start, .end]
             let caret: KeyState.Caret = !typing ? .none : panelMenus.stop.map(oneLine.contains) == true ? .line : .block
+            if typing && titleOffer != nil { return .offer }
             return isDraftOpen ? .draft(caret) : typing || panelMenus.stop != nil ? .field(caret) : .event
         case .agenda: return visibleCursor == nil ? .rest : .cursor(onEvent: cursorEvent != nil)
         }
@@ -57,6 +58,8 @@ extension AppModel {
         case .nudge(let dx, let dy): nudgeSelected(dx: dx, dy: dy)
         case .saveDraft: submitDraft()
         case .discardDraft: throwAwayDraft()
+        case .takeOffer: takeTitleOffer()
+        case .dropOffer: panelState.droppedOffer = titleOffer?.when
         case .send:
             _ = sendShortcut()
             closePanelMenu()

@@ -2,10 +2,22 @@ import Foundation
 
 /// One row of the event panel, in the order the right column shows them.
 public enum EditorRow: String, CaseIterable, Sendable {
-    case title, when, going, call, location, participants, repeats, notes, reminders, availability, visibility
+    case title, when, calendar, going, call, location, participants, repeats, notes, reminders, availability, visibility
 
     /// The rows an event can get from the add strip under it, in the strip's order.
     public static let addable: [EditorRow] = [.participants, .call, .location, .repeats, .notes]
+
+    /// The empty row of a new event.
+    public var name: String? {
+        switch self {
+        case .participants: "Guests"
+        case .call: "Video call"
+        case .location: "Place"
+        case .repeats: "Repeat"
+        case .notes: "Notes"
+        default: nil
+        }
+    }
 
     /// The add button's tooltip, and what the opened, still empty row shows.
     public var placeholder: String? {
@@ -36,10 +48,13 @@ public struct EditorContext: Equatable, Sendable {
     /// The row the add strip opened, or whose field has the keyboard: it stays while it is empty.
     public var opened: EditorRow?
 
+    /// There is more than one calendar to choose from: a new event names its own.
+    public var choosesCalendar: Bool
+
     public init(_ event: CalendarEvent, base: CalendarEvent? = nil, canEdit: Bool, isDraft: Bool, newMeet: Bool = false,
-                defaultReminders: [Int] = [], opened: EditorRow? = nil) {
+                defaultReminders: [Int] = [], choosesCalendar: Bool = false, opened: EditorRow? = nil) {
         self.event = event; self.base = base; self.canEdit = canEdit; self.isDraft = isDraft; self.newMeet = newMeet
-        self.defaultReminders = defaultReminders; self.opened = opened
+        self.defaultReminders = defaultReminders; self.opened = opened; self.choosesCalendar = choosesCalendar
     }
 }
 
@@ -56,9 +71,16 @@ public enum EditorRows {
         return EditorRow.addable.filter { !there.contains($0) }
     }
 
+    /// The rows on screen. A new event shows what it does not have yet as empty rows, each where its filled row will stand.
+    public static func shown(_ c: EditorContext) -> [EditorRow] {
+        let there = rows(c)
+        return c.isDraft && c.canEdit ? EditorRow.allCases.filter { there.contains($0) || EditorRow.addable.contains($0) } : there
+    }
+
     private static func has(_ r: EditorRow, _ e: CalendarEvent, _ c: EditorContext) -> Bool {
         switch r {
         case .title, .when: true
+        case .calendar: c.isDraft && c.choosesCalendar
         // only an invitation from someone else asks for an answer
         case .going: !c.isDraft && !e.iAmOrganizer && e.attendees.contains(where: \.isMe) && hasGuests(e)
         case .call: c.newMeet || !blank(e.conferencing) || CallLink.parse(e) != nil

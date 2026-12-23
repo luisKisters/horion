@@ -49,6 +49,11 @@ struct KeyStatesTests {
                 more[.optionLeft] = (s, .nudge(dx: -1, dy: 0)); more[.optionRight] = (s, .nudge(dx: 1, dy: 0))
             }
             return (with(clicks, more, [.escape: (empty, .discardDraft), .commandEnter: (.event, .send)]), (s, .toControl))
+        case .offer:
+            return (with(clicks, [
+                .enter: (.draft(.line), .takeOffer), .escape: (.draft(.line), .dropOffer), .commandEnter: (.event, .send),
+                .optionUp: (s, .nudge(dx: 0, dy: -1)), .optionDown: (s, .nudge(dx: 0, dy: 1)),
+            ]), (s, .toControl))
         case .search:
             return (with(clicks, [
                 .escape: (.rest, .endSearch), .enter: (.event, .openResult), .commandEnter: (.event, .openResult),

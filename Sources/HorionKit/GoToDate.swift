@@ -14,8 +14,20 @@ public enum GoToDateParser {
         return Fmt.weekdayLong.firstIndex { $0.lowercased().hasPrefix(s) }.map { $0 + 1 }
     }
 
+    /// German words, whole words only, as the English ones the rest reads. English and German agree on the start of the other months.
+    private static let german: [String: String] = [
+        "heute": "today", "morgen": "tomorrow", "übermorgen": "in 2 days", "gestern": "yesterday", "am": "", "den": "",
+        "montag": "monday", "dienstag": "tuesday", "mittwoch": "wednesday", "donnerstag": "thursday", "freitag": "friday", "samstag": "saturday",
+        "sonnabend": "saturday", "sonntag": "sunday",
+        "januar": "jan", "februar": "feb", "mär": "mar", "märz": "mar", "mai": "may", "juni": "jun", "juli": "jul", "okt": "oct", "oktober": "oct",
+        "dez": "dec", "dezember": "dec", "tag": "day", "tagen": "days", "woche": "week", "wochen": "weeks", "monat": "month", "monaten": "months",
+        "nächste": "next", "nächsten": "next", "nächster": "next", "nächstes": "next", "letzte": "last", "letzten": "last", "letzter": "last",
+        "diese": "this", "diesen": "this", "dieser": "this",
+    ]
+
     public static func parse(_ raw: String, now: Date, math: CalendarMath) -> Date? {
-        let s = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let s = raw.lowercased().split(whereSeparator: \.isWhitespace)
+            .map { w in german[w.last == "." ? String(w.dropLast()) : String(w)] ?? String(w) }.filter { !$0.isEmpty }.joined(separator: " ")
         guard !s.isEmpty else { return nil }
         let today = math.startOfDay(now)
 
@@ -69,7 +81,7 @@ public enum GoToDateParser {
         if parts.count >= 2 && parts.count <= 3 {
             var mon: Int?, day: Int?, year: Int?
             for raw in parts {
-                let p = raw.hasSuffix(".") && raw.count > 1 && !raw.dropLast().allSatisfy(\.isNumber) ? String(raw.dropLast()) : raw
+                let p = raw.hasSuffix(".") ? String(raw.dropLast()) : raw       // "oct.", "12. oktober"
                 if mon == nil, let mm = month(p) { mon = mm }
                 else if let n = Int(stripOrdinal(p)) {
                     if stripOrdinal(p).count == 4 { year = n } else if day == nil { day = n } else if year == nil { year = expandYear(n) }

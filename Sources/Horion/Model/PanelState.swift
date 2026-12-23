@@ -11,6 +11,8 @@ struct PanelState: Equatable {
     var copied: Copied?
     /// The title was edited since the last focus request: later focus nudges must not select what was typed.
     var titleTyped = false
+    /// The day and time that Esc refused: not offered again while the title still says the same.
+    var droppedOffer: TitleReading.When?
     /// The focused button of the two dialogs about guests (`PanelGuestMail`).
     var guestChoice = GuestChoice.quiet
     /// The new event waits for its guests' answer: when the question goes, the event comes back.
@@ -151,12 +153,17 @@ extension AppModel {
         guard let e = selectedEvent else { return }
         let delta = math.daysBetween(e.start, d)
         if delta != 0 { updateSelected { $0.start = math.addDays($0.start, delta); $0.end = math.addDays($0.end, delta) } }
+        followDraft(to: d)
+    }
+
+    /// The grid goes to the day without settling the draft.
+    func followDraft(to d: Date) {
         showWeekend(of: d)
         if !visibleDays.contains(where: { math.isSameDay($0, d) }) { go(to: d, settling: false) }
     }
 
     /// A new event that still has its calendar's defaults keeps them when it becomes all-day or moves to another calendar.
-    private func followDefaults(from old: CalendarEvent, to e: inout CalendarEvent) {
+    func followDefaults(from old: CalendarEvent, to e: inout CalendarEvent) {
         guard isDraftOpen else { return }
         if e.reminders == defaultReminders(old) { e.reminders = defaultReminders(e) }
         if e.availability == EditorRows.defaultAvailability(allDay: old.isAllDay) { e.availability = EditorRows.defaultAvailability(allDay: e.isAllDay) }

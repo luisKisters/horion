@@ -23,7 +23,7 @@ struct EditorRowsTests {
             e.attendees = [boss, me]; e.conferencing = "https://zoom.us/j/1"; e.location = "Hall"; e.notes = "Bring plates."
             e.recurrence = Recurrence(frequency: .daily); e.reminders = [10, 60]; e.availability = .free; e.visibility = .private
         }
-        #expect(rows(full) == EditorRow.allCases)
+        #expect(rows(full) == EditorRow.allCases.filter { $0 != .calendar })
         // the calendar's own reminders, no reminder, my own entry alone and Google's Meet text are no values
         #expect(rows(event { $0.reminders = []; $0.attendees = [me]; $0.notes = MeetNotes.boilerplate("abc-defg-hij") }) == [.title, .when, .call])
         #expect(rows(event(allDay: true) { $0.availability = .busy }).contains(.availability))
@@ -43,6 +43,15 @@ struct EditorRowsTests {
         #expect(adds(event { $0.location = "Hall"; $0.attendees = [me, boss] }) == [.call, .repeats, .notes])
         #expect(adds(event(), opened: .notes) == [.participants, .call, .location, .repeats])
         #expect(adds(event(), canEdit: false).isEmpty)
+    }
+
+    @Test func aNewEventNamesWhatItDoesNotHave() {
+        func shown(isDraft: Bool, _ change: (inout CalendarEvent) -> Void = { _ in }) -> [EditorRow] {
+            EditorRows.shown(EditorContext(event(change), canEdit: true, isDraft: isDraft, defaultReminders: [10], choosesCalendar: true))
+        }
+        #expect(shown(isDraft: true) == [.title, .when, .calendar, .call, .location, .participants, .repeats, .notes])
+        #expect(shown(isDraft: true) { $0.location = "Hall"; $0.notes = "a" } == shown(isDraft: true), "a filled row stands where the empty one stood")
+        #expect(shown(isDraft: false) == [.title, .when])
     }
 
     @Test func openedAndRemovedValuesKeepTheirRow() {

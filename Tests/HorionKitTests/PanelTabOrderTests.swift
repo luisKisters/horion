@@ -14,7 +14,10 @@ struct PanelTabOrderTests {
     @Test func everyControlTopToBottomThenTheTitlesMenusAndTheFoot() {
         #expect(PanelTabOrder.stops(ctx(adds: [.participants, .notes]) { $0.foot = .save })
                 == [.title, .date, .start, .end, .allDay, .add(.participants), .add(.notes), .more, .calendar, .save])
-        let full = ctx(EditorRow.allCases) { c in
+        // a new event: the empty rows are stops where they stand
+        #expect(PanelTabOrder.stops(ctx([.title, .when, .calendar, .call, .location, .notes], adds: [.call, .notes]) { $0.foot = .save })
+                == [.title, .date, .start, .end, .allDay, .calendar, .add(.call), .place, .add(.notes), .more, .save])
+        let full = ctx(EditorRow.allCases.filter { $0 != .calendar }) { c in
             c.isAllDay = true; c.canRespond = true; c.call = .linkAndJoin; c.hasPlace = true
             c.addsGuest = true; c.guests = [1, 2]; c.moreGuests = true; c.foot = .send
         }
