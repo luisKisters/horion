@@ -129,6 +129,17 @@ public enum EditorRows {
         return t
     }
 
+    /// What was changed between `a` and `b` besides the time, the rule and the guests, on another occurrence of the series.
+    public static func carry(from a: CalendarEvent, to b: CalendarEvent, onto other: CalendarEvent) -> CalendarEvent {
+        var o = other
+        func take<T: Equatable>(_ key: WritableKeyPath<CalendarEvent, T>) { if a[keyPath: key] != b[keyPath: key] { o[keyPath: key] = b[keyPath: key] } }
+        take(\.title); take(\.location); take(\.notes)
+        // Google makes a Meet for one event; its address is not the series' own
+        if !b.conferencing.contains("meet.google.com") { take(\.conferencing) }
+        take(\.colorHex); take(\.reminders); take(\.availability); take(\.visibility)
+        return o
+    }
+
     /// The guest list without the replies (a reply is not a change to send).
     static func guests(_ e: CalendarEvent) -> [String] { e.attendees.map { "\($0.email)|\($0.name ?? "")|\($0.isOptional)" } }
 
@@ -199,7 +210,8 @@ public enum EventColors {
 /// The notes as the editor shows them: Google's Meet block hidden.
 public enum MeetNotes {
     /// The notes without the Meet block, and whether there was one.
-    public static func visible(_ notes: String) -> (text: String, hidden: Bool) {
+    public static func visible(_ raw: String) -> (text: String, hidden: Bool) {
+        let notes = NotesText.plain(raw)
         // The editor's own layout (text, a blank line, the block at the end) round-trips exactly, trailing new lines included.
         if let b = block(notes), notes.hasSuffix("\n\n" + b) { return (String(notes.dropLast(b.count + 2)), true) }
         let s = CallLink.stripMeetBoilerplate(notes)
@@ -208,7 +220,7 @@ public enum MeetNotes {
 
     /// The notes after the user edited the visible part: the Meet block stays at the end, as Google wrote it.
     public static func replacingVisible(in notes: String, with text: String) -> String {
-        guard let block = block(notes) else { return text }
+        guard let block = block(NotesText.plain(notes)) else { return text }
         return text.isEmpty ? block : text + "\n\n" + block
     }
 

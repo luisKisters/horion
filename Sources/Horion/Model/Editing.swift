@@ -9,6 +9,7 @@ extension AppModel {
     @discardableResult
     func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
         settleDraft()
+        guard newEventCalendarID != nil else { showToast("There is no calendar you can write to. Add one in Settings."); return nil }
         if let d = draft { select(eventID: d.id); return nil }      // its save failed, or it asks about its guests: it stays
         let e = newEvent(start: start, end: end, allDay: allDay)
         edits.draft = e
@@ -52,23 +53,61 @@ extension AppModel {
         }
         if holdUnsent(before: before, after: e) { return }
         if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: before, notify: nil) { return }
+        if textOnly && panelState.seriesBase?.id != e.id { panelState.seriesBase = before.seriesID != nil && store.repeats(before) ? before : nil }
         if store.coalescesTextEdits && textOnly {
             edits.type(e, base: before, span: span) { [weak self] in self?.flushPendingEdit() }
             patchLayout(e)
             return
         }
         flushPendingEdit()
-        commit(e, base: before, span: span, old: textOnly ? nil : before)
+        if textOnly { commitWords(e, base: before, span: span) } else { commit(e, base: before, span: span, old: before) }
+    }
+
+    /// Words, colour or reminders, changed in one occurrence of a series: says so, and offers the change to all of them.
+    private func commitWords(_ e: CalendarEvent, base from: CalendarEvent, span: EditSpan) {
+        let was = panelState.seriesBase
+        guard let saved = commit(e, base: from, span: span, old: nil), var base = was, base.id == e.id else { return }
+        base.id = saved.id
+        panelState.seriesBase = base
+        guard EditorRows.carry(from: base, to: saved, onto: base) != base, let twin = seriesTwin(of: base) else { return }
+        showToast("Only this event changed", series: SeriesChange(base: base, edited: saved, twin: twin))
+    }
+
+    /// Another occurrence with the words of the series: they are this one's too, or those of a second one. A change to all is written
+    /// through it, so one occurrence's own words never go to the others.
+    private func seriesTwin(of base: CalendarEvent) -> CalendarEvent? {
+        var near = [base]
+        for after in [true, false] {
+            var at = base
+            for _ in 0..<4 {
+                guard let next = store.occurrence(of: at, after: after) else { break }
+                if near.contains(where: { EditorRows.carry(from: next, to: $0, onto: next) == next }) { return next }
+                near.append(next); at = next
+            }
+        }
+        return nil
+    }
+
+    /// "Change all", with what was typed since the offer.
+    func changeSeries(_ c: SeriesChange) {
+        flushPendingEdit()
+        do {
+            try edits.update(EditorRows.carry(from: c.base, to: event(id: c.edited.id) ?? c.edited, onto: c.twin), base: c.twin, span: .all)
+            panelState.seriesBase = nil
+            storeChanged()
+            showToast("All events changed")
+        } catch { showToast("Could not save event"); storeChanged() }
     }
 
     /// Writes a coalesced text edit to the store now (called by the debounce timer, before selection changes, undo, delete and quit).
     func flushPendingEdit() {
         guard let p = edits.takePending() else { return }
-        commit(p.event, base: p.base, span: p.span, old: nil)
+        commitWords(p.event, base: p.base, span: p.span)
     }
 
     /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
-    func commit(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
+    @discardableResult
+    func commit(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent?) -> CalendarEvent? {
         let whole = edits.takesSeriesAlong(e, from: base)
         do {
             isWriting = true; defer { isWriting = false }
@@ -76,7 +115,8 @@ extension AppModel {
             wrote(saved)
             if let old { showToast(whole ? "The whole series moved to \(calendarInfo(e.calendarID)?.title ?? "the other calendar")" : undoToastText(old: old, new: saved), undo: true) }
             keepOpen(saved, for: e)
-        } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
+            return saved
+        } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged(); return nil }
     }
 
     /// After a write the changed event is the open one. `saved` is what the store returned: for a whole series that can be its first
@@ -347,6 +387,7 @@ extension AppModel {
                 let saved = try edits.update(r.edited, base: r.base, span: span)
                 storeChanged(near: r.edited)
                 keepOpen(saved, for: r.edited)
+                showToast(span == .all ? "All events changed" : "This and following events changed")
             } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
         }
     }

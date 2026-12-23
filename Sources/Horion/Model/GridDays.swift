@@ -217,12 +217,12 @@ extension AppModel {
         if month != miniMonth { miniMonth = month }
     }
 
-    /// Scrolls just far enough to show the day of `d`.
-    func reveal(_ d: Date) {
+    /// Scrolls just far enough to show the day of `d`. A new event that goes along is not settled.
+    func reveal(_ d: Date, settling: Bool = true) {
         showWeekend(of: d)
         let i = stripColumn(of: d), first = stripColumn(of: visibleDays[0]), n = stripCount
         guard i < first || i >= first + n else { return }
-        settleDraft()
+        if settling { settleDraft() }
         lead(from: stripStart(i < first ? i : i - n + 1))
         gridScroll.steer()
         reload(moved: true)

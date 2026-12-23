@@ -8,7 +8,7 @@ enum SnapshotPanel {
     /// The editor scenes (design/mockup-v4 `preset()`). "v4-event" and "v4-delete" are in `SnapshotV4`.
     static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-invite-ask", "v4-pending", "v4-more", "add-guests", "add-notes", "add-tip"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
-    static let states = ["create-event", "title-offer", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule"]
+    static let states = ["create-event", "title-offer", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule", "long-event"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
     static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
 
@@ -46,6 +46,15 @@ enum SnapshotPanel {
                 e.recurrence = RRule.parse("RRULE:FREQ=MONTHLY;BYDAY=1SU;COUNT=10")
                 e.webLink = URL(string: "https://calendar.google.com/calendar/event?eid=demo")
                 _ = try? m.store.update(e, span: .all); m.storeChanged(); m.select(eventID: e.id)
+            }
+        case "long-event":
+            // an invitation with a long title and notes in HTML, as Google keeps them; one of a series, just renamed
+            if var e = SnapshotV4.event(m, "g1") {
+                e.title = "Long run with the whole club along the river, then breakfast at the market hall"
+                e.notes = "<p><b>Meet at 9:30</b></p><ul><li>Route: <a href=\"https://maps.example.com/river\">the river loop</a></li><li>Bring water &amp; a jacket</li></ul>"
+                _ = try? m.store.create(CalendarEvent(id: "v4.g1.next", seriesID: e.seriesID, calendarID: e.calendarID, title: e.title, start: m.math.addDays(e.start, 7), end: m.math.addDays(e.end, 7)))
+                _ = try? m.store.update(e, span: .this); m.storeChanged(); m.select(eventID: e.id)
+                m.updateSelected { $0.location = "Riverside Park" }
             }
         case "call-link-card":
             if let e = SnapshotV4.event(m, "wg") { m.setNow(e.start.addingTimeInterval(-25 * 60)) }

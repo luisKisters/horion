@@ -1,7 +1,7 @@
 - 2026-12-23 | review | high | Google sync | Fast edits of one event were sent side by side, so an older time could win at Google | fixed: yes, one after the other, with a test
 - 2026-12-23 | review | high | Google sync | A new event, or "This and following", was made twice when Google's answer was lost | fixed: yes, Horion chooses the id, with tests
 - 2026-12-23 | review | high | recurring events | "Delete this and following" of an occurrence that was moved alone could leave it at Google and hide it here | fixed: yes, with a test
-- 2026-12-23 | review | high | Google sync | A change from the phone during typing or dragging was overwritten with the old values | fixed: yes for Google, with a test; macOS calendars get it with HORION-72
+- 2026-12-23 | review | high | Google sync | A change from the phone during typing or dragging was overwritten with the old values | fixed: yes, for macOS calendars too, with tests of the rule and of Google
 - 2026-12-23 | review | medium | Google sync | A guest's later change could be replaced by our older answer and stay that way | fixed: yes, with a test
 - 2026-12-23 | review | medium | recurring events | Moving a repeating Google event to another calendar always failed | fixed: yes, the whole series moves and a message says so, with a test
 - 2026-12-23 | ticket | low | Google sync | A draft whose answer was lost and that is saved again in another calendar can still be two events | fixed: no, Google's ids count per calendar
@@ -9,7 +9,7 @@
 - 2026-12-23 | review | medium | Google sync | A second try of a new event could reset a guest's yes, or lose what was typed in between | fixed: yes, only what is different is sent, with tests
 - 2026-12-23 | review | medium | Google sync | An edit made while the event was on its way to another calendar was lost | fixed: yes, it waits, with a test
 - 2026-12-23 | review | medium | Google sync | A key held down made one request per step, too many to finish before quitting | fixed: yes, edits that wait become one, with a test
-- 2026-12-23 | review | low | Google sync | Held changes and undo of the other events of a series do not follow it into another calendar | fixed: no, rare
+- 2026-12-23 | review | low | Google sync | Held changes and undo of the other events of a series do not follow it into another calendar | fixed: yes, they keep their ids until the next start
 - 2026-12-23 | review | low | Google sync | Writes that wait still go to Google after "Remove account" while the old access is valid | fixed: no, they were made before
 - 2026-12-23 | review | high | recurring events | While a series was on its way to another calendar, edits of all events changed one, edits of its other events were lost, and undo of a delete did not hold | fixed: yes, every step waits in order, with tests
 - 2026-12-23 | review | high | Google sync | Renamed, moved to another calendar and deleted at once: the delete went to the old calendar and the event came back | fixed: yes, with a test

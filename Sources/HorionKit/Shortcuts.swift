@@ -5,8 +5,21 @@ public struct KeyInput: Equatable, Sendable {
     public var characters: String
     public var keyCode: UInt16
     public var command: Bool, option: Bool, control: Bool, shift: Bool
-    public init(characters: String, keyCode: UInt16 = 0, command: Bool = false, option: Bool = false, control: Bool = false, shift: Bool = false) {
+    /// What the key types with ⌘ held: Latin letters on a Russian or Greek keyboard.
+    public var withCommand: String?
+    public init(characters: String, keyCode: UInt16 = 0, command: Bool = false, option: Bool = false, control: Bool = false, shift: Bool = false, withCommand: String? = nil) {
         self.characters = characters; self.keyCode = keyCode; self.command = command; self.option = option; self.control = control; self.shift = shift
+        self.withCommand = withCommand
+    }
+
+    /// The key as shortcuts know it, in lower case: what it types. On a keyboard without Latin letters, and for ⌘ on every keyboard, it is
+    /// the letter ⌘ gives it.
+    public var letter: String {
+        let typed = characters.lowercased()
+        guard let c = withCommand?.lowercased(), !c.isEmpty else { return typed }
+        // Greek and everything after it, without signs and the private characters of arrows and function keys
+        let foreign = typed.unicodeScalars.contains { (0x370..<0x2000).contains($0.value) || (0x2E80..<0xE000).contains($0.value) }
+        return foreign || command && !shift ? c : typed
     }
 }
 
@@ -38,7 +51,7 @@ public enum ShortcutResolver {
 
     /// Maps a key press to an action. Esc, Return, Tab and the arrows are not here: they depend on the state (`KeyStates`). Command-modified shortcuts always fire; bare keys never fire while a text field is focused.
     public static func resolve(_ k: KeyInput, textFocused: Bool) -> ShortcutAction? {
-        let c = k.characters.lowercased()
+        let c = k.letter
         if k.command {
             // ⌃⌘K is gone: the menu bar menu has its own global key (⌃⌘E by default, Settings → Shortcuts)
             if k.control { return nil }
@@ -69,11 +82,11 @@ public enum ShortcutResolver {
         case "d": return .viewDay
         case "w": return .viewWeek
         case "m": return .viewMonth
-        case "2", "3", "4", "5", "6", "7", "8", "9": return k.shift ? nil : .viewDays(Int(c) ?? 7)
+        case "2", "3", "4", "5", "6", "7", "8", "9": return .viewDays(Int(c) ?? 7)      // with ⇧ on a French keyboard
         case "f": return .meetWith
         case ".": return .goToDate
         case "?": return .showShortcuts
-        case "/": return k.shift ? .showShortcuts : .searchEvents
+        case "/": return .searchEvents      // ⇧7 on a German keyboard
         case "`": return .toggleRightColumn
         default: return nil
         }

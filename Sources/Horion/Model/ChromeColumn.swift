@@ -16,8 +16,10 @@ extension AppModel {
     func columnChanged(from old: ColumnMode) {
         if let d = draft, selectedEventID != d.id { settleDraft() }
         guard column != old else { return }
+        panelState.seriesBase = nil
         if let id = selectedEventID, let e = index.event(id: id) { opened = e }
         if old == .search {
+            keyWait = nil      // its field does not come any more
             chromeState.columnQuery = ""
             chromeState.searchFocused = false
             chromeState.searchMoved = nil

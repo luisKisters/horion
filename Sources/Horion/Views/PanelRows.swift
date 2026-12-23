@@ -123,7 +123,7 @@ struct PanelGoingRow: View {
                     .padding(.vertical, -3)
             } else {
                 Text(PanelText.response(e.myReply)).foregroundStyle(Theme.fg)
-                    .help("macOS Calendar cannot send your reply. Answer in Google Calendar.")
+                    .help("Horion cannot answer for this calendar. Answer in the Calendar app.")
             }
         }
         .frame(minHeight: 20)

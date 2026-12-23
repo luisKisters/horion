@@ -37,6 +37,8 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 ## Event panel (`PanelDetailView`)
 - An event shows only the rows that hold a value. What is missing is one strip of 28 icon buttons under them; the word shows on hover or with the keyboard on it.
 - A new event names what is missing: a row each with icon and name in `fg3` (Video call, Place, Guests, Repeat, Notes), where the filled row will stand. No strip.
+- A title wraps, up to five lines. Notes show as text with their links, never HTML tags. A lock beside the title says why an event cannot be changed.
+- Words, colour or reminders changed in one of a series: "Only this event changed" with "Change all". A change of time asks first.
 - A new event has a row with the calendar's dot and name under the time when there is more than one calendar to choose from.
 - A day or time read from a new event's title is one line under it: 11 / `fg2`, "Tue 5 Nov, 13:00–14:00" and the Return keycap. Return or a click takes it, Esc refuses it. While it shows, Save and Discard have no keycaps. It never shows for a maybe.
 

@@ -9,6 +9,33 @@ public enum CommandID: String, CaseIterable, Sendable {
 
     /// The number of days of "Show 3 days"; 0 for every other command.
     public var days: Int { rawValue.hasPrefix("days") ? Int(rawValue.dropFirst(4)) ?? 0 : 0 }
+
+    /// What its key does too. Nil: only the menu has it.
+    public var action: ShortcutAction? {
+        switch self {
+        case .newEvent: .createEvent
+        case .today: .today
+        case .goToDate: .goToDate
+        case .nextPeriod: .nextPeriod
+        case .previousPeriod: .previousPeriod
+        case .viewDay: .viewDay
+        case .viewWeek: .viewWeek
+        case .viewMonth: .viewMonth
+        case .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .viewDays(days)
+        case .toggleRightColumn: .toggleRightColumn
+        case .searchEvents: .searchEvents
+        case .meetWith: .meetWith
+        case .undo: .undo
+        case .duplicate: .duplicate
+        case .copy: .copy
+        case .cut: .cut
+        case .paste: .paste
+        case .deleteSelected: .deleteSelection
+        case .settings: .settings
+        case .shortcuts: .showShortcuts
+        case .switchAppearance, .toggleWeekends, .fitWeek: nil
+        }
+    }
 }
 
 public struct Command: Identifiable, Equatable, Sendable {
