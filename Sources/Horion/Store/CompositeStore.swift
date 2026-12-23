@@ -25,9 +25,13 @@ final class CompositeStore: CalendarStore {
     func add(_ g: GoogleStore) {
         google.removeAll { $0.email.lowercased() == g.email.lowercased() }
         google.append(g)
+        if let shown { g.shows(shown) }
         wire()
         onChange?()
     }
+
+    private var shown: DateInterval?
+    func shows(_ range: DateInterval) { shown = range; for g in google { g.shows(range) } }
 
     func remove(email: String) {
         google.removeAll { $0.email.lowercased() == email.lowercased() }
@@ -56,7 +60,7 @@ final class CompositeStore: CalendarStore {
         for (g, a) in zip(google, accounts) {
             for c in a.calendars {
                 let id = g.googleCalendar(c.id) ?? c.id
-                byID[id, default: []].append(((g.hasSynced(id) ? 8 : 0) + (g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0), c))
+                byID[id, default: []].append(((g.hasSynced(id) ? 8 : 0) + (g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0) - (g.calendars.first { $0.id == id }?.isBusyOnly == true ? 1 : 0), c))
             }
         }
         var same: [String: [CalendarInfo]] = [:], copies: Set<String> = []

@@ -35,11 +35,13 @@ extension GoogleStore {
         part(out.calendars, nil)
         try await withThrowingTaskGroup(of: (String, Result<GoogleCalendarSync, Error>).self) { group in
             // the main calendar and the ticked ones first
-            let some = out.calendars.filter { !$0.isBusyOnly }
-            var left = (some.filter(\.isShown) + some.filter { !$0.isShown }).map(\.id)[...]
+            var left = (out.calendars.filter(\.isShown) + out.calendars.filter { !$0.isShown })[...]
             func startNext() {
-                guard let id = left.popFirst() else { return }
-                group.addTask { (id, await changes(of: id, since: start[id] ?? GoogleCalendarSync(), api: api, window: window)) }
+                guard let c = left.popFirst() else { return }
+                var s = start[c.id] ?? GoogleCalendarSync()
+                if s.syncToken != nil, (s.busyOnly ?? false) != c.isBusyOnly { s.restart() }
+                s.busyOnly = c.isBusyOnly
+                group.addTask { [s] in (c.id, await changes(of: c.id, since: s, api: api, window: window)) }
             }
             for _ in 0..<4 { startNext() }
             while let (id, r) = try await group.next() {

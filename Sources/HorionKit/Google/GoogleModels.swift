@@ -196,7 +196,7 @@ public struct GCalendarListEntry: Codable, Hashable, Sendable {
 }
 
 extension GCalendarListEntry {
-    /// Shared so that only free and busy times are seen: no events to show.
+    /// Shared so that only free and busy times are seen: its events have a time and no title.
     public var isBusyOnly: Bool { accessRole == "freeBusyReader" }
     public var isWritable: Bool { accessRole == "owner" || accessRole == "writer" }
     /// Ticked at Google, which leaves `selected` out for an unticked one. The main calendar always shows.

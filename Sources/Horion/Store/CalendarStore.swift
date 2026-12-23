@@ -31,7 +31,9 @@ protocol CalendarStore: AnyObject {
     /// The Mac is in another time zone now: all-day events begin at other instants. The caller reads the events again.
     func timeZoneChanged(to zone: TimeZone)
     func events(in range: DateInterval) -> [CalendarEvent]
-    /// The same, off the main thread.
+    /// The days on screen, with their margins: a store that keeps only some years loads what is missing there, then reports a change.
+    func shows(_ range: DateInterval)
+    /// The same as `events(in:)`, off the main thread.
     func loadEvents(in range: DateInterval) async -> [CalendarEvent]
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent]
     @discardableResult func create(_ event: CalendarEvent) throws -> CalendarEvent
@@ -68,6 +70,7 @@ protocol CalendarStore: AnyObject {
 
 extension CalendarStore {
     func timeZoneChanged(to zone: TimeZone) {}
+    func shows(_ range: DateInterval) {}
     var coalescesTextEdits: Bool { false }
     var readsInBackground: Bool { false }
     var canSendUpdates: Bool { false }

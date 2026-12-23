@@ -5,10 +5,10 @@ import HorionKit
 /// Snapshot states of the SERVICES area (v4 Phase 8) on the v4 fixture: Settings → Contacts and Settings → Accounts.
 @MainActor
 enum SnapshotServices {
-    static let states = ["v4-contacts", "v4-settings-accounts", "settings-shortcuts", "invitations", "signed-out", "sync-behind", "duplicate"] + onboarding
+    static let states = ["v4-contacts", "v4-settings-accounts", "settings-shortcuts", "invitations", "signed-out", "sync-behind", "busy-times", "duplicate"] + onboarding
     static let onboarding = ["onboarding", "onboarding-found", "onboarding-waiting", "onboarding-problem", "onboarding-ready"]
     /// States that need the demo Google account (a `CompositeStore`).
-    static let googleStates: Set<String> = Set(["v4-settings-accounts", "invitations", "signed-out", "sync-behind"] + onboarding)
+    static let googleStates: Set<String> = Set(["v4-settings-accounts", "invitations", "signed-out", "sync-behind", "busy-times"] + onboarding)
 
     static func apply(_ state: String, _ m: AppModel) -> Bool {
         switch state {
@@ -24,15 +24,21 @@ enum SnapshotServices {
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "sync-behind":
             // a second account whose requests all fail
-            m.connectDemoGoogle()
-            let g = GoogleStore(email: "sam@northwind.example", api: GoogleCalendarAPI(http: FakeHTTPClient { _ in (Data(), 403) }, token: { "demo" }),
-                                zone: m.math.timeZone, cacheURL: nil)
-            m.services.google.composite?.add(g)
-            g.sync()
-            let until = Date().addingTimeInterval(5)
-            while !m.services.google.isIdle && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
-            m.storeChanged()
+            second(m) { _ in (Data(), 403) }
             m.openCalendars()
+            SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        case "busy-times":
+            // a second account with a colleague's calendar, shared as free and busy only
+            let zone = m.math.timeZone
+            let busy = [(1, 11, 12.5), (3, 14.25, 16), (4, 12.5, 14)].enumerated().map { i, b in
+                let day = m.math.addDays(DemoDataV4.weekStart, b.0)
+                let at = { (h: Double) in GDateTime(dateTime: RFC3339.string(m.math.date(on: day, minutes: Int(h * 60)), zone: zone)) }
+                return GEvent(id: "b\(i)", status: "confirmed", start: at(b.1), end: at(b.2))
+            }
+            second(m) { r in
+                let list = GCalendarList(items: [GCalendarListEntry(id: "pia@example.com", summary: "Pia Neumann", accessRole: "freeBusyReader", selected: true)])
+                return ((try? r.path.hasSuffix("calendarList") ? JSONEncoder().encode(list) : JSONEncoder().encode(GEventsPage(items: busy, nextSyncToken: "t"))) ?? Data(), 200)
+            }
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "settings-shortcuts":
             m.services.settingsPage = .shortcuts
@@ -59,5 +65,16 @@ enum SnapshotServices {
         default: return false
         }
         return true
+    }
+
+    /// The demo Google account and beside it one more, synced against `answer`.
+    private static func second(_ m: AppModel, answer: @escaping @Sendable (FakeHTTPClient.Sent) -> (Data, Int)) {
+        m.connectDemoGoogle()
+        let g = GoogleStore(email: "sam@northwind.example", api: GoogleCalendarAPI(http: FakeHTTPClient(handler: answer), token: { "demo" }), zone: m.math.timeZone, cacheURL: nil)
+        m.services.google.composite?.add(g)
+        g.sync()
+        let until = Date().addingTimeInterval(5)
+        while !m.services.google.isIdle && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        m.storeChanged()
     }
 }

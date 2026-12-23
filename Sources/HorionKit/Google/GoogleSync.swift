@@ -26,6 +26,8 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     public private(set) var fullSyncs = 0
     /// When the last full sync ended. Nil: before Horion kept it.
     public var fullAt: Date?
+    /// Read while only busy times were shared. Other access is no change to an event, so Google would not send the titles.
+    public var busyOnly: Bool?
 
     public init(syncToken: String? = nil) { self.syncToken = syncToken }
 
