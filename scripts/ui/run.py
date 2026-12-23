@@ -1,5 +1,5 @@
 """Runs the checks in scripts/ui/checks/. Started by scripts/ui-check.sh, which builds the app and waits for the screen."""
-import glob, importlib.util, os, subprocess, sys, time
+import glob, importlib.util, os, signal, subprocess, sys, time
 import cua
 from horion import Failed, Horion, MAC, Skipped, TakenOver, TMP
 
@@ -39,7 +39,7 @@ def cut(raw, out):
 
 
 def play(name, path, hands, video):
-    """Runs one check. Returns True when it passed."""
+    """Runs one check. Returns "passed", "skipped" or "failed"."""
     check, app, recorder, began = load(path), Horion(hands), None, time.time()
     raw = os.path.join(TMP, f"ui-{name}.mov")
     try:
@@ -52,10 +52,10 @@ def play(name, path, hands, video):
                 raise Failed("the window can be recorded (Screen Recording permission)")
         check.check(app)
         print(f"ok    {name}: {check.__doc__.strip().splitlines()[0]} ({time.time() - began:.0f} s)")
-        ok = True
+        result = "passed"
     except Skipped as e:
         print(f"skip  {name}: {e}")
-        video, ok = None, True
+        result = "skipped"
     except (Failed, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"FAIL  {name}: not true: {e}")
         try:
@@ -63,7 +63,7 @@ def play(name, path, hands, video):
             print(f"      picture and names: artifacts/tmp/ui-{name}.png and .txt")
         except Exception as e:      # the check has failed already; say why there is no picture
             print(f"      no picture: {e}")
-        ok = False
+        result = "failed"
     finally:
         if recorder:
             recorder.stdin.close()
@@ -73,9 +73,9 @@ def play(name, path, hands, video):
                 recorder.kill()
         app.stop()
         open(STAMP, "w").close()
-    if video and ok:
+    if video and result == "passed":
         cut(raw, video)
-    return ok
+    return result
 
 
 def main(args):
@@ -97,20 +97,22 @@ def main(args):
     except (cua.NotSetUp, RuntimeError) as e:
         print(e)
         return 3
-    installed = quit_installed()
+    installed = installed_horion()
     try:
+        quit_all(installed)
         others = subprocess.run(["pgrep", "-fl", "Horion.app/Contents/MacOS/Horion"], capture_output=True, text=True).stdout
         if others:
             print(f"{others}another Horion runs and would answer the same shortcuts: quit it, or run this later")
             return 2
-        passed = True
+        results = []
         for name in args or known:
-            ok = play(name, known[name], hands, video)
-            if not ok and hands.loses_keys:
+            result = play(name, known[name], hands, video)
+            if result == "failed" and hands.loses_keys:
                 print(f"      {name} again: Cua Spaces on this Mac loses a key now and then. When it fails twice, run it on the MacBook Air to be sure.")
-                ok = play(name, known[name], hands, video)
-            passed = passed and ok
-        return 0 if passed else 1
+                result = play(name, known[name], hands, video)
+            results.append(result)
+        print(", ".join(f"{results.count(r)} {r}" for r in ("passed", "failed", "skipped") if r in results))
+        return 1 if "failed" in results else 0 if "passed" in results else 5
     except TakenOver:
         if os.path.exists(STAMP):
             os.remove(STAMP)      # the last input was theirs, so the next run waits for 5 idle minutes
@@ -121,16 +123,28 @@ def main(args):
             subprocess.run(["open", "-g", "/Applications/Horion.app"])
 
 
-def quit_installed():
-    """Two Horions would answer the same shortcuts. True when the installed one ran: it starts again at the end."""
-    find = lambda: subprocess.run(["pgrep", "-f", "^/Applications/Horion.app/Contents/MacOS/Horion"], capture_output=True, text=True).stdout.split()
-    pids = find()
+def installed_horion():
+    """The process ids of the installed Horion."""
+    return subprocess.run(["pgrep", "-f", "^/Applications/Horion.app/Contents/MacOS/Horion"], capture_output=True, text=True).stdout.split()
+
+
+def quit_all(pids):
+    """Two Horions would answer the same shortcuts. The installed one starts again at the end."""
     for pid in pids:
         subprocess.run([MAC, "quit", pid])
     end = time.time() + 5
-    while find() and time.time() < end:
+    while installed_horion() and time.time() < end:
         time.sleep(0.25)
-    return bool(pids)
 
 
+# Stopped from outside (the line's time limit, ssh gone): end through every `finally`, so the installed Horion starts again.
+def stopped(number, _):
+    for s in STOPS:
+        signal.signal(s, signal.SIG_IGN)      # a second one does not cut the way out short
+    sys.exit(128 + number)
+
+
+STOPS = signal.SIGTERM, signal.SIGHUP
+for s in STOPS:
+    signal.signal(s, stopped)
 sys.exit(main(sys.argv[1:]))

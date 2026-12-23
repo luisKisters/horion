@@ -6,7 +6,7 @@
 # Usage: scripts/ui-check.sh [--skip-build] [name...]                 all checks, or only these
 #        scripts/ui-check.sh [--skip-build] --video <name> <out.mp4>  one check, recorded (only Horion's window, waits cut out)
 # Exit: 0 passed, 1 a check failed, 2 it could not run, 3 Cua is not set up on this Mac (say so in the PR),
-#       4 someone uses the Mac.
+#       4 someone uses the Mac, 5 every check was skipped: nothing was tested.
 #
 # It moves the real mouse and takes the keyboard for about 3 minutes, or seconds for one check. So it runs only when nobody touched the Mac for 5 minutes
 # (HORION_UI_IDLE_MIN; 0 on the MacBook Air, where nobody sits), and it stops when somebody

@@ -11,6 +11,11 @@ struct EventClipboardTests {
     func key(_ c: String) -> KeyInput { KeyInput(characters: c, command: true) }
     func press(_ m: AppModel, _ c: String, typing: Bool = false) -> Bool { KeyRouter().handle(key(c), typing: typing, window: nil, model: m) }
 
+    @Test func theDemoLeavesTheRealClipboardAlone() {
+        #expect(makeModelV4().pasteboard.name != .general)
+        #expect(AppModel(store: DemoStore(), options: LaunchOptions(), persist: false).pasteboard.name == .general)
+    }
+
     @Test func duplicateIsOneNewEventAndUndoRemovesIt() throws {
         let m = makeModelV4()
         let e = try find(m, "Cinema")

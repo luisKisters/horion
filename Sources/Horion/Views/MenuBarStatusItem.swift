@@ -310,9 +310,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         case .join: model.joinCall(a.event)   // the same Join as everywhere (ends the notifications, `--no-open-links`)
         case .email(_, let url): NSWorkspace.shared.open(url)
         case .respond(let status, _): model.setResponse(status, for: a.event)
-        case .copy:
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(MenuBarMenu.details(model.event(id: a.event.id) ?? a.event, fmt: model.fmt), forType: .string)
+        case .copy: model.copyToPasteboard(MenuBarMenu.details(model.event(id: a.event.id) ?? a.event, fmt: model.fmt))
         case .show: show(a.event)
         case .header, .separator: break
         }
