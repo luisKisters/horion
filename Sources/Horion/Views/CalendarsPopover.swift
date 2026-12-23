@@ -19,7 +19,7 @@ struct CalendarsRow: View {
                 HStack(spacing: -3) {
                     ForEach(colors, id: \.self) { hex in
                         Circle().fill(Theme.calendarMark(hex)).frame(width: 10, height: 10)
-                            .padding(1).background(Circle().fill(hot ? Theme.hoverRail : Theme.rail))
+                            .padding(1).background(Circle().fill(hot ? Theme.hoverRail : Theme.window))
                     }
                 }
                 Text("Calendars").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg)
@@ -97,7 +97,7 @@ private struct CalendarCheckRow: View {
             ZStack {
                 Circle().fill(on ? color : .clear)
                 Circle().strokeBorder(color, lineWidth: 1.5)
-                if on { SFIcon(name: "checkmark", size: 8, color: Theme.pop, weight: .bold) }
+                if on { SFIcon(name: "checkmark", size: 8, color: Theme.raised, weight: .bold) }
             }
             .frame(width: 14, height: 14)
             Text(cal.title).foregroundStyle(on ? Theme.fg : Theme.fg3).lineLimit(1)
@@ -120,7 +120,7 @@ private struct PopoverRow<C: View>: View {
             HStack(spacing: Space.s) { content }
                 .font(.text).tracking(TypeTrack.text)
                 .padding(.horizontal, Space.s).frame(height: Dim.row)
-                .background(RoundedRectangle(cornerRadius: Radius.surface - CalendarsPopover.padding).fill(hover || current ? Theme.hoverPop : .clear))
+                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover || current ? Theme.hoverPop : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

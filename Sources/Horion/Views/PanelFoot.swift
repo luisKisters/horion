@@ -28,7 +28,7 @@ struct PanelFoot: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(Theme.rail)
-        .shade(.sidebar)
+        .shade(.window)
         .overlay(alignment: .top) { Hairline() }
     }
 }
@@ -63,8 +63,8 @@ struct SplitButton: View {
     @State private var hoverB = false
 
     var body: some View {
-        let fill = red ? Theme.danger : Theme.act, hoverFill = red ? Theme.dangerHover : Theme.actHover
-        let ink = red ? Theme.onDanger : Theme.onAct
+        let hoverFill = red ? Theme.dangerHover : Theme.actHover
+        let ink = red ? Theme.onDanger : Theme.onKey
         let hb = hoverB || model.panelMenus.open == menu
         HStack(spacing: 0) {
             Button(action: action) {
@@ -85,8 +85,8 @@ struct SplitButton: View {
             .onHover { hoverB = $0 }
         }
         .frame(height: Dim.button)
-        .background(fill)
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+        .background { if red { RoundedRectangle(cornerRadius: Radius.control).fill(Theme.danger) } else { KeyFace() } }
         .panelMenuAnchor(menu)
     }
 }

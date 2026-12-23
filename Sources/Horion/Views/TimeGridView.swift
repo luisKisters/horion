@@ -59,8 +59,7 @@ struct TimeGridView: View {
     }
 }
 
-/// Today's column tint (`.day.today { background: var(--today-tint) }`, 3.5 percent toward fg1), the hour lines across the columns
-/// (10 percent; the locked look has no half-hour line) and the day divider left of every column (7 percent).
+/// Today's column tint and the hour lines. There are no day dividers.
 private struct GridLines: View {
     let g: GridGeometry
     let dark: Bool
@@ -74,8 +73,6 @@ private struct GridLines: View {
                 }
                 cg.setFillColor(ink.hourLine)
                 for h in 0...24 { cg.fill(CGRect(x: 0, y: g.yPos(h * 60), width: size.width, height: 1)) }
-                cg.setFillColor(ink.dayDivider)
-                for d in 0..<g.dayCount { cg.fill(CGRect(x: Double(d) * g.dayWidth, y: 0, width: 1, height: size.height)) }
             }
         }
         .frame(width: CGFloat(g.dayWidth) * CGFloat(g.dayCount), height: CGFloat(g.totalHeight))

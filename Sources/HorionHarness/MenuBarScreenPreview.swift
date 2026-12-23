@@ -11,8 +11,7 @@ private enum NativeMenu {
     static let small = Font.system(size: 12)
     static let highlight = Color(hex: "#0A66E0")
     static let surface = Color(red: 38 / 255, green: 37 / 255, blue: 44 / 255).opacity(0.94)
-    static let dim = Color.white.opacity(0.48)
-    static let dim2 = Color.white.opacity(0.3)
+    static let dim = Color.white.opacity(0.6)
     static let time = Color.white.opacity(0.62)
     static let separator = Color.white.opacity(0.11)
     static let soon = Color(hex: "#FF6B61")
@@ -129,7 +128,7 @@ private struct MenuSeparator: View {
     }
 }
 
-/// `MenuBarRowView` drawn in SwiftUI: bar, start, title cut at 220 pt, icon for a row with a menu, the submenu arrow. No end time.
+/// `MenuBarRowView` drawn in SwiftUI: dot, start, title cut at 220 pt, icon for a row with a menu, the submenu arrow. No end time.
 private struct MenuEventRow: View {
     let row: MenuBarMenuModel.Row
     let highlighted: Bool
@@ -137,20 +136,21 @@ private struct MenuEventRow: View {
         let hl = highlighted
         HStack(spacing: 0) {
             Group {
-                if hl { Rectangle().fill(.white) }
-                else if row.tentative { MenuBarStripes(color: Palettes.barColor(row.colorHex, dark: true).color) }
+                let first = hl ? Color.white : Palettes.cc(row.colorHex, dark: true).color
+                if row.tentative { Circle().strokeBorder(first, lineWidth: 1.5) }
                 else {
-                    VStack(spacing: 0) {
-                        Rectangle().fill(Palettes.barColor(row.colorHex, dark: true).color)
-                        Rectangle().fill(Palettes.barColor(row.secondColorHex ?? row.colorHex, dark: true).color)
+                    HStack(spacing: 0) {
+                        Rectangle().fill(first)
+                        Rectangle().fill(hl ? first : Palettes.cc(row.secondColorHex ?? row.colorHex, dark: true).color)
                     }
+                    .clipShape(Circle())
                 }
             }
-            .frame(width: 3, height: 14).clipShape(RoundedRectangle(cornerRadius: Radius.bar))
-            .padding(.leading, MenuBarRowView.barX)
+            .frame(width: Dim.dot, height: Dim.dot)
+            .padding(.leading, MenuBarRowView.dotX)
             Text(row.start).font(NativeMenu.font).monospacedDigit().foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim)
                 .fixedSize().frame(width: MenuBarRowView.timeWidth, alignment: .leading)
-                .padding(.leading, MenuBarRowView.timeX - MenuBarRowView.barX - 3)
+                .padding(.leading, MenuBarRowView.timeX - MenuBarRowView.dotX - Dim.dot)
             Text(row.title).font(NativeMenu.font).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: MenuBarRowView.maxTitle, alignment: .leading).fixedSize(horizontal: true, vertical: false)
                 .padding(.leading, 8)
@@ -211,17 +211,6 @@ private struct MenuCommandRow: View {
     }
 }
 
-/// Tentative bar: 3 pt on, 3 pt off.
-private struct MenuBarStripes: View {
-    let color: Color
-    var body: some View {
-        Canvas { ctx, size in
-            var y: CGFloat = 0
-            while y < size.height { ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 3)), with: .color(color)); y += 6 }
-        }
-    }
-}
-
 private extension View {
     func menuSurface() -> some View {
         background(RoundedRectangle(cornerRadius: NativeMenu.radius).fill(NativeMenu.surface))
@@ -238,7 +227,7 @@ struct MenuBarItemPreview: View {
     var body: some View {
         HStack(spacing: 6) {
             if let f = menu.focus, display != .icon {
-                RoundedRectangle(cornerRadius: Radius.bar).fill(Palettes.barColor(menu.head?.colorHex ?? InkRGB.neutralHex, dark: true).color).frame(width: 3, height: 13)
+                Circle().fill(Palettes.cc(menu.head?.colorHex ?? InkRGB.neutralHex, dark: true).color).frame(width: Dim.dot, height: Dim.dot)
                 if display == .titleAndCountdown, let t = menu.itemTitle {
                     Text(t)
                     Text("\u{00B7}").opacity(0.45)

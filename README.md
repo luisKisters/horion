@@ -125,7 +125,7 @@ Tests/               HorionKitTests (logic) and HorionTests (the app model on th
 design/              The design system and the mockups of each design round.
 ```
 
-The look comes from the locked v11 design in `design/design-system/`. Logic goes into `HorionKit` first, with tests: tests for named failures with results you can see, not tests that restate the code.
+The look is described in `design/design-system/`. Logic goes into `HorionKit` first, with tests: tests for named failures with results you can see, not tests that restate the code.
 
 ## Check a change
 

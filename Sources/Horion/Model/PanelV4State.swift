@@ -273,7 +273,7 @@ extension AppModel {
     /// An edit asks about the occurrence where it was, not where the held change put it.
     /// Asked once per dialog (`series(of:)` loads a year either side), then kept until the overlay changes.
     func spanChoices(_ id: String) -> [SpanChoice] {
-        if let r = recurringEdit, r.rule, r.edited.id == id { return [.cancel, .all, .future] }
+        if let r = recurringEdit, r.rule, r.edited.id == id { return [.cancel, .future, .all] }
         if let c = spanChoicesCache, c.id == id { return c.choices }
         let e = recurringEdit.flatMap { $0.base.id == id ? $0.base : nil } ?? event(id: id)
         let following = e.map(deleteOffersFollowing) ?? false

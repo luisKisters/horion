@@ -34,7 +34,6 @@ struct DayHeaderView: View {
             Canvas { ctx, size in
                 let ink = EventPainter.Ink.of(dark)
                 ctx.withCGContext { cg in
-                    // No rule under the day header: the all-day lane's bottom edge is the one line above the grid.
                     for (i, d) in days.enumerated() {
                         let x0 = gw + CGFloat(i) * colW
                         let today = math.isSameDay(d, todayStart)
@@ -44,8 +43,8 @@ struct DayHeaderView: View {
                         if today { cg.setFillColor(ink.todayTint); cg.fill(CGRect(x: x0, y: 0, width: colW, height: size.height)) }
                         let wd = fmt.weekdayShort(d), num = "\(math.day(d))"
                         let x = x0 + Self.textInset
-                        let w1 = EventPainter.text(cg, wd, dark ? .header : .headerLight, x: x, top: 0, box: size.height,
-                                                   color: today || hot ? ink.fg : ink.fg3)
+                        let w1 = EventPainter.text(cg, wd, .header, x: x, top: 0, box: size.height,
+                                                   color: today || hot ? ink.fg : ink.fg2)
                         let nx = x + w1 + Self.gap
                         if today {
                             // `.dh .c.today .n`: line-height 18, padding 0 5, Radius.small.
@@ -88,16 +87,16 @@ struct DayHeaderView: View {
     }
 }
 
-/// All-day section (mockup-v11 `allDayLane`): 19 pt chips in 22 pt lanes (`G().adRow + 3`), 3 pt above the first lane. Collapsed it shows two lanes and, per day,
+/// All-day section (mockup-v11 `allDayLane`): 22 pt chips in 24 pt lanes, 3 pt above the first lane. Collapsed it shows two lanes and, per day,
 /// "+N more" in the third; the gutter's expand button (or "+N more") shows every lane, scrolling past 4.5 lanes, and collapse goes back.
 /// mockup-v19: a week with no all-day events keeps one empty row, chips end before the grid's create strip, and a single click
 /// on empty space (a gap or the strip) starts an all-day event on that day. Free space has no hover state.
 struct AllDayView: View {
-    /// Chip height and lane pitch (`--ad-row` 19 + 3 pt gap).
-    static let chip: CGFloat = 19
-    static let row: CGFloat = 22
+    /// Chip height and lane pitch (22 + 2 pt gap).
+    static let chip: CGFloat = 22
+    static let row: CGFloat = 24
     static let topPad: CGFloat = 3
-    static let bottomPad: CGFloat = 8
+    static let bottomPad: CGFloat = 6
     /// Lanes before "+N more": two lanes and the "+N more" row.
     static let shownLanes = 2
     static let maxRows = shownLanes + 1
@@ -113,9 +112,9 @@ struct AllDayView: View {
     @State private var dragAnchor: Int?
 
     /// Height of `rows` grid rows (the content, without scrolling).
-    static func contentHeight(rows: Int) -> CGFloat { rows == 0 ? 0 : topPad + CGFloat(rows) * row - 3 + bottomPad }
+    static func contentHeight(rows: Int) -> CGFloat { rows == 0 ? 0 : topPad + CGFloat(rows) * row - 2 + bottomPad }
     /// The expanded section: min(lanes, 4.5) lanes and the padding; taller content scrolls.
-    static func expandedHeight(lanes: Int) -> CGFloat { min(CGFloat(lanes), 4.5) * row + 9 }
+    static func expandedHeight(lanes: Int) -> CGFloat { min(CGFloat(lanes), 4.5) * row + topPad - 2 + bottomPad }
 
     var body: some View {
         let n = max(1, model.visibleDays.count)
@@ -127,8 +126,8 @@ struct AllDayView: View {
         let dark = scheme == .dark
         HStack(spacing: 0) {
             VStack(alignment: .trailing, spacing: 2) {
-                // `.ad .g .lbl`: 11 / 500 fg3 (400 in Paper), line 20, right-aligned 8 pt before the first day, 4 pt from the top.
-                Text("all-day").font(.smallLabel(dark: dark)).tracking(TypeTrack.small).foregroundStyle(Theme.fg3)
+                // 11 / 400 text 3, line 20, right-aligned 8 pt before the first day, 4 pt from the top.
+                Text("all-day").font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg3)
                     .frame(height: Self.labelLine).padding(.trailing, Self.labelInset)
                 if expanded || fold != nil {
                     Button { model.toggleAllDayExpanded() } label: {
@@ -162,15 +161,12 @@ struct AllDayView: View {
                         if let t = model.visibleDays.firstIndex(where: { model.math.isSameDay($0, model.now) }) {
                             cg.setFillColor(ink.todayTint); cg.fill(CGRect(x: CGFloat(t) * dw, y: 0, width: dw, height: size.height))
                         }
-                        // `.ad .cols i { border-left-color: var(--grid-v) }`: the day dividers of the grid continue up.
-                        cg.setFillColor(ink.dayDivider)
-                        for d in 0..<n { cg.fill(CGRect(x: CGFloat(d) * dw, y: 0, width: 1, height: size.height)) }
                         for p in chips {
                             guard let e = model.layout.allDayEvents[p.id] else { continue }
                             var s = model.style(for: e, dark: dark, now: model.now, selected: e.id == model.selectedEventID, overlapping: false)
                             s.isDark = dark
                             s.draft = e.id == model.draftEventID
-                            AllDayPainter.chip(cg, title: e.title, reply: s.reply, rect: Self.chipRect(p, dw), style: s, openLeft: p.clippedLeft, openRight: p.clippedRight)
+                            AllDayPainter.chip(cg, title: e.title, rect: Self.chipRect(p, dw), style: s, openLeft: p.clippedLeft, openRight: p.clippedRight)
                         }
                         for (d, count) in hidden.enumerated() where count > 0 {
                             let r = Self.moreRect(d, fold!, dw)
@@ -228,7 +224,6 @@ struct AllDayView: View {
             .animation(Motion.base, value: model.periodID)
         }
         .frame(height: height)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hair2).frame(height: 1) }
         .clipped()
     }
 
@@ -264,46 +259,28 @@ struct AllDayToggleIcon: Shape {
 }
 
 enum AllDayPainter {
-    /// An all-day chip (mockup-v11 `.adi`): 19 pt, radius 4.5, fill and the flush bar of a block, the title 12 / 500 on the same left
-    /// edge as event text below it (bar + 6 + 1 pt: the chip starts 1 pt further left); square ends where it continues past
-    /// the visible range. Replies (round 2 `.adi.st-*`): not answered is hollow with a 1.5 pt dashed `dash` outline, declined is fill
-    /// 32 percent over the window colour with struck fg3 text, maybe looks accepted. Selected: the bg and fg rings of a block.
+    /// An all-day chip: the colours of a block in one line of 22 pt, title 12 / 500; square ends where it continues past the visible range.
     @MainActor
-    static func chip(_ cg: CGContext, title raw: String, reply: EventReply, rect r: CGRect, style: EventStyle, openLeft: Bool, openRight: Bool) {
+    static func chip(_ cg: CGContext, title raw: String, rect r: CGRect, style: EventStyle, openLeft: Bool, openRight: Bool) {
         let ink = EventPainter.Ink.of(style.isDark)
         let path = { (inset: CGFloat) in EventPainter.chipPath(r.insetBy(dx: inset, dy: inset), Radius.event - inset, squareLeft: openLeft, squareRight: openRight) }
-        let shape = path(0)
-        var c = style.palette.colors(reply: reply == .maybe ? .accepted : reply, past: style.past)
-        var dashed = false
-        if reply == .notAnswered { c.outline = nil; dashed = true }
-        if style.selected && !style.draft { c.fill = style.palette.selFillRGB; c.title = style.palette.selTitleRGB; c.time = style.palette.selTimeRGB }
-        else if style.hovered && !style.past && reply != .notAnswered { c.fill = style.palette.hoverFillRGB }
+        let c = style.colors
         cg.saveGState()
         defer { cg.restoreGState() }
-        EventPainter.rings(cg, path, selected: style.selected && !style.draft, cut: false, ink: ink, ring: c.bar.cg)
+        cg.addPath(path(0)); cg.setFillColor(style.draft ? ink.actWash : c.fill.cg); cg.fillPath()
         if style.draft {
-            cg.addPath(shape); cg.setFillColor(ink.actWash); cg.fillPath()
             cg.saveGState()
             cg.addPath(path(0.75)); cg.setStrokeColor(ink.ring); cg.setLineWidth(1.5); cg.setLineDash(phase: 0, lengths: [4.5, 3]); cg.strokePath()
             cg.restoreGState()
-        } else {
-            cg.addPath(shape); cg.setFillColor(c.fill.cg); cg.fillPath()
-            if dashed {
-                cg.saveGState()
-                cg.addPath(path(0.75)); cg.setStrokeColor(style.palette.edgeRGB.cg); cg.setLineWidth(1.5); cg.setLineDash(phase: 0, lengths: [4.5, 3]); cg.strokePath()
-                cg.restoreGState()
-            }
         }
-        cg.addPath(shape); cg.clip()
-        if !style.draft && !openLeft {
-            cg.setFillColor(c.bar.cg.copy(alpha: c.barAlpha) ?? c.bar.cg)
-            cg.fill(CGRect(x: r.minX, y: r.minY, width: EventShape.bar(dark: style.isDark), height: r.height))
+        cg.addPath(path(0)); cg.clip()
+        if !style.draft {
+            if let h = c.stripe { EventPainter.stripes(cg, r, color: h.cg) }
+            if let o = c.outline { cg.addPath(path(0.5)); cg.setStrokeColor(o.cg); cg.setLineWidth(1); cg.strokePath() }
         }
         let title = raw.isEmpty ? (style.draft ? "New event" : "(No title)") : raw
-        let color: CGColor = style.draft || dashed ? ink.fg : c.title.cg
-        // `.adi { padding: 0 8px 0 calc(6px + bar + 1px) }`; a chip continued from the left (`.adi.cont`) has no bar and 8 pt.
-        let x = r.minX + (openLeft ? 8 : EventPainter.textInset(dark: style.isDark) + 1)
-        // `.adi .t`: an 18 pt line box centred in the 19 pt chip; Chrome snaps its 0.5 pt offset to the next whole point.
-        EventPainter.truncated(cg, title, .title, x: x, top: r.minY + ((r.height - TypeSize.textLine) / 2).rounded(.up), box: TypeSize.textLine, color: color, maxWidth: max(1, r.maxX - 8 - x), strike: c.strike && !style.draft)
+        let color: CGColor = style.draft ? ink.fg : c.title.cg
+        let x = r.minX + EventPainter.textInset(width: r.width)
+        EventPainter.truncated(cg, title, .title, x: x, top: r.minY + (r.height - TypeSize.textLine) / 2, box: TypeSize.textLine, color: color, maxWidth: max(1, r.maxX - EventPainter.textInset(width: r.width) - x), strike: c.strike && !style.draft)
     }
 }

@@ -163,7 +163,7 @@ struct PanelRepeatMenu: View {
             let custom = model.customRepeatTexts(e)
             ForEach(RepeatChoice.allCases, id: \.self) { c in
                 let key = "rep:\(c.rawValue)"
-                PopItem(check: current == c, highlighted: hl == key, action: {
+                PopItem(check: current == c, row: key, action: {
                     model.pickRepeat(RepeatRules.rule(c, start: e.start, math: model.math, until: c == .none ? nil : e.recurrence?.until))
                 }) { Text(RepeatRules.label(c, start: e.start, fmt: model.fmt)) }
             }
@@ -183,7 +183,6 @@ struct CustomRepeatRow: View {
     let text: String
     let checked: Bool
     let highlighted: Bool
-    @State private var hover = false
     @Environment(\.hoverWash) private var wash
 
     var body: some View {
@@ -196,7 +195,7 @@ struct CustomRepeatRow: View {
         }
         .padding(.leading, 10).padding(.trailing, 3)
         .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover || highlighted ? wash : Color.clear))
-        .onHover { hover = $0 }
+        .background(RoundedRectangle(cornerRadius: Radius.inner).fill(highlighted ? wash : Color.clear))
+        .onHover { if $0 { model.panelMenus.pointAt(key) } }
     }
 }

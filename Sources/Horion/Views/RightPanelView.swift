@@ -48,8 +48,8 @@ struct RightPanelView: View {
         }
         .frame(width: PanelMetrics.width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.rail)
-        .shade(.sidebar)
+        .background(Theme.window)
+        .shade(.window)
     }
 }
 

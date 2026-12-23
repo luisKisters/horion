@@ -116,7 +116,7 @@ struct GridDayListHost: View {
     }
 }
 
-/// `.pl` of app.css with `.ag__r` rows: the long date and the count, then one row per event (time or "all day", bar, title).
+/// `.pl` of app.css with `.ag__r` rows: the long date and the count, then one row per event (time or "all day", dot, title).
 struct GridDayListPopover: View {
     @Environment(AppModel.self) private var model
     static let width: CGFloat = 286
@@ -147,8 +147,8 @@ struct GridDayListPopover: View {
         .padding(Space.xs)
         .frame(width: Self.width, height: Self.height(rows: events.count), alignment: .top)
         .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-        .environment(\.hoverWash, Theme.hoverPop)
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
+        .shade(.raised)
+        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
         .popShadow()
     }
 }
@@ -166,7 +166,7 @@ private struct GridDayListRow: View {
             HStack(spacing: 8) {
                 Text(e.isAllDay ? "all day" : model.fmt.time(e.start)).font(.smallTab).foregroundStyle(Theme.fg2)
                     .frame(width: 40, alignment: .leading)
-                RoundedRectangle(cornerRadius: Radius.bar).fill(Theme.calendarBar(model.hexColor(of: e))).frame(width: 3, height: 14)
+                Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
                 Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past ? Theme.fg3 : Theme.fg)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)

@@ -65,7 +65,8 @@ final class MeetingAlertPanel {
         host.rootView = AnyView(MeetingAlertStack(maxHeight: screen.visibleFrame.height).environment(model))
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
-        let x = screen.frame.maxX - Self.edge - MeetingAlertStack.width - Self.shadowSide
+        // Measured from the window itself, so the notification ends `edge` from the screen whatever the content's width is.
+        let x = screen.visibleFrame.maxX - Self.edge + Self.shadowSide - size.width
         panel.setFrame(NSRect(x: x, y: screen.visibleFrame.maxY - size.height, width: size.width, height: size.height), display: true)
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
@@ -98,7 +99,7 @@ private final class FirstClickHostingView<Content: View>: NSHostingView<Content>
 
 /// The notifications, the soonest call on top, 8 apart.
 struct MeetingAlertStack: View {
-    static let width: CGFloat = 440
+    static let width: CGFloat = 340
     @Environment(AppModel.self) private var model
     /// Snapshots only: these instead of the model's.
     var preview: [MeetingAlert]?
@@ -131,11 +132,11 @@ struct MeetingAlertStack: View {
         }
         .animation(Motion.slow, value: list.map(\.id))
         .environment(\.colorScheme, model.isPaper ? .light : .dark)
-        .shade(.window)
+        .shade(.raised)
     }
 }
 
-/// One notification (`.al`): the 3 pt calendar bar, title and meta, then Join (from 5 min before) and ✕.
+/// One notification: the calendar's dot, title and meta, then ✕ and Join (from 5 min before), the main button on the right.
 /// Earlier, without Join, a click on the text opens the event.
 struct MeetingAlertView: View {
     @Environment(AppModel.self) private var model
@@ -145,30 +146,33 @@ struct MeetingAlertView: View {
     var body: some View {
         let e = alert.event
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: Radius.bar).fill(Theme.calendarBar(model.calendarColorHex(of: e)))
-                .frame(width: 3).padding(.vertical, 2).padding(.trailing, 4)
+            Circle().fill(Theme.calendarMark(model.calendarColorHex(of: e))).frame(width: Dim.dot, height: Dim.dot)
+                .frame(maxHeight: .infinity, alignment: .top).padding(.top, 5)
             if alert.canJoin {
                 text
-                MeetingJoinButton(alert: alert, showsKey: showsKey)
             } else {
                 Button { model.openMeetingAlert(alert) } label: { text.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .help("Open in Horion")
             }
             MeetingCloseButton { model.closeMeetingAlert(alert) }
+            if alert.canJoin { MeetingJoinButton(alert: alert, showsKey: showsKey) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hairStrong, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
         .popShadow()
     }
 
     private var text: some View {
         let e = alert.event
-        var tail = " \u{00B7} " + model.fmt.timeRange(e.start, e.end)
-        if !alert.canJoin { tail += " \u{00B7} " + (alert.call.kind == .other ? "Call" : alert.call.name) }
-        if e.status == .needsAction { tail += " \u{00B7} not answered" }
+        // Beside Join there is room for the start only; when it ends does not matter now.
+        var tail = " \u{00B7} " + (alert.canJoin ? model.fmt.time(e.start) : model.fmt.timeRange(e.start, e.end))
+        if !alert.canJoin {
+            tail += " \u{00B7} " + (alert.call.kind == .other ? "Call" : alert.call.name)
+            if e.status == .needsAction { tail += " \u{00B7} not answered" }
+        }
         let countdown = Text(MeetingAlerts.countdown(e, now: model.now))
             .font(alert.canJoin ? .smallTabMedium : .smallTab)
             .foregroundStyle(alert.canJoin ? Theme.live : Theme.fg2)
@@ -182,7 +186,7 @@ struct MeetingAlertView: View {
     }
 }
 
-/// The Primary Join button: the call's logo, "Join Google Meet", and on the top notification the Join key's cap.
+/// The Primary Join button: the call's logo, "Join", and on the top notification the Join key's cap.
 private struct MeetingJoinButton: View {
     @Environment(AppModel.self) private var model
     let alert: MeetingAlert
@@ -194,8 +198,8 @@ private struct MeetingJoinButton: View {
         let key = model.settings.joinShortcut
         Button { model.joinMeetingAlert(alert) } label: {
             HStack(spacing: 7) {
-                CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onAct)
-                Text(call.kind == .other ? "Join call" : "Join \(call.name)").font(.textSemibold).tracking(TypeTrack.text)
+                CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onKey)
+                Text("Join").font(.textSemibold).tracking(TypeTrack.text)
                 if showsKey && key.on { Keycap(text: key.display, onAct: true) }
             }
             .buttonFace(.primary, hot: hover)
@@ -204,24 +208,16 @@ private struct MeetingJoinButton: View {
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .fixedSize()
+        .help(call.kind == .other ? "Join call" : "Join \(call.name)")
     }
 }
 
-/// The ghost ✕: 26 pt, radius 7, fg3; on hover the Window hover fill and fg1.
+/// The ghost ✕.
 private struct MeetingCloseButton: View {
     let action: () -> Void
-    @State private var hover = false
     var body: some View {
-        Button(action: action) {
-            PanelIcon(name: .x, size: 14, color: hover ? Theme.fg : Theme.fg3)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover ? ShadeColors.of(.window).hover : .clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hover)
-        .help("Close")
-        .accessibilityLabel("Close notification")
+        PanelIconButton(icon: .x, action: action)
+            .help("Close")
+            .accessibilityLabel("Close notification")
     }
 }

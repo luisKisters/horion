@@ -26,8 +26,8 @@ struct ShortcutRecorder: View {
                     else { Keycap(text: shortcut.display).opacity(shortcut.on ? 1 : 0.5) }
                 }
                 .frame(minWidth: 110, minHeight: 26)
-                .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover || recording ? Theme.bg2 : Theme.bg1))
-                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(recording ? Theme.fg3 : Theme.hair, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover || recording ? ShadeColors.of(.raised).buttonHover : ShadeColors.of(.raised).button))
+                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(recording ? Theme.fg3 : Theme.raisedEdge, lineWidth: recording ? 1 : 0.5))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

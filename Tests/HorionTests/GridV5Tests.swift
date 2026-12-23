@@ -14,12 +14,12 @@ struct GridV5Tests {
     }
 
     @Test func expandedHeightIsAtMostFourAndAHalfLanes() {
-        // v11 lanes: 19 pt chips + 3 pt (22 pt), 3 pt above the first, 8 pt below the last (the mockup's 52 pt lane for two rows).
-        let three: CGFloat = 75, many: CGFloat = 108, content: CGFloat = 74   // 3 × 22 + 9, 4.5 × 22 + 9, 3 + 3 × 19 + 2 × 3 + 8
+        // Lanes of 22 pt chips + 2 pt, 3 pt above the first, 6 pt below the last.
+        let three: CGFloat = 79, many: CGFloat = 115, content: CGFloat = 79   // 3 × 24 + 7, 4.5 × 24 + 7, 3 + 3 × 22 + 2 × 2 + 6
         #expect(AllDayView.expandedHeight(lanes: 3) == three)
         #expect(AllDayView.expandedHeight(lanes: 7) == many)
         #expect(AllDayView.contentHeight(rows: 3) == content)
-        #expect(AllDayView.contentHeight(rows: 2) == 52)
+        #expect(AllDayView.contentHeight(rows: 2) == 55)
     }
 
     // Review fixes

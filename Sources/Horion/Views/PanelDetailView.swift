@@ -45,7 +45,7 @@ struct PanelDetailView: View {
     // MARK: Title
 
     private func top(canEdit: Bool) -> some View {
-        let bar = Palettes.barColor(model.hexColor(of: e), dark: scheme == .dark).color
+        let bar = Palettes.cc(model.hexColor(of: e), dark: scheme == .dark).color
         return HStack(spacing: 4) {
             RoundedRectangle(cornerRadius: Radius.bar).fill(bar).frame(width: 3, height: 22).padding(.leading, 6.5).padding(.trailing, 14.5)
             Group {

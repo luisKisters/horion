@@ -67,8 +67,8 @@ struct AgendaCard: View {
             if let call { JoinCallButton(event: event, call: call) }
         }
         .padding(Space.m)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover ? Theme.buttonHover : Theme.bg2))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.searchEdge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover ? Theme.hoverPop : Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .shade(.raised)
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
@@ -84,7 +84,7 @@ struct JoinCallButton: View {
     @State private var hover = false
 
     var body: some View {
-        Button { model.joinCall(event) } label: { JoinFillLabel(call: call, height: Dim.field, hot: hover) }
+        Button { model.joinCall(event) } label: { JoinFillLabel(call: call, hot: hover) }
             .buttonStyle(PressStyle(scale: 0.98))
             .onHover { hover = $0 }
             .animation(Motion.fast, value: hover)
@@ -96,7 +96,7 @@ struct JoinCallButton: View {
 struct AgendaDot: View {
     @Environment(AppModel.self) private var model
     let event: CalendarEvent
-    var body: some View { Circle().fill(Theme.calendarMark(model.hexColor(of: event))).frame(width: 8, height: 8) }
+    var body: some View { Circle().fill(Theme.calendarMark(model.hexColor(of: event))).frame(width: Dim.dot, height: Dim.dot) }
 }
 
 /// One event in the agenda or the search results: start time, dot, title. Opens the event.

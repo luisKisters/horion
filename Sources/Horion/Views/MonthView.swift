@@ -208,48 +208,41 @@ enum MonthPainter {
                 guard let e = it.event else { continue }
                 var s = style(e)
                 s.isDark = dark
-                let past = s.past
                 let shape = EventPainter.chipPath(r, Radius.event, squareLeft: it.openLeft, squareRight: it.openRight)
                 if e.id == draft {
                     cg.addPath(shape); cg.setFillColor(ink.actWash); cg.fillPath()
                     dashed(cg, r, ink)
-                } else if e.id == selected {
-                    cg.addPath(shape); cg.setFillColor(ink.actWash); cg.fillPath()
-                    ring(cg, r, ink)
                 } else {
-                    s.hovered = hovered
+                    s.hovered = hovered; s.selected = e.id == selected
                     let c = s.colors
-                    cg.addPath(shape); cg.setFillColor((c.stripe ?? c.fill).cg); cg.fillPath()
+                    cg.addPath(shape); cg.setFillColor((hovered ? c.fill : c.stripe ?? c.fill).cg); cg.fillPath()
                     if let o = c.outline { cg.addPath(EventPainter.chipPath(r.insetBy(dx: 0.5, dy: 0.5), Radius.event - 0.5, squareLeft: it.openLeft, squareRight: it.openRight)); cg.setStrokeColor(o.cg); cg.setLineWidth(1); cg.strokePath() }
                 }
-                let color: CGColor = e.id == draft || e.id == selected ? ink.fg : s.colors.title.cg
+                let color: CGColor = e.id == draft ? ink.fg : s.colors.title.cg
                 EventPainter.truncated(cg, e.title.isEmpty ? "New event" : e.title, .title, x: r.minX + 7, top: r.minY, box: r.height, color: color, maxWidth: r.width - 13, strike: s.reply == .declined)
             case .timed:
                 guard let e = it.event else { continue }
                 let s = style(e)
                 let shape = EventPainter.roundedPath(r, Radius.event)
                 if e.id == draft { cg.addPath(shape); cg.setFillColor(ink.actWash); cg.fillPath(); dashed(cg, r, ink) }
-                else if e.id == selected { cg.addPath(shape); cg.setFillColor(ink.actWash); cg.fillPath(); ring(cg, r, ink) }
+                else if e.id == selected { cg.addPath(shape); cg.setFillColor(s.palette.solid.cg); cg.fillPath() }
                 else if hovered { cg.addPath(shape); cg.setFillColor(ink.hover); cg.fillPath() }
-                let dot = s.palette.barRGB.cg
-                cg.setFillColor(s.past ? (dot.copy(alpha: 0.5) ?? dot) : dot)
+                let onSolid = e.id == selected && e.id != draft ? s.palette.onSolid.cg : nil
+                let dot = onSolid ?? s.palette.mark.cg
+                cg.setFillColor(s.past && onSolid == nil ? (dot.copy(alpha: 0.5) ?? dot) : dot)
                 cg.fillEllipse(in: CGRect(x: r.minX + 7, y: r.midY - 3, width: 6, height: 6))
                 let time = TextCache.time(fmt, minutes: math.minutesSinceMidnight(e.start))
                 let tw = TextCache.line(time, .time).width
-                EventPainter.text(cg, time, .time, x: r.maxX - 6 - tw, top: r.minY, box: r.height, color: ink.fg3)
+                EventPainter.text(cg, time, .time, x: r.maxX - 6 - tw, top: r.minY, box: r.height, color: onSolid ?? ink.fg3)
                 let tx = r.minX + 7 + 6 + 6
                 let declined = s.reply == .declined
                 EventPainter.truncated(cg, e.title.isEmpty ? "New event" : e.title, .monthTitle, x: tx, top: r.minY, box: r.height,
-                                       color: declined || s.past ? ink.fg3 : ink.fg, maxWidth: max(1, r.maxX - 6 - tw - 6 - tx), strike: declined)
+                                       color: onSolid ?? (declined || s.past ? ink.fg3 : ink.fg), maxWidth: max(1, r.maxX - 6 - tw - 6 - tx), strike: declined)
             case .more:
                 if hovered { cg.addPath(EventPainter.roundedPath(r, Radius.small)); cg.setFillColor(ink.hover); cg.fillPath() }
                 EventPainter.text(cg, it.text, .more, x: r.minX + 7, top: r.minY, box: r.height, color: hovered ? ink.fg : ink.fg3)
             }
         }
-    }
-
-    private static func ring(_ cg: CGContext, _ r: CGRect, _ ink: EventPainter.Ink) {
-        cg.addPath(EventPainter.roundedPath(r.insetBy(dx: -0.75, dy: -0.75), Radius.event + 0.75)); cg.setStrokeColor(ink.ring); cg.setLineWidth(1.5); cg.strokePath()
     }
 
     private static func dashed(_ cg: CGContext, _ r: CGRect, _ ink: EventPainter.Ink) {

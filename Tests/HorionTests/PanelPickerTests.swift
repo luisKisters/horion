@@ -259,7 +259,7 @@ struct PanelPickerTests {
         m.setSelectedRecurrence(RepeatRules.rule(.daily, start: wg.start, math: m.math))
         // v21 `scope: ask`: the new rule waits for All events or This and following
         #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.panelMenus.open == nil)
-        #expect(m.spanChoices(wg.id) == [.cancel, .all, .future] && m.spanChoice == .all)
+        #expect(m.spanChoices(wg.id) == [.cancel, .future, .all] && m.spanChoice == .all)
         #expect(m.store.series(of: wg).allSatisfy { $0.recurrence == wg.recurrence }, "nothing is saved before the choice")
         m.chooseEdit(wg.id, .cancel)
         #expect(m.overlay == nil && m.event(id: wg.id)?.recurrence == wg.recurrence)

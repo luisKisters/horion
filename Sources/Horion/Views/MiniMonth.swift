@@ -6,7 +6,6 @@ import HorionKit
 /// numbers on, a column of ISO week numbers opens that week.
 struct MiniMonth: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
     @State private var hoverDay: Date?
     @State private var hoverWeek: Date?
     /// The grid on screen, read by the day buttons' actions when they run: the buttons are not re-rendered when only the month
@@ -36,7 +35,6 @@ struct MiniMonth: View {
         let band: ClosedRange<Date>? = model.viewMode == .month ? nil : model.visibleStart...max(model.visibleStart, model.visibleDays.last ?? model.visibleStart)
         let first = math.calendar.firstWeekday
         let now = model.now
-        let dark = scheme == .dark
         let shown = shown
         let _ = shown.grid = grid
         VStack(spacing: 0) {
@@ -56,7 +54,7 @@ struct MiniMonth: View {
                 if weeks { Color.clear.frame(width: Self.weekColumn) }
                 ForEach(0..<7, id: \.self) { i in
                     Text(String(Fmt.weekdayShort[(first - 1 + i) % 7].prefix(1)))
-                        .font(.smallLabel(dark: dark)).tracking(TypeTrack.small).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity)
+                        .font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity)
                 }
             }
             .frame(height: Self.weekdayRow)
@@ -67,7 +65,7 @@ struct MiniMonth: View {
                     let banded = week.indices.filter { band?.contains(week[$0]) == true }
                     HStack(spacing: 0) {
                         if weeks {
-                            MiniWeekNumber(week: week[0], number: model.isoWeek(week[0]), hovered: hoverWeek == week[0], dark: dark,
+                            MiniWeekNumber(week: week[0], number: model.isoWeek(week[0]), hovered: hoverWeek == week[0],
                                            action: { model.openWeek(week[0]) },
                                            onHover: { hoverWeek = $0 ? week[0] : (hoverWeek == week[0] ? nil : hoverWeek) })
                                 .equatable()
@@ -222,15 +220,14 @@ private struct MiniWeekNumber: View, Equatable {
     let week: Date
     let number: Int
     let hovered: Bool
-    let dark: Bool
     let action: () -> Void
     let onHover: (Bool) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.week == b.week && a.number == b.number && a.hovered == b.hovered && a.dark == b.dark }
+    static func == (a: Self, b: Self) -> Bool { a.week == b.week && a.number == b.number && a.hovered == b.hovered }
 
     var body: some View {
         Button(action: action) {
-            Text(verbatim: String(number)).font(.smallLabelTab(dark: dark)).tracking(TypeTrack.small)
+            Text(verbatim: String(number)).font(.smallTab).tracking(TypeTrack.small)
                 .foregroundStyle(hovered ? Theme.fg : Theme.fg3)
                 .frame(width: MiniMonth.weekColumn, height: MiniMonth.cell)
                 .background(RoundedRectangle(cornerRadius: Radius.small).fill(hovered ? Theme.hoverRail : .clear))
