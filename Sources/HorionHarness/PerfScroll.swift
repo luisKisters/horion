@@ -40,8 +40,8 @@ enum PerfScroll {
         let swipe = all; all = []
         for i in 0..<4 { frame { i < 2 ? m.next() : m.previous() }; settle() }
         let p95 = Perf.percentile(swipe, 0.95)
-        print(String(format: "sideways scroll, %d frames over %d days (now %d days on): p50 %.1f ms, p95 %.1f ms, max %.1f ms; frames with a new day p50 %.1f ms (model %.1f); %d day pictures drawn",
-                     swipe.count, crossed, scroll.lead - from, Perf.percentile(swipe, 0.5), p95, swipe.max() ?? 0, crossing.isEmpty ? 0 : Perf.percentile(crossing, 0.5), crossingModel.isEmpty ? 0 : Perf.percentile(crossingModel, 0.5), drawn))
+        print(String(format: "%@ scroll, %d frames, %d new rows or columns (now %d on): p50 %.1f ms, p95 %.1f ms, max %.1f ms; frames with a new one p50 %.1f ms (model %.1f); %d pictures drawn",
+                     m.viewMode == .month ? "month" : "sideways", swipe.count, crossed, scroll.lead - from, Perf.percentile(swipe, 0.5), p95, swipe.max() ?? 0, crossing.isEmpty ? 0 : Perf.percentile(crossing, 0.5), crossingModel.isEmpty ? 0 : Perf.percentile(crossingModel, 0.5), drawn))
         print(String(format: "a step with J or K, %d frames: p50 %.1f ms, p95 %.1f ms", all.count, Perf.percentile(all, 0.5), Perf.percentile(all, 0.95)))
         return p95 < budget
     }

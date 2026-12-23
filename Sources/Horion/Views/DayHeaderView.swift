@@ -25,7 +25,7 @@ struct DayHeaderView: View {
         let dark = scheme == .dark
         GeometryReader { geo in
             let dw = max(1, geo.size.width / CGFloat(model.dayCount))
-            DayColumns(dayWidth: dw) { [hover] in DayHeaderCell(column: $0, width: dw, dark: dark, hot: hover == $0) }
+            StripCells(length: dw) { [hover] in DayHeaderCell(column: $0, width: dw, dark: dark, hot: hover == $0) }
                 .frame(width: geo.size.width, height: Self.height, alignment: .topLeading)
                 .clipped()
                 .contentShape(Rectangle())

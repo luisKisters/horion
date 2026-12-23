@@ -33,7 +33,7 @@ struct TimeGridView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         HourLines(g: g, dark: dark).offset(x: gutter)
-                        DayColumns(dayWidth: dw) { DayTile(column: $0, dayWidth: Double(dw), hourHeight: g.hourHeight, dark: dark) }
+                        StripCells(length: dw) { DayTile(column: $0, dayWidth: Double(dw), hourHeight: g.hourHeight, dark: dark) }
                             .frame(width: geo.size.width - gutter, height: CGFloat(g.totalHeight), alignment: .topLeading)
                             .clipped()
                             .allowsHitTesting(false)

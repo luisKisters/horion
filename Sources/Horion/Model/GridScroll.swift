@@ -26,6 +26,8 @@ final class GridScroll {
     @ObservationIgnored private(set) var springing = false
     /// Starts the display link. Without one (tests, snapshots) every move ends at once.
     @ObservationIgnored var startClock: (() -> Void)?
+    /// The view whose display link that is.
+    @ObservationIgnored weak var clockOwner: AnyObject?
     /// Reduce Motion: every move ends at once and nothing fades.
     @ObservationIgnored var reducesMotion: () -> Bool = { Motion.reduced }
     /// After each change of `x`, and once more when the strip comes to rest.

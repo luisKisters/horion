@@ -137,3 +137,10 @@ not a test: `scripts/verify.sh` verifies the app.
 - All-day events keep their row while the strip moves and close up when it rests. The title of a long one stays in view.
 - An event held within 32 pt of the left or right edge moves the strip a day every 0.35 s. An event can be dragged from the grid into the all-day lane and back.
 - The now line is on today only (1 pt, a 6 pt dot). Keys 2 to 9 show that many days. Saturday and Sunday can be hidden.
+
+## Month view: an endless column of weeks, HORION-72 (23 Dec 2026)
+- Six weeks of the same height. Two fingers up and down move them 1:1; they come to rest on a week. J and K go to the first week of the next or last month.
+- The line where a month begins (text 3 at 60 %) runs over the first and the days after it, down the left side of the first, and on under the last days of the month before. The first reads "November 1" in 600, "Nov 1" in a narrow column. No day is dimmed. There are no lines between the days of a week.
+- The title is the month of the Thursday in the third row.
+- A timed event of 24 h or more is one bar, as in the week.
+- The now line (day and week) is 2 pt with an 8 pt dot, on whole pixels.

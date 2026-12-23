@@ -228,4 +228,86 @@ struct GridScrollTests {
         m.reveal(date(m, 10, 1))
         #expect(m.visibleStart == date(m, 9, 29))
     }
+
+    // MARK: Month view
+
+    func month() -> AppModel { let m = model(); m.setMode(.month); return m }
+
+    @Test func theMonthScrollsByWeeksWithoutAReload() {
+        let m = month(), reloads = m.reloadCount
+        #expect(m.visibleDays.first == date(m, 9, 28) && m.visibleDays.count == 42 && m.chromeTitle.main == "October")
+        m.gridScroll.drag(by: -2)
+        #expect(m.visibleDays.first == date(m, 10, 12) && m.chromeTitle.main == "October")      // third row: Thu 29 October
+        m.gridScroll.drag(by: -1)
+        #expect(m.chromeTitle.main == "November" && m.reloadCount == reloads)                     // third row: Thu 5 November
+        m.gridScroll.release(v: 0); settle(m)
+        m.storeChanged()
+        #expect(m.visibleDays.first == date(m, 10, 19) && m.gridScroll.lead == m.stripColumn(of: date(m, 10, 19)))
+        m.next(); settle(m)
+        #expect(m.visibleDays.first == date(m, 11, 30) && m.chromeTitle.main == "December")       // J: the month after the one in the title
+    }
+
+    /// The month rule must name the month whose first is in the top row, for every month and every first weekday.
+    @Test(arguments: [1, 2, 7]) func aMonthOpenedAtItsFirstWeekIsTheOneInTheTitle(firstWeekday: Int) {
+        let m = month()
+        m.settings.firstWeekday = firstWeekday
+        for i in 0..<48 {
+            let first = m.math.addMonths(date(m, 1, 1), i)
+            m.go(to: m.math.addDays(first, i % 28))
+            #expect(m.visibleStart == first && m.visibleDays.contains(first) && m.visibleDays.first == m.math.startOfWeek(first))
+        }
+    }
+
+    @Test func leavingAScrolledMonthGoesToTheMonthInTheTitle() {
+        let m = month()
+        m.gridScroll.drag(by: -4); m.gridScroll.release(v: 0); settle(m)
+        #expect(m.chromeTitle.main == "November")
+        m.setMode(.week)
+        #expect(m.visibleDays.contains(date(m, 11, 1)))
+    }
+
+    // Review of the month view
+
+    @Test func keysStartFromWhatIsOnScreenInAScrolledMonth() throws {
+        let m = month()
+        for d in [20, 22] { try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "D\(d)", start: m.math.date(on: date(m, 10, d), minutes: 600), end: m.math.date(on: date(m, 10, d), minutes: 660))) }
+        m.reload()
+        m.gridScroll.drag(by: -3); m.gridScroll.release(v: 0); settle(m)      // from 19 October, titled November
+        m.select(eventID: m.shownEvents(in: DateInterval(start: date(m, 10, 20), end: date(m, 10, 21))).first!.id)
+        m.walkSelection(dx: 1, dy: 0)
+        #expect(m.selectedEvent?.title == "D22" && m.visibleDays.first == date(m, 10, 19))
+        m.deselect()
+        m.showCursor()
+        #expect(m.gridCursor?.day == date(m, 11, 1) && m.visibleDays.first == date(m, 10, 19))
+    }
+
+    @Test func changingTheViewStaysNearWhatIsOnScreen() {
+        let m = month()
+        m.gridScroll.drag(by: -2); m.gridScroll.release(v: 0); settle(m)      // from 12 October, still titled October
+        m.setMode(.week)
+        #expect(m.visibleStart == date(m, 10, 12))
+        m.go(to: date(m, 9, 28)); m.setMode(.month)
+        #expect(m.chromeTitle.main == "October")                               // as the week's title said
+    }
+
+    @Test func aHiddenWeekendComesBackForAnEventOpenedFromTheMonth() {
+        let m = model()
+        m.settings.hideWeekends = true
+        m.setMode(.month)
+        let sunday = m.shownEvents(in: DateInterval(start: date(m, 10, 4), end: date(m, 10, 5))).first { !$0.isAllDay }!
+        m.openSearchResult(sunday)
+        #expect(m.viewMode == .week && !m.settings.hideWeekends && m.visibleDays.contains(date(m, 10, 4)))
+        m.settings.hideWeekends = true
+        m.setMode(.month); m.select(eventID: sunday.id); m.setMode(.week)
+        #expect(!m.settings.hideWeekends && m.visibleDays.contains(date(m, 10, 4)))
+    }
+
+    @Test func aTimedEventOverSeveralDaysIsOneBar() throws {
+        let m = month()
+        let start = m.math.date(on: date(m, 10, 6), minutes: 600)
+        try m.store.create(CalendarEvent(calendarID: DemoDataV4.club, title: "Trip", start: start, end: m.math.addDays(start, 2)))
+        m.reload()
+        let items = m.monthLayout(date(m, 10, 5), size: CGSize(width: 700, height: 120)).items.filter { $0.event?.title == "Trip" }
+        #expect(items.count == 1 && items.first?.kind == .bar && items.first?.rect.width == 3 * 100 - 8)
+    }
 }

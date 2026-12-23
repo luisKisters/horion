@@ -250,20 +250,6 @@ enum Motion {
     static var spring: Animation? { reduced ? nil : .spring(response: 0.32, dampingFraction: 1) }
 }
 
-/// Period change: content slides 36 pt in the direction of travel while fading in (180 ms). The old content is removed at once,
-/// so nothing is laid out twice during the animation.
-struct SlideFade: ViewModifier {
-    var x: CGFloat
-    var opacity: Double
-    func body(content: Content) -> some View { content.offset(x: x).opacity(opacity) }
-}
-
-extension AnyTransition {
-    static func periodSlide(_ direction: Int) -> AnyTransition {
-        .asymmetric(insertion: .modifier(active: SlideFade(x: CGFloat(direction) * 36, opacity: 0), identity: SlideFade(x: 0, opacity: 1)), removal: .identity)
-    }
-}
-
 struct RGB: Equatable {
     var r: Double, g: Double, b: Double
     init(_ r: Double, _ g: Double, _ b: Double) { self.r = r; self.g = g; self.b = b }

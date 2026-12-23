@@ -128,7 +128,7 @@ struct PanelFixTests {
         m.setMode(.month)
         m.createAllDay(on: DemoDataV4.day(10, 8))
         let id = m.draftEventID!
-        #expect(m.monthEvents.contains { cell in cell.contains { $0.id == id } })
+        #expect(m.monthWeek(m.math.startOfWeek(DemoDataV4.day(10, 8))).bars.contains { cell in cell.contains { $0.id == id } })
         #expect(!inStore(m, id))
     }
 

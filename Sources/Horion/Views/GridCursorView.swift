@@ -26,16 +26,17 @@ struct GridCursorPill: View {
     }
 }
 
-/// The cursor in month view: an outline around the day.
+/// The cursor in month view: an outline around the day, on the row of its week.
 struct MonthCursorView: View {
     @Environment(AppModel.self) private var model
+    let week: Date
     let cell: CGSize
 
     var body: some View {
-        if let c = model.visibleCursor, let i = model.visibleDays.firstIndex(where: { model.math.isSameDay($0, c.day) }) {
+        if let c = model.visibleCursor, case let i = model.math.daysBetween(week, c.day), 0..<7 ~= i {
             RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Theme.fg.opacity(0.6), lineWidth: GridCursorPill.line)
                 .frame(width: cell.width - 4, height: cell.height - 4)
-                .offset(x: CGFloat(i % 7) * cell.width + 2, y: CGFloat(i / 7) * cell.height + 2)
+                .offset(x: CGFloat(i) * cell.width + 2, y: 2)
                 .allowsHitTesting(false)
         }
     }

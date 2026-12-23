@@ -86,12 +86,15 @@ enum EventPainter {
     /// CoreGraphics forms of the tokens for one look (from `InkRGB`, like `Theme`).
     struct Ink {
         let bg, bg3, fg, fg2, fg3, act, onAct, actWash, ring, hair, hover, live, onLive, hourLine, todayTint, hourLabel: CGColor
+        /// Where a month begins.
+        let monthLine: CGColor
         private init(_ t: InkRGB) {
             bg = t.sheet.cg; bg3 = t.hairStrong.cg
             fg = t.fg.cg; fg2 = t.fg2.cg; fg3 = t.fg3.cg; hourLabel = fg2
             hair = t.hair.cg; hourLine = hair; todayTint = t.todayTint.cg
             hover = t.hover.cg; live = t.live.cg; onLive = t.onLive.cg
             act = fg; onAct = bg
+            monthLine = fg3.copy(alpha: 0.6) ?? fg3
             actWash = fg.copy(alpha: 0.09) ?? fg
             ring = fg.copy(alpha: 0.82) ?? fg
         }

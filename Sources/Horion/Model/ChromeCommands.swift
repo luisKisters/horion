@@ -293,11 +293,6 @@ extension AppModel {
         }
     }
 
-    /// Today is already on screen: the Today button goes quiet.
-    var chromeShowsToday: Bool {
-        viewMode == .month ? math.isSameMonth(visibleStart, now) : isCurrentPeriodToday
-    }
-
     func isoWeek(_ d: Date) -> Int { math.weekNumber(d) }
 
     /// "Tue 29 Sep", or "Tuesday 29 September 2026".

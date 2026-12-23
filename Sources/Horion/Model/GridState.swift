@@ -27,12 +27,11 @@ struct GridState: Equatable {
     var allDayScrollTick = 0
     /// Pointer feedback lives in its own observable object, so hovering redraws only the views that show it.
     let pointer = GridPointer()
-    let monthCache = MonthLayoutCache()
 
     static func == (a: GridState, b: GridState) -> Bool {
         a.fit == b.fit && a.viewportHeight == b.viewportHeight && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
             && a.dayList == b.dayList && a.allDayFrame == b.allDayFrame && a.monthFrame == b.monthFrame && a.draftMadeAt == b.draftMadeAt
-            && a.zoom == b.zoom && a.allDayExpanded == b.allDayExpanded && a.allDayScrollTarget == b.allDayScrollTarget && a.allDayScrollTick == b.allDayScrollTick && a.pointer === b.pointer && a.monthCache === b.monthCache
+            && a.zoom == b.zoom && a.allDayExpanded == b.allDayExpanded && a.allDayScrollTarget == b.allDayScrollTarget && a.allDayScrollTick == b.allDayScrollTick && a.pointer === b.pointer
     }
 }
 
