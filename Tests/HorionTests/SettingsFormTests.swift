@@ -49,7 +49,7 @@ struct SettingsFormTests {
     @Test func aSwitchThatDoesNothingIsSkipped() {
         let m = makeModelV4()
         #expect(m.settingsStops.contains { $0.id == "minute" })
-        m.settings.meetingNotifications = false
+        m.settings.remindsOf = .nothing
         #expect(!m.settingsStops.contains { $0.id == "minute" })
     }
 
@@ -85,7 +85,7 @@ struct SettingsFormTests {
     @Test func aControlThatGoesAwayHandsTheKeyboardToTheNextOne() {
         let m = makeModelV4()
         go(m, to: "minute")
-        m.settings.meetingNotifications = false
+        m.settings.remindsOf = .nothing
         press(m, ShortcutResolver.keyLeft)                        // not the page switch
         #expect(m.services.settingsPage == .general && m.settingsFocus.at == "remind")
     }

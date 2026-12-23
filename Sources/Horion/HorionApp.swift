@@ -19,7 +19,7 @@ enum AppContext {
         // EventKit for iCloud and local calendars, plus the connected Google accounts (v4 Phase 8b)
         let store: CalendarStore
         if launchOptions.onboarding { store = CompositeStore(base: DemoStore(authorization: .notDetermined)) }
-        else if launchOptions.demo { store = DemoStore(fixture: launchOptions.fixture) }
+        else if launchOptions.demo { store = DemoStore(around: true, fixture: launchOptions.fixture) }
         else { store = CompositeStore(base: EventKitStore()) }
         return AppModel(store: store, options: launchOptions)
     }()
