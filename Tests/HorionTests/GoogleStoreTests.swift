@@ -246,7 +246,7 @@ struct GoogleStoreTests {
         let (s, _) = await store()
         s.sync()
         s.track(1)
-        #expect(!s.isWriting && !s.isIdleNow)
+        #expect(!s.isWriting && s.inFlight > 0)
         s.track(-1)
         var e = try #require(event(s, "wg"))
         e.title = "Flat dinner and games"
@@ -560,7 +560,7 @@ extension GoogleStoreTests {
         let wg = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
         #expect(m.delete(wg, span: .this, notify: false) && m.toast?.undo == true)
         m.undo()
-        try await waitOnMainLoop("the undo reached Google") { g.isIdleNow }
+        try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
         let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
         #expect(post.query["sendUpdates"] == "none")
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
@@ -675,7 +675,7 @@ extension GoogleStoreTests {
         run.seriesID = run.seriesID ?? "series"; run.recurrence = Recurrence(frequency: .weekly, weekdays: [1])
         #expect(m.delete(run, span: .this, notify: false))
         m.undo()
-        try await waitOnMainLoop("the undo reached Google") { g.isIdleNow }
+        try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
         let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
         #expect(post.json?["summary"] as? String == "Long run" && post.json?["recurrence"] == nil)
     }

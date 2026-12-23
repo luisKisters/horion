@@ -1,8 +1,19 @@
 import Foundation
 import HorionKit
 
-/// What one sync round reads from Google, off the main thread.
+/// What one sync round reads from Google, off the main thread, and how answers come back to it.
 extension GoogleStore {
+    nonisolated static let runLoopDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { block() } }
+    }
+    /// For tests: a main-actor Task.
+    nonisolated static let taskDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in Task { @MainActor in block() } }
+
+    /// Uses the store's own `deliver` (tests swap it).
+    nonisolated static func runLoopDeliverOrCustom(_ store: GoogleStore, _ block: @escaping @MainActor (GoogleStore) -> Void) {
+        store.deliver { block(store) }
+    }
+
     struct SyncResult {
         var calendars: [GCalendarListEntry], syncs: [String: GoogleCalendarSync] = [:], errors: [String: String] = [:]
         var offline = false
