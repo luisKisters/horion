@@ -132,8 +132,9 @@ extension AppModel {
     }
 
     /// Edits to an event I organise with guests wait for "Send update" when the store can send updates (Google). EventKit saves at once.
+    /// Google names no organizer while an event has no guests: its first guest waits too.
     func buffersUpdates(_ e: CalendarEvent) -> Bool {
-        deleteNeedsGuestDialog(e) && draft?.id != e.id
+        mailsGuests(e) && (e.organizer == nil || e.iAmOrganizer) && draft?.id != e.id
     }
 
     /// The store writes my reply (Google). EventKit shows Going? read-only.

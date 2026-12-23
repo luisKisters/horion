@@ -124,20 +124,35 @@ extension AppModel {
         scrollToHourTick += 1
     }
 
-    /// Start keeps the length; the event stays inside its day.
+    /// Start keeps the length, also over midnight.
     func setSelectedStart(_ minutes: Int) {
         updateSelected { ev in
             let len = ev.end.timeIntervalSince(ev.start)
-            let day = math.startOfDay(ev.start)
-            ev.start = math.date(on: day, minutes: min(minutes, 1440 - 15))
-            ev.end = min(ev.start.addingTimeInterval(len), math.addDays(day, 1))
+            ev.start = math.date(on: ev.start, minutes: min(minutes, 1440 - 15))
+            ev.end = ev.start.addingTimeInterval(len)
         }
     }
 
-    /// An end at or before the start is refused (returns false).
+    /// What an end time in the panel means. An event of a day or more keeps the day it ends on; else it is the first such time after
+    /// the start, from an event inside one day into the next only up to 12 hours (22:00 to 02:00): more is a slip (nil).
+    /// `minutes`: over 1440 is the next day already (the end list).
+    func endDate(_ e: CalendarEvent, _ minutes: Int) -> Date? {
+        let from = math.minutesSinceMidnight(e.start), last = lastDay(e), next = minutes < from ? minutes + 1440 : minutes
+        if last.isLong { let end = math.date(on: last.day, minutes: minutes); return end > e.start ? end : nil }
+        guard next > from, next <= 1440 || last.day > e.start || next - from <= 12 * 60 else { return nil }
+        return math.date(on: e.start, minutes: next)
+    }
+
+    /// The day an event ends on (24:00 belongs to it), and whether it lasts a day or more.
+    func lastDay(_ e: CalendarEvent) -> (day: Date, isLong: Bool) {
+        let day = math.startOfDay(max(e.start, e.end.addingTimeInterval(-1))), days = math.daysBetween(e.start, day)
+        return (day, days > 1 || days == 1 && e.end >= math.date(on: day, minutes: math.minutesSinceMidnight(e.start)))
+    }
+
+    /// False: refused (`endDate`).
     func setSelectedEnd(_ minutes: Int) -> Bool {
-        guard let e = selectedEvent, minutes > math.minutesSinceMidnight(e.start) else { return false }
-        updateSelected { $0.end = math.date(on: $0.start, minutes: minutes) }
+        guard let end = selectedEvent.flatMap({ endDate($0, minutes) }) else { return false }
+        updateSelected { $0.end = end }
         return true
     }
 
