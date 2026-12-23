@@ -52,6 +52,7 @@ final class OffscreenWindow {
     /// Renders the whole window including the title bar controls.
     func image(scale: CGFloat = 2) -> CGImage? {
         host.layoutSubtreeIfNeeded()
+        if drawTrafficLights { WindowChrome.placeLights(in: window) }
         let target: NSView = window.contentView?.superview ?? host
         let bounds = target.bounds
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
@@ -63,9 +64,9 @@ final class OffscreenWindow {
             // The window is never active offscreen, so AppKit draws the inactive gray dots. Paint the active ones.
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = ctx
-            for (x, hex) in [(17.0, 0xec6765), (40.0, 0xf2ca44), (63.0, 0x65c466)] {
+            for (x, hex) in [(27.0, 0xec6765), (50.0, 0xf2ca44), (73.0, 0x65c466)] {
                 NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1).setFill()
-                NSBezierPath(ovalIn: NSRect(x: x - 7, y: bounds.height - 18 - 7, width: 14, height: 14)).fill()
+                NSBezierPath(ovalIn: NSRect(x: x - 7, y: bounds.height - ChromeDim.lightsY - 7, width: 14, height: 14)).fill()
             }
             NSGraphicsContext.restoreGraphicsState()
         }

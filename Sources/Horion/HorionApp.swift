@@ -31,7 +31,7 @@ struct HorionApp: App {
         Window("Horion", id: "main") {
             RootView()
                 .environment(model)
-                .frame(minWidth: 1100, minHeight: 700)
+                .frame(minWidth: ChromeDim.minWindow.width, minHeight: ChromeDim.minWindow.height)
                 .background(WindowConfigurator(model: model))
                 .background(MainWindowOpener())
                 .onAppear {
@@ -168,7 +168,7 @@ struct AppCommands: Commands {
     }
 }
 
-/// Hidden title bar, traffic lights inline with the sidebar, dark appearance.
+/// Hidden title bar, the traffic lights in the sheet's header.
 struct WindowConfigurator: NSViewRepresentable {
     let model: AppModel
     func makeNSView(context: Context) -> NSView {
@@ -176,6 +176,7 @@ struct WindowConfigurator: NSViewRepresentable {
         DispatchQueue.main.async {
             guard let w = v.window else { return }
             WindowChrome.apply(to: w)
+            WindowChrome.follow(w, model: model)
             // No text field may start focused: single-key shortcuts (T, J, C ...) only work outside text fields.
             if w.firstResponder is NSText { w.makeFirstResponder(nil) }
         }
@@ -184,14 +185,41 @@ struct WindowConfigurator: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+@MainActor
 enum WindowChrome {
-    @MainActor static func apply(to w: NSWindow) {
+    static func apply(to w: NSWindow) {
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         w.styleMask.insert(.fullSizeContentView)
         w.isMovableByWindowBackground = false
-        w.minSize = NSSize(width: 1100, height: 700)
+        w.minSize = ChromeDim.minWindow
         w.animationBehavior = .none
-        w.backgroundColor = NSColor(Theme.bg)
+        w.backgroundColor = NSColor(Theme.rail)
+        placeLights(in: w)
+    }
+
+    /// Puts the traffic lights on the header's middle line: the title bar grows to twice that line, so they stay clickable.
+    /// macOS lays them out again on every resize and after full screen (`follow`).
+    static func placeLights(in w: NSWindow) {
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { w.standardWindowButton($0) }
+        guard !w.styleMask.contains(.fullScreen), buttons.count == 3, let bar = buttons[0].superview?.superview, let frame = bar.superview else { return }
+        let height = 2 * ChromeDim.lightsY, pitch = buttons[1].frame.minX - buttons[0].frame.minX
+        bar.frame = NSRect(x: bar.frame.minX, y: frame.bounds.height - height, width: bar.frame.width, height: height)
+        for (i, b) in buttons.enumerated() {
+            b.setFrameOrigin(NSPoint(x: ChromeDim.lightsX + CGFloat(i) * pitch, y: (height - b.frame.height) / 2))
+        }
+    }
+
+    static func follow(_ w: NSWindow, model: AppModel) {
+        model.chromeState.fullScreen = w.styleMask.contains(.fullScreen)
+        func on(_ name: Notification.Name, _ act: @escaping @MainActor (NSWindow) -> Void) {
+            NotificationCenter.default.addObserver(forName: name, object: w, queue: nil) { [weak w] _ in
+                MainActor.assumeIsolated { if let w { act(w) } }
+            }
+        }
+        on(NSWindow.didResizeNotification) { placeLights(in: $0) }
+        on(NSWindow.didBecomeKeyNotification) { placeLights(in: $0) }
+        on(NSWindow.willEnterFullScreenNotification) { _ in model.chromeState.fullScreen = true }
+        on(NSWindow.didExitFullScreenNotification) { placeLights(in: $0); model.chromeState.fullScreen = false }
     }
 }

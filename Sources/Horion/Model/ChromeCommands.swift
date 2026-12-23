@@ -49,7 +49,6 @@ extension CommandID {
         case .today, .goToDate, .viewDay, .viewWeek, .viewMonth: .cal
         case .nextPeriod: .right
         case .previousPeriod: .left
-        case .toggleSidebar: .side
         case .toggleRightColumn: .sideRight
         case .switchAppearance: .moon
         case .searchEvents: .search
@@ -197,7 +196,6 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
-        case .toggleSidebar: toggleSidebar()
         case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
         case .undo: undo()
@@ -230,7 +228,6 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
-        case .toggleSidebar: toggleSidebar()
         case .toggleRightColumn: toggleRightColumn()
         case .menuBarCalendar: if !MenuBarControl.open() { showToast("Menu bar calendar: click the menu bar item") }
         case .mainWindow: NSApp.activate(ignoringOtherApps: true)
@@ -254,7 +251,8 @@ extension AppModel {
         else if overlay != nil { overlay = nil }
         else if draftEventID != nil { discardDraft() }
         else if selectedEventID != nil || selectedSlot != nil { deselect() }
-        else if !chromeState.columnQuery.isEmpty { clearColumnSearch() }
+        else if !chromeState.columnQuery.isEmpty || chromeState.columnBorrowed { clearColumnSearch() }
+        else if chromeState.narrow && rightColumnVisible { toggleRightColumn() }      // it lies over the calendar
         else if toast != nil { toast = nil }
         else { return false }
         return true

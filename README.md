@@ -3,7 +3,7 @@
 A native macOS calendar in SwiftUI. It keeps what makes Notion Calendar good (a dense week grid, a keyboard-first command menu, a menu bar list) and has its own look: OLED black or Paper, ink instead of an accent colour, Geist in three sizes. The only other colours are your calendars'.
 
 - **Views**: week, day and month. The hour scale fits the week's events and zooms from the gutter. Overlapping events indent and stack; nothing is folded into "+N".
-- **Right column**: search on top, then Today (now, up next with Join and ⌘J, later today), search results, the selected event or a new event.
+- **One column**: search on top, then the agenda (now with Join and ⌘J, next, later, tomorrow), the small month and the list of calendars; or the search results, the open event or a new event.
 - **Repeating events**: a move, resize, edit or delete asks "This event", "This and following" or "All events". The Repeat menu sets the rule. Rules that Horion cannot show are kept.
 - **Meeting notifications**: each reminder on an event with a call shows a notification at the top right, over every app. It has Join (⌃⌘J) from 5 min before the start. It goes away 10 min after the start, or at the end if that is sooner.
 - **Menu bar**: today's events in a native menu, with Join on each call.
@@ -69,7 +69,7 @@ Change these in Settings → Shortcuts.
 | `K` `←` | Previous period (`←` moves the selection when an event is selected) |
 | `D` `W` `M` | Day, week, month |
 | `.` | Go to date ("oct 12", "12.10.", "next friday", "w10") |
-| `⌘B` `` ` `` | Sidebar |
+| `⌘B` `` ` `` | Show or hide the column |
 
 ### Events
 
@@ -100,7 +100,7 @@ Change these in Settings → Shortcuts.
 | Key | Action |
 |---|---|
 | `⌘F` | Search events |
-| `⌥⌘I` | Show or hide the right column |
+| `⌥⌘I` | Show or hide the column, second key |
 | `⌘J` | Join the call of the right column's lead card |
 | `⌘R` | Refresh calendars |
 | `⌘1` | Bring Horion to the front |

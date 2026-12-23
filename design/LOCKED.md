@@ -98,3 +98,11 @@ The no-calendar-access empty state and recurrence editing are unchanged from v2.
 During a designr round, render the mockup scenes with `swift scripts/render-mockup.swift` and the app states with
 `scripts/designr-screenshots.sh --designr` (see `design/states.json`), and look at them side by side. This is a design tool,
 not a test: `scripts/verify.sh` verifies the app.
+
+## One sheet, one column: HORION-70 (23 Dec 2026)
+- There is no left sidebar. The calendar is one rounded sheet (radius 10, 6 pt from the window edge) with the header and the traffic lights in it.
+- The one column (300 pt) lies on the window without a card: search, the agenda (Now, Next, Later, Tomorrow), the small month, Calendars.
+- Only the event that runs now is a card, with Join. The next one gets its card and Join 15 minutes before it starts.
+- Calendars opens a list with a tick for each calendar and a Settings row.
+- A closed column opens for an event or the search and closes again with it. Under 980 pt window width the column lies over the sheet. The smallest window is 900 x 600.
+- This replaces the Sidebar rows and "The right column: one width" above.

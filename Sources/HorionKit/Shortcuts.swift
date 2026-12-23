@@ -14,7 +14,7 @@ public enum ShortcutAction: Equatable, Sendable {
     case commandMenu, today, nextPeriod, previousPeriod
     case createEvent, meetWith, goToDate, searchEvents, showShortcuts
     case viewDay, viewWeek, viewMonth
-    case toggleSidebar, toggleRightColumn, settings, menuBarCalendar, mainWindow
+    case toggleRightColumn, settings, menuBarCalendar, mainWindow
     case undo, refresh, deleteSelection, escape
     /// ⌘J: joins the call of the right column's lead card (Now, or Up next).
     case joinCall
@@ -58,7 +58,7 @@ public enum ShortcutResolver {
             case "k": return .commandMenu
             case ",": return .settings
             case "1": return .mainWindow
-            case "b": return .toggleSidebar
+            case "b": return .toggleRightColumn
             case "z": return k.shift ? nil : (textFocused ? nil : .undo)
             case "r": return .refresh
             case "j": return .joinCall
@@ -88,14 +88,14 @@ public enum ShortcutResolver {
         case ".": return .goToDate
         case "?": return .showShortcuts
         case "/": return k.shift ? .showShortcuts : .searchEvents
-        case "`": return .toggleSidebar
+        case "`": return .toggleRightColumn
         default: return nil
         }
     }
 }
 
 public enum AccountName {
-    /// The account as the sidebar and the calendar menu name it: the address without its domain ("sam@northwind.example" -> "sam").
+    /// The account as Settings and the calendar menu name it: the address without its domain ("sam@northwind.example" -> "sam").
     /// A name that is not an address stays as it is.
     public static func display(_ name: String) -> String {
         let t = name.trimmingCharacters(in: .whitespaces)

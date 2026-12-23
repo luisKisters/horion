@@ -23,6 +23,7 @@ struct PanelToday: Equatable {
     var live: CalendarEvent?
     var next: CalendarEvent?
     var later: [CalendarEvent] = []
+    var tomorrow: [CalendarEvent] = []
 
     static func build(_ events: [CalendarEvent], now: Date, math: CalendarMath) -> PanelToday {
         // Today's events, and one that started before today and still runs.
@@ -32,7 +33,9 @@ struct PanelToday: Equatable {
         let short = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) <= 15 * 60 }
         let rest = list.filter { $0.start > now }
         let next = rest.first { !short($0) }
-        return PanelToday(live: list.first { !short($0) && $0.start <= now && $0.end > now }, next: next, later: rest.filter { $0 != next })
+        let day = math.addDays(math.startOfDay(now), 1)
+        let tomorrow = events.filter { !$0.isAllDay && $0.status != .declined && math.isSameDay($0.start, day) }.sorted { $0.start < $1.start }
+        return PanelToday(live: list.first { !short($0) && $0.start <= now && $0.end > now }, next: next, later: rest.filter { $0 != next }, tomorrow: tomorrow)
     }
 }
 

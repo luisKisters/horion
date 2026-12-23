@@ -1,6 +1,6 @@
 import Foundation
 
-/// View state of the CHROME area (CenterView toolbar, SidebarView, Overlays, Components, KeyRouter, HorionKit/Commands and Shortcuts). Stored on `AppModel.chromeState`; the area owns this file and grows the struct.
+/// View state of the CHROME area (CenterView toolbar, the column, Overlays, Components, KeyRouter, HorionKit/Commands and Shortcuts). Stored on `AppModel.chromeState`; the area owns this file and grows the struct.
 struct ChromeState: Equatable {
     /// What the command menu's one field is for. Every mode but `.all` shows a crumb; Backspace on an empty field returns to `.all`.
     enum PaletteMode: Equatable { case all, goTo, search, meet }
@@ -15,10 +15,24 @@ struct ChromeState: Equatable {
     var columnQuery = ""
     var searchFocused = false
     var searchFocusTick = 0
+    /// The keyboard's row in the calendars popover.
+    var calendarsRow: CalendarsPopoverRow?
+    /// The window is in full screen: no traffic lights in the header.
+    var fullScreen = false
+    /// The window is too narrow for the column beside the sheet, and whether it was open before.
+    var narrow = false, columnBeforeNarrow = true
+    /// The column opened only for an event or a search: it closes with it.
+    var columnBorrowed = false
+
+    /// The left mouse button is down in the window (`PanelClickAway`). A reference: no view follows it.
+    final class Pointer { var down = false }
+    let pointer = Pointer()
 
     static func == (a: ChromeState, b: ChromeState) -> Bool {
         a.paletteMode == b.paletteMode && a.paletteQuery == b.paletteQuery && a.paletteIndex == b.paletteIndex
             && a.columnQuery == b.columnQuery && a.searchFocused == b.searchFocused && a.searchFocusTick == b.searchFocusTick
+            && a.calendarsRow == b.calendarsRow && a.fullScreen == b.fullScreen && a.narrow == b.narrow
+            && a.columnBeforeNarrow == b.columnBeforeNarrow && a.columnBorrowed == b.columnBorrowed
     }
 }
 

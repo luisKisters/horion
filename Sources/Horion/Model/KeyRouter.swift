@@ -69,6 +69,8 @@ final class KeyRouter {
             }
         }
 
+        if model.overlay == .calendars, !input.command, model.calendarsKey(input) { return true }
+
         // ⌘↩ sends the held update, or saves (and invites) the event being created.
         if input.command && !input.option && !input.control && input.keyCode == ShortcutResolver.keyReturn && model.overlay == nil && model.sendShortcut() { return true }
 
@@ -98,7 +100,7 @@ final class KeyRouter {
         guard let action = ShortcutResolver.resolve(input, textFocused: typing) else {
             // A sheet keeps every other key from the grid underneath. Outside a field a bare character has no other
             // meaning: swallow it rather than let it beep.
-            return (isSheet(model.overlay) || Self.isBareCharacter(input)) && !typing
+            return (model.overlay?.isSheet == true || Self.isBareCharacter(input)) && !typing
         }
         switch model.overlay {
         case .command?:
@@ -106,6 +108,8 @@ final class KeyRouter {
             return typing ? false : true
         case .shortcuts?:
             if action == .showShortcuts || action == .editTitle { model.overlay = nil; return true }
+            if action != .escape && action != .commandMenu && action != .settings { return true }
+        case .calendars?:
             if action != .escape && action != .commandMenu && action != .settings { return true }
         case .settings?:
             if action == .settings { model.overlay = nil; return true }
@@ -134,9 +138,5 @@ final class KeyRouter {
     static func isBareCharacter(_ k: KeyInput) -> Bool {
         guard !k.command, !k.control, !k.option, k.characters.unicodeScalars.count == 1, let u = k.characters.unicodeScalars.first else { return false }
         return u.value >= 0x20 && u.value != 0x7F && !(0xF700...0xF8FF).contains(u.value)
-    }
-
-    private func isSheet(_ o: Overlay?) -> Bool {
-        switch o { case .shortcuts?, .settings?, .deleteRecurring?, .editRecurring?, .deleteWithGuests?: true; default: false }
     }
 }

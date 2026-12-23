@@ -14,11 +14,17 @@ struct OverlayHost: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let isSheet: Bool = { if case .command? = model.overlay { return false }; return model.overlay != nil }()
+        let isSheet = model.overlay.map(\.isSheet) ?? false
         ZStack(alignment: .top) {
             if let o = model.overlay {
-                Theme.scrim.ignoresSafeArea().onTapGesture { model.closeOverlay() }.transition(.opacity)
+                (o == .calendars ? Color.black.opacity(0.001) : Theme.scrim).ignoresSafeArea().onTapGesture { model.closeOverlay() }.transition(.opacity)
                 switch o {
+                case .calendars:
+                    // Over the Calendars row, which stays in sight under it.
+                    CalendarsPopover().padding(ColumnDim.pad).padding(.bottom, Dim.row + Space.xs)
+                        .padding(model.chromeState.narrow ? ChromeDim.gap : 0)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .transition(.opacity.combined(with: .offset(y: 4)))
                 case .command: CommandMenu().padding(.top, 102).transition(.palette)
                 case .shortcuts: ShortcutsSheet().frame(maxHeight: .infinity).transition(.sheet)
                 case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
@@ -59,7 +65,7 @@ struct ToastHost: View {
     /// The grid column's host steps aside while a sheet shows the toast above its scrim.
     var yieldsToSheet = false
     var body: some View {
-        let sheetOpen: Bool = { if case .command? = model.overlay { return false }; return model.overlay != nil }()
+        let sheetOpen = model.overlay.map(\.isSheet) ?? false
         ZStack {
             // One pill: a newer message replaces the text in place at once (no cross-fade with the old one); it slides in and out only
             // when it appears or goes.
@@ -303,7 +309,7 @@ struct ShortcutsSheet: View {
     /// One string per row: alternatives separated by two spaces, each a whole shortcut (one cap).
     static let all: [(String, [(String, String)])] = [
         ("Move around", [("T", "Today"), ("J  \u{2192}", "Next period"), ("K  \u{2190}", "Previous period"), ("D  W  M", "Day, week, month"),
-                         (".", "Go to date"), ("\u{2318}B  `", "Sidebar")]),
+                         (".", "Go to date"), ("\u{2318}B  `", "Show or hide the column")]),
         ("Events", [("C", "New event at the next free slot"), ("\u{21E5}  \u{21E7}\u{21E5}", "Select next, previous event"),
                     ("\u{2191}  \u{2193}  \u{2190}  \u{2192}", "Move the selection"), ("\u{21A9}", "Edit the title"), ("\u{2325}\u{2191}  \u{2325}\u{2193}", "Move by 15 minutes"),
                     ("\u{2325}\u{2190}  \u{2325}\u{2192}", "Move by a day"), ("\u{232B}", "Delete"), ("\u{2318}Z", "Undo")]),

@@ -14,9 +14,13 @@ func after(_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) {
 
 enum Overlay: Equatable {
     case command, shortcuts, settings
+    case calendars                 // the column's list of calendars
     case deleteRecurring(String)   // event id
     case editRecurring(String)     // event id: which occurrences a held change (`recurringEdit`) goes to
     case deleteWithGuests(String)  // event id: the v4 dialog with the guest list
+
+    /// Dialogs and sheets take every key; the command menu and the calendars popover do not dim the toast.
+    var isSheet: Bool { self != .command && self != .calendars }
 }
 
 /// Everything the views bind to. Derived data (layouts, month cells, upcoming) is computed in `reload()`
@@ -59,8 +63,6 @@ final class AppModel {
     // MARK: Visibility
     private(set) var hiddenCalendars: Set<String> = []
     var shownTeammates: [Teammate] = []
-    /// Sidebar groups (accounts) folded by a click on their header (v8 decision D); their calendars stay as they are.
-    var collapsedGroups: Set<String> = []
 
     // MARK: Selection
     /// Selecting anything else settles the draft, so a draft is always the selected event.
@@ -68,8 +70,8 @@ final class AppModel {
         didSet {
             if let d = draft, selectedEventID != d.id { settleDraft() }
             if selectedEventID != oldValue { resetEditorTransients() }
-            // The editor lives in the right column, so selecting opens it again (mockup C6).
-            if selectedEventID != nil && !rightColumnVisible { rightColumnVisible = true }
+            // The event shows in the column: a closed column opens for it, and closes with it.
+            if selectedEventID != nil { borrowColumn() } else if oldValue != nil { returnColumn() }
         }
     }
     var selectedSlot: Date?
@@ -79,7 +81,6 @@ final class AppModel {
     var titleFocusPending = false
 
     // MARK: Chrome
-    var sidebarVisible = true
     var rightColumnVisible = true
     /// The recurring-delete dialog's "send the guests a cancellation email" switch; reset each time the dialog opens.
     var deleteNotify = true
@@ -553,11 +554,6 @@ final class AppModel {
         if hidden != hiddenCalendars { hiddenCalendars = hidden }
         (store as? CompositeStore)?.hiddenCalendarIDs = hidden
     }
-    /// A sidebar group header: folds or unfolds that account's calendar rows.
-    func toggleGroup(_ id: String) {
-        if collapsedGroups.contains(id) { collapsedGroups.remove(id) } else { collapsedGroups.insert(id) }
-    }
-
     /// Identity of what the grid shows: a change slides the content in.
     var periodID: String { "\(viewMode.title)|\(visibleStart.timeIntervalSince1970)" }
 
@@ -830,10 +826,6 @@ final class AppModel {
     var weekLabel: String { "Week \(math.weekNumber(visibleStart))" }
 
     // MARK: Commands
-
-    func toggleSidebar() { sidebarVisible.toggle() }
-    /// The header's right-column button and ⌥⌘I. Selecting an event or searching opens the column again (the editor lives there).
-    func toggleRightColumn() { rightColumnVisible.toggle() }
 
     func closeOverlay() { overlay = nil }
 
