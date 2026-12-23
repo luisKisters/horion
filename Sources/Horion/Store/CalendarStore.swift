@@ -34,16 +34,12 @@ protocol CalendarStore: AnyObject {
     /// The same, off the main thread.
     func loadEvents(in range: DateInterval) async -> [CalendarEvent]
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent]
-    @discardableResult func create(_ event: CalendarEvent) throws -> CalendarEvent
-    @discardableResult func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent
-    func delete(_ event: CalendarEvent, span: EditSpan) throws
     /// `notify`: guests get the invitation, the update or the cancellation by email. Stores that cannot choose ignore it.
     @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent
-    @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent
+    /// `base`: the event as it was when the edit began. Only what differs from it is written, so changes that others made since stay.
+    /// Nil: the store's copy now. `done` gets nil once the store took it (Google: once Google answered), or the reason why not.
+    @discardableResult func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws
-    /// A held change of an event with guests. Only what differs from `base` (the copy the edit started from) is written, so changes
-    /// that others made since stay. `done` gets nil once the store took it (Google: once Google answered), or the reason why not.
-    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws
     /// The series' next occurrence after this one, or the one before it. It is asked on a key press and before a dialog draws, so
     /// a store looks only as far as the rule needs. No call lists a whole series.
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent?
@@ -80,12 +76,8 @@ extension CalendarStore {
     func canCreateMeetLinks(calendarID: String) -> Bool { isDemo }
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { allDay ? [] : [10] }
     func repeats(_ event: CalendarEvent) -> Bool { occurrence(of: event, after: true) != nil || occurrence(of: event, after: false) != nil }
-    @discardableResult func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try create(event) }
-    @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try update(event, span: span) }
-    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try delete(event, span: span) }
-    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
-        try update(edited, span: span, notify: notify)
-        done(nil)
+    @discardableResult func update(_ event: CalendarEvent, span: EditSpan, notify: Bool = false) throws -> CalendarEvent {
+        try update(event, base: nil, span: span, notify: notify, done: nil)
     }
     func loadEvents(in range: DateInterval) async -> [CalendarEvent] { events(in: range) }
     func calendar(_ id: String) -> CalendarInfo? {

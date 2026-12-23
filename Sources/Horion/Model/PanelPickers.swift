@@ -304,7 +304,7 @@ extension AppModel {
         if holdUnsent(before: before, after: e) { return }
         flushPendingEdit()
         if askRuleSpan(base: before, edited: e, notify: nil) { return }
-        saveRecurrence(e, span: before.seriesID != nil ? .all : .this)
+        saveRecurrence(e, base: before, span: before.seriesID != nil ? .all : .this)
     }
 
     /// A new rule for a series with an occurrence before this one: the recurring-edit dialog asks All events or This and following.
@@ -318,10 +318,10 @@ extension AppModel {
         return true
     }
 
-    func saveRecurrence(_ e: CalendarEvent, span: EditSpan) {
+    func saveRecurrence(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan) {
         let r = e.recurrence
         do {
-            let saved = try edits.update(e, span: span)
+            let saved = try edits.update(e, base: base, span: span)
             storeChanged(near: saved)
             // the occurrence on screen stays selected when the new rule still has it
             if selectedEventID == e.id, event(id: e.id) == nil {

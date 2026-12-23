@@ -80,7 +80,7 @@ struct MeetingAlertModelTests {
         func add(_ title: String, uid: String?) throws {
             var e = CalendarEvent(calendarID: cal, title: title, start: beforeLunch.addingTimeInterval(600), end: beforeLunch.addingTimeInterval(4200), reminders: [10])
             e.externalID = uid
-            _ = try mac.create(e)
+            _ = try mac.create(e, notify: false)
         }
         try add("Only on this Mac", uid: nil)
         try add("Lunch with Theo", uid: "c3@google.com")

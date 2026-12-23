@@ -134,7 +134,7 @@ struct EventClipboardTests {
     @Test func cutWorksOnAnEventThatIsNotOnScreen() throws {
         let m = makeModelV4()
         let e = CalendarEvent(id: "far", calendarID: DemoDataV4.personal, title: "Far", start: m.math.addDays(m.now, 90), end: m.math.addDays(m.now, 90).addingTimeInterval(3600))
-        try m.store.create(e)
+        try m.store.create(e, notify: false)
         m.cutEvent(e)
         #expect(all(m, "Far").isEmpty && m.copiedEvent?.id == "far")
     }

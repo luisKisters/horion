@@ -84,13 +84,6 @@ final class DemoStore: CalendarStore {
 
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
 
-    @discardableResult
-    func create(_ event: CalendarEvent) throws -> CalendarEvent {
-        insert(event)
-        onChange?()
-        return event
-    }
-
     /// A new rule (the Repeat menu): the series is made again from its first occurrence, at the edited time of day, a year and a
     /// bit ahead. The edited occurrence keeps its id; "Does not repeat" leaves only it.
     private func reseries(old: CalendarEvent, new event: CalendarEvent, insertingOld: Bool = true) {
@@ -130,8 +123,14 @@ final class DemoStore: CalendarStore {
     }
 
     @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
+    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         if failWrites { throw WriteFailed() }
+        notices.append((event.id, "update", notify))
+        let saved = try update(event, span)
+        done?(nil)
+        return saved
+    }
+    private func update(_ event: CalendarEvent, _ span: EditSpan) throws -> CalendarEvent {
         guard let idx = events.firstIndex(where: { $0.id == event.id }) else { return event }
         let old = events[idx]
         var event = event
@@ -206,24 +205,14 @@ final class DemoStore: CalendarStore {
             saved.seriesID = "series.\(event.id)"
             return saved
         }
-        return try create(event)
-    }
-
-    @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent {
-        if failWrites { throw WriteFailed() }
-        notices.append((event.id, "update", notify))
-        return try update(event, span: span)
+        insert(event)
+        onChange?()
+        return event
     }
 
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "delete", notify))
-        try delete(event, span: span)
-    }
-
-    func delete(_ event: CalendarEvent, span: EditSpan) throws {
-        if failWrites { throw WriteFailed() }
         if span != .this { deletedSeries[event.id] = events.filter { span.covers($0, of: event) } }
         events.removeAll { span.covers($0, of: event) }
         onChange?()

@@ -108,12 +108,14 @@ final class DemoGoogleServer: @unchecked Sendable {
         case ("POST", 3):
             guard var g = body else { return (Data(), 400) }
             nextID += 1
-            g.id = "demo\(nextID)"; g.status = "confirmed"
+            g.id = g.id ?? "demo\(nextID)"; g.status = "confirmed"
+            if events[cal]?[g.id!] != nil || trash[cal]?[g.id!] != nil { return (Data(), 409) }
             if g.conferenceData?.createRequest != nil { meet(&g, id: g.id!) }
             events[cal, default: [:]][g.id!] = g
             changed[cal, default: []].insert(g.id!)
             return json(g)
         case ("GET", 4):
+            if let g = trash[cal]?[parts[3]] { return json({ var g = g; g.status = "cancelled"; return g }()) }
             guard let g = events[cal]?[parts[3]] else { return (Data(), 404) }
             return json(g)
         case ("PATCH", 4):
@@ -122,7 +124,7 @@ final class DemoGoogleServer: @unchecked Sendable {
                     trash[cal]?[k] = nil; events[cal]?[k] = g
                     changed[cal, default: []].insert(k); deleted[cal]?.remove(k)
                 }
-                return json(events[cal]?[parts[3]] ?? GEvent(id: parts[3], status: "confirmed"))
+                if events[cal]?[parts[3]] == nil { return json(GEvent(id: parts[3], status: "confirmed")) }
             }
             guard var g = events[cal]?[parts[3]], let p = body else { return (Data(), 404) }
             merge(&g, p)

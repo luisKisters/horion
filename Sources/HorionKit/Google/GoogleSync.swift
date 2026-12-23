@@ -61,10 +61,11 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     /// The next request is a full sync (410 Gone: the sync token expired). What is kept stays until its last page arrived.
     public mutating func restart() { syncToken = nil; roundToken = nil; pageToken = nil; pending = nil }
 
-    /// Our writes since the round began win over what it read. Nil: deleted.
+    /// Our writes since the round began win over what it read, except when the round read a later version: someone changed the event
+    /// after us, and no later round would bring that again. Nil: deleted.
     public func applying(_ writes: [(gid: String, event: GEvent?)]) -> GoogleCalendarSync {
         var s = self
-        for w in writes { if let g = w.event { s.upsert(g) } else { s.remove(w.gid) } }
+        for w in writes { if let g = w.event { if !g.isOlder(than: s.items[w.gid]) { s.upsert(g) } } else { s.remove(w.gid) } }
         // our insert of a series answered with its main event; now that the round brought its occurrences, they replace it
         let expanded = Set(s.items.values.compactMap(\.recurringEventId))
         for (gid, g) in s.items where g.recurrence != nil && g.recurringEventId == nil && expanded.contains(gid) { s.remove(gid) }

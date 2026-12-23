@@ -231,7 +231,7 @@ final class EventKitStore: CalendarStore {
     // MARK: Writing
 
     @discardableResult
-    func create(_ event: CalendarEvent) throws -> CalendarEvent {
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent {
         let ek = EKEvent(eventStore: store)
         ek.calendar = store.calendar(withIdentifier: event.calendarID) ?? store.defaultCalendarForNewEvents
         apply(event, to: ek)
@@ -240,7 +240,8 @@ final class EventKitStore: CalendarStore {
     }
 
     @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
+    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        defer { done?(nil) }
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             let skip = try apply(event, to: master, series: ek, first: convert(master).start)
@@ -265,7 +266,7 @@ final class EventKitStore: CalendarStore {
 
 
     /// The events leave the grid at once; EventKit removes them on `writer`. A failure brings them back with a toast.
-    func delete(_ event: CalendarEvent, span: EditSpan) throws {
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         guard let ident = ek.eventIdentifier, let start = ek.startDate, let end = ek.endDate else {
             try Log.check(.store, "eventkit delete", .id(event.id), .span(.this)) { try store.remove(ek, span: .thisEvent, commit: true) }; return

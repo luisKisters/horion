@@ -44,7 +44,7 @@ struct AuditTests {
         let day = m.math.startOfDay(m.now)
         let shift = CalendarEvent(calendarID: DemoDataV4.personal, title: "Overnight on-call shift",
                                   start: m.math.addDays(day, -1).addingTimeInterval(22 * 3600), end: day.addingTimeInterval(6 * 3600))
-        try m.store.create(shift)
+        try m.store.create(shift, notify: false)
         m.setNow(day.addingTimeInterval(30 * 60))
         m.createAtNextFreeSlot()
         #expect(m.draft!.start >= shift.end)

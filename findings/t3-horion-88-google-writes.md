@@ -1,0 +1,7 @@
+- 2026-12-23 | review | high | Google sync | Fast edits of one event were sent side by side, so an older time could win at Google | fixed: yes, one after the other, with a test
+- 2026-12-23 | review | high | Google sync | A new event, or "This and following", was made twice when Google's answer was lost | fixed: yes, Horion chooses the id, with tests
+- 2026-12-23 | review | high | recurring events | "Delete this and following" of an occurrence that was moved alone could leave it at Google and hide it here | fixed: yes, with a test
+- 2026-12-23 | review | high | Google sync | A change from the phone during typing or dragging was overwritten with the old values | fixed: yes for Google, with a test; macOS calendars get it with HORION-72
+- 2026-12-23 | review | medium | Google sync | A guest's later change could be replaced by our older answer and stay that way | fixed: yes, with a test
+- 2026-12-23 | review | medium | recurring events | Moving a repeating Google event to another calendar always failed | fixed: yes, the whole series moves and a message says so, with a test
+- 2026-12-23 | ticket | low | Google sync | A draft whose answer was lost and that is saved again in another calendar can still be two events | fixed: no, Google's ids count per calendar

@@ -17,9 +17,11 @@ final class OwnCalendarsOnlyStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try base.create(event, notify: notify) }
+    func update(_ event: CalendarEvent, base from: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        try base.update(event, base: from, span: span, notify: notify, done: done)
+    }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try base.delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
     func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
 }
@@ -49,9 +51,11 @@ final class TweakedCalendarStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { try base.delete(event, span: span) }
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try base.create(event, notify: notify) }
+    func update(_ event: CalendarEvent, base from: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        try base.update(event, base: from, span: span, notify: notify, done: done)
+    }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try base.delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { base.occurrence(of: event, after: after) }
     func restoreDeletedSeries(_ event: CalendarEvent) { base.restoreDeletedSeries(event) }
 }
@@ -97,9 +101,9 @@ struct ChromeFixTests {
         let start = m.visibleStart
         let sunday = pick(m, "Long run", day: 6)
         var monday = sunday
-        monday.id = "guard.next-monday"; monday.seriesID = nil; monday.title = "Next Monday"
+        monday.id = "guard.next-monday"; monday.seriesID = nil; monday.recurrence = nil; monday.title = "Next Monday"
         monday.start = m.math.addDays(sunday.start, 1); monday.end = m.math.addDays(sunday.end, 1)
-        try m.store.create(monday)
+        try m.store.create(monday, notify: false)
         #expect(!m.visibleDays.contains { m.math.isSameDay($0, monday.start) })
         m.select(eventID: sunday.id)
         m.press(.right)

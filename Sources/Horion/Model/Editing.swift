@@ -52,25 +52,28 @@ extension AppModel {
         if holdUnsent(before: before, after: e) { return }
         if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: nil, notify: nil) { return }
         if store.coalescesTextEdits && textOnly {
-            edits.type(e, span: span) { [weak self] in self?.flushPendingEdit() }
+            edits.type(e, base: before, span: span) { [weak self] in self?.flushPendingEdit() }
             patchLayout(e)
             return
         }
         flushPendingEdit()
-        commit(e, span: span, old: nil)
+        commit(e, base: before, span: span, old: nil)
     }
 
     /// Writes a coalesced text edit to the store now (called by the debounce timer, before selection changes, undo, delete and quit).
     func flushPendingEdit() {
         guard let p = edits.takePending() else { return }
-        commit(p.event, span: p.span, old: nil)
+        commit(p.event, base: p.base, span: p.span, old: nil)
     }
 
     /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
-    func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
+    func commit(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
+        // a calendar takes a series only as a whole
+        let whole = e.calendarID != base.calendarID && store.repeats(base)
         do {
-            let saved = try edits.update(e, span: span, old: old)
+            let saved = try edits.update(e, base: base, span: whole ? .all : span, old: old)
             wrote(saved)
+            if whole { showToast("The whole series moved to \(calendarInfo(e.calendarID)?.title ?? "the other calendar")") }
             if let old { showToast(undoToastText(old: old, new: saved), undo: true) }
             selectedEventID = saved.id
         } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
@@ -211,7 +214,8 @@ extension AppModel {
             // onto the store's copy: its shared fields may be newer than the base (a send on the way, a change from Google)
             let times = [base.start, base.end, e.start, e.end]
             let near = DateInterval(start: times.min()!.addingTimeInterval(-86400), end: times.max()!.addingTimeInterval(86400))
-            commit(EditorRows.personal(of: e, onto: store.events(in: near).first { $0.id == e.id } ?? base), span: .this, old: nil)
+            let now = store.events(in: near).first { $0.id == e.id } ?? base
+            commit(EditorRows.personal(of: e, onto: now), base: now, span: .this, old: nil)
         } else {
             reload()
         }
@@ -272,7 +276,7 @@ extension AppModel {
     /// A move or resize from the grid or the keyboard: a repeating event asks which occurrences first.
     func commitMove(_ e: CalendarEvent, old: CalendarEvent) {
         if askSpan(base: old, edited: e, old: old, notify: nil) { return }
-        commit(e, span: .this, old: old)
+        commit(e, base: old, span: .this, old: old)
     }
 
     /// A changed time of a repeating event (not the event being created) waits for the recurring-edit dialog. Returns false
@@ -296,14 +300,14 @@ extension AppModel {
         guard let r = edits.recurringEdit, r.edited.id == id, let span = choice.span else { overlay = nil; return }
         edits.recurringEdit = nil
         overlay = nil
-        if r.rule && r.notify == nil { saveRecurrence(r.edited, span: span); return }
+        if r.rule && r.notify == nil { saveRecurrence(r.edited, base: r.base, span: span); return }
         if let notify = r.notify {
             sendUnsent(id, span: span, notify: notify)
         } else if span == .this {
-            commit(r.edited, span: .this, old: r.old)
+            commit(r.edited, base: r.base, span: .this, old: r.old)
         } else {
             // undo moves one occurrence back: not offered for a change to several
-            do { try edits.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
+            do { try edits.update(r.edited, base: r.base, span: span); storeChanged(); selectedEventID = id } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
         }
     }
 }

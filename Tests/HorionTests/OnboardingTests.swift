@@ -324,7 +324,7 @@ extension GoogleSignInTests {
             x.start = m.math.addDays(e.start, days); x.end = m.math.addDays(e.end, days)
             return x
         }
-        for x in [invite("far", days: 28, .needsAction), invite("w1", days: 7, .confirmed, series: "w"), invite("w2", days: 14, .needsAction, series: "w")] { try m.store.create(x) }
+        for x in [invite("far", days: 28, .needsAction), invite("w1", days: 7, .confirmed, series: "w"), invite("w2", days: 14, .needsAction, series: "w")] { try m.store.create(x, notify: false) }
         for id in ["far", "w2"] { m.answerInvitation(try #require(m.openInvitations.first { $0.id == id }), .declined) }
         let all = m.store.searchCorpus(around: m.now)
         #expect(["far", "w1", "w2"].map { id in all.first { $0.id == id }?.status } == [.declined, .confirmed, .declined])

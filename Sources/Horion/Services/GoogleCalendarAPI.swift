@@ -130,6 +130,21 @@ struct GoogleCalendarAPI: Sendable {
         return try decode(try await call("POST", ["calendars", calendarID, "events"], query: q, body: try JSONEncoder().encode(body)))
     }
 
+    /// An insert whose body has its id. A lost answer is looked up; an event that is there already (an earlier try whose answer was lost,
+    /// or one deleted since) becomes what the body says.
+    func insertOnce(calendarID: String, _ body: GEvent, notify: Bool, conference: Bool) async throws -> GEvent {
+        do { return try await insert(calendarID: calendarID, body, notify: notify, conference: conference) } catch let e as URLError {
+            guard let g = try? await get(calendarID: calendarID, eventID: body.id ?? ""), g.status != "cancelled" else { throw e }
+            return g
+        } catch APIError.status(409, _) {
+            let there = try await get(calendarID: calendarID, eventID: body.id ?? "")
+            var b = body
+            b.id = nil; b.status = "confirmed"
+            if there.conferenceData != nil { b.conferenceData = nil }      // its Meet link is made already
+            return try await patch(calendarID: calendarID, eventID: body.id ?? "", b, notify: notify, conference: b.conferenceData != nil)
+        }
+    }
+
     /// How many occurrences of a series start before `date` (deleted ones too: they count for a rule that ends after N times).
     /// All instances are read (a series with COUNT has an end): one moved across `date` still counts by its place (`RRule.instances`).
     func instanceCount(calendarID: String, eventID: String, before date: Date, zone: TimeZone) async throws -> Int {

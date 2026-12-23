@@ -20,7 +20,7 @@ extension GoogleStore {
         deletedSeries[event.id] = nil
         for g in d.items { upsert(d.cal, g) }
         let api = api, back = GEvent(status: "confirmed", recurrence: d.rule)
-        run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) },
+        run({ try await api.patch(calendarID: d.cal, eventID: d.master, back, notify: false, conference: false) }, on: d.master,
             shows: Dictionary(d.events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), done: { [weak self] _ in self?.scheduleResync() },
             failed: { [weak self] in for g in d.items { if let id = g.id { self?.removeG(d.cal, id) } } })
         rebuild()
@@ -72,8 +72,10 @@ extension GoogleCalendarAPI {
             if let lines = r.lines { change.recurrence = RRule.counted(lines, minus: past) }
         }
         let (start, end) = GoogleMapping.times(first, zone: shift.math.timeZone)
-        let made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
-        let g = try await insert(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
+        var made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
+        // sent again after a lost answer it is the same new series, not one more
+        made.id = GoogleMapping.newID("\(master)/\(RRule.stamp(cut))")
+        let g = try await insertOnce(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
         do {
             try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)
         } catch {

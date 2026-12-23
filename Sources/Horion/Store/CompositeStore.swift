@@ -135,15 +135,11 @@ final class CompositeStore: CalendarStore {
         return visible(b) + googleEvents { $0.events(in: range) }
     }
 
-    func create(_ event: CalendarEvent) throws -> CalendarEvent { try owner(event.calendarID).create(event) }
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try route(event).update(event, span: span) }
-    func delete(_ event: CalendarEvent, span: EditSpan) throws { try route(event).delete(event, span: span) }
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try owner(event.calendarID).create(event, notify: notify) }
-    func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent { try route(event).update(event, span: span, notify: notify) }
-    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try route(event).delete(event, span: span, notify: notify) }
-    func send(_ edited: CalendarEvent, base: CalendarEvent, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
-        try route(edited).send(edited, base: base, span: span, notify: notify, done: done)
+    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
+        try route(event).update(event, base: base, span: span, notify: notify, done: done)
     }
+    func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws { try route(event).delete(event, span: span, notify: notify) }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { route(event).occurrence(of: event, after: after) }
     func repeats(_ event: CalendarEvent) -> Bool { route(event).repeats(event) }
     func loadRecurrence(_ event: CalendarEvent) { route(event).loadRecurrence(event) }

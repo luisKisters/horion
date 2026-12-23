@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Google Calendar JSON to `CalendarEvent` and back (v4 Phase 8b). Pure: the store passes the ids, the calendar's default reminders and
@@ -195,6 +196,12 @@ public enum GoogleMapping {
         g.conferenceData = change.conferenceData ?? m.conferenceData
         g.guestsCanInviteOthers = m.guestsCanInviteOthers; g.guestsCanSeeOtherGuests = m.guestsCanSeeOtherGuests; g.attachments = m.attachments
         return g
+    }
+
+    /// The id of a new event at Google (digits and a to v): always the same one for a draft, or for a text like "series/day".
+    public static func newID(_ name: String) -> String {
+        if let u = UUID(uuidString: name) ?? (name.isEmpty ? UUID() : nil) { return u.uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+        return SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     /// The series `m` after one occurrence was moved: its first event's times, and its lines when they changed. `following`: the

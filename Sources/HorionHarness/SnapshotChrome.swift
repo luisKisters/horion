@@ -30,7 +30,7 @@ enum SnapshotChrome {
                 _ = try? m.store.update(series, span: .this)
                 for (i, d) in [-7, 7].enumerated() {
                     var o = series; o.id = "snap.series.\(i)"; o.start = m.math.addDays(e.start, d); o.end = m.math.addDays(e.end, d)
-                    _ = try? m.store.create(o)
+                    _ = try? m.store.create(o, notify: false)
                 }
                 m.storeChanged()
                 if state == "delete-recurring" { m.overlay = .deleteRecurring(e.id) } else {
