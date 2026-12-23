@@ -45,7 +45,7 @@ The demo week is made up (28 Sep to 4 Oct 2026) and never touches your settings.
 **Google**: add more accounts in Settings → Calendars. Horion syncs every minute, when its window becomes active and on ⌘R. Calendars that are unticked at Google start hidden; turn them on in the same place. You can answer invitations, invite guests and add a Meet link. Guests get an email only when you say so:
 
 - A new event or a change with guests has "Send invite" or "Send update", and "Save without sending".
-- Deleting an event that you organise asks whether the guests get an email. For a repeating event that switch is on at first.
+- Deleting an event that you organise asks whether the guests get an email. For a repeating event that is a switch, off at first.
 
 **Calendars of this Mac**: iCloud, subscriptions and others from the Calendar app. Turn them on in Settings → Calendars; macOS then asks for permission. An account that is connected through Google shows only once. In these calendars Horion cannot invite guests or answer invitations.
 

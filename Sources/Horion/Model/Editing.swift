@@ -151,7 +151,7 @@ extension AppModel {
     func requestDeleteSelected() {
         guard let e = selectedEvent, isWritable(e) else { return }
         if isDraftOpen { throwAwayDraft(); return }
-        if store.repeats(e) { deleteNotify = deleteNeedsGuestDialog(e); spanChoice = .this; overlay = .deleteRecurring(e.id); return }
+        if store.repeats(e) { deleteNotify = false; spanChoice = .this; overlay = .deleteRecurring(e.id); return }
         if deleteNeedsGuestDialog(e) { askGuests(.deleteWithGuests(e.id)) } else { delete(e, span: .this) }
     }
 

@@ -62,7 +62,7 @@ final class AppModel {
     // MARK: Chrome
     var rightColumnVisible = true
     /// The recurring-delete dialog's "send the guests a cancellation email" switch; reset each time the dialog opens.
-    var deleteNotify = true
+    var deleteNotify = false
     /// The recurring-delete and recurring-edit dialogs' focused button (filled, takes Return); starts on "This event" each time one opens.
     var spanChoice: SpanChoice = .this
     /// `spanChoices(_:)` for the open recurring dialog; cleared whenever the overlay changes.
