@@ -12,14 +12,14 @@ struct MenuBarModelTests {
         // Sun 4 Oct 15:10: Test runs until 15:45; the fixture has nothing after Sunday.
         #expect(menu.focus?.event.title == "Test" && menu.focus?.text == "35 min left")
         #expect(menu.sections.map(\.title) == ["Today"])
-        #expect(menu.sections[0].rows.prefix(4).allSatisfy { $0.start == "all-day" })
+        #expect(menu.sections[0].rows.prefix(4).allSatisfy { $0.start == "all day" })
         #expect(menu.sections[0].rows.dropFirst(4).prefix(2).map(\.title) == ["[P0] Weekly review", "[P1] Take vitamins"])
         // Wednesday 16:00: three days ahead, each with its all-day rows first.
         m.setNow(m.math.date(year: 2026, month: 9, day: 30, hour: 16))
         let wed = m.menuBarMenu
         #expect(wed.focus?.event.title == "Founder meetup" && wed.focus?.text == "in 1 h")
         #expect(wed.sections.map(\.title) == ["Today", "Tomorrow", "Fri 2 Oct"])
-        #expect(wed.sections[1].rows.first?.start == "all-day")
+        #expect(wed.sections[1].rows.first?.start == "all day")
     }
     @Test func hiddenCalendarsAreLeftOut() {
         let m = makeModel()

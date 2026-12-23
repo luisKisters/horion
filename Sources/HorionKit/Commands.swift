@@ -3,7 +3,7 @@ import Foundation
 /// The command menu's commands (design/mockup-v4 `cmdHTML`, which keeps the v3 `COMMANDS`).
 public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
-    case viewDay, viewWeek, viewMonth, toggleRightColumn, switchAppearance
+    case viewDay, viewWeek, viewMonth, toggleRightColumn, switchAppearance, toggleWeekends
     case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts
 }
 
@@ -34,7 +34,8 @@ public enum CommandRegistry {
         Command(.viewWeek, "Week view", group: "View", keys: ["W"]),
         Command(.viewMonth, "Month view", group: "View", keys: ["M"]),
         Command(.toggleRightColumn, "Show or hide the column", group: "View", keys: ["\u{2318}", "B"]),
-        Command(.switchAppearance, "Switch appearance", group: "View"),
+        Command(.switchAppearance, "Switch between Dark and Light", group: "View"),
+        Command(.toggleWeekends, "Show or hide weekends", group: "View"),
         Command(.searchEvents, "Search events", group: "Find", keys: ["/"], more: true),
         Command(.meetWith, "Meet with", group: "Find", keys: ["F"], more: true),
         Command(.undo, "Undo", group: "Edit", keys: ["\u{2318}", "Z"]),

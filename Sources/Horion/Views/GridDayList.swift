@@ -103,7 +103,7 @@ struct GridDayListHost: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .animation(Motion.slow, value: model.visibleDayList)
+            .animation(Motion.base, value: model.visibleDayList)
         }
     }
 
@@ -146,7 +146,7 @@ struct GridDayListPopover: View {
         }
         .padding(Space.xs)
         .frame(width: Self.width, height: Self.height(rows: events.count), alignment: .top)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
+        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
         .shade(.raised)
         .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
         .popShadow()

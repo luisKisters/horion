@@ -131,4 +131,38 @@ struct OverlapV11Tests {
         let p = Dictionary(uniqueKeysWithValues: r.timed[0].map { ($0.event.id, $0.placement) })
         #expect(p["mum"]!.left == 0.5 && !p["dinner"]!.covered && p["dinner"]!.visibleMinutes == 150)
     }
+
+    /// HORION-75: a block beside the title ends the text there; one that starts lower ends it above. Nothing lies on a title.
+    @Test func noBlockLiesOnATitle() {
+        let math = CalendarMath(timeZone: TimeZone(identifier: "Europe/Berlin")!)
+        let day = math.date(year: 2026, month: 11, day: 4)
+        func layout(_ evs: [(String, Int, Int)]) -> [PlacedEvent] {
+            RangeLayoutBuilder.build(events: evs.map { CalendarEvent(id: $0.0, calendarID: "c", title: $0.0, start: math.date(on: day, minutes: $0.1), end: math.date(on: day, minutes: $0.2)) },
+                                     days: [day], math: math, columnWidth: Self.W).timed[0]
+        }
+        func placed(_ evs: [(String, Int, Int)], _ id: String) -> Placement { layout(evs).first { $0.event.id == id }!.placement }
+        // a task 10 minutes in, and one that started 5 minutes earlier: both beside the title
+        #expect(placed([("review", 840, 960), ("call", 850, 855)], "review").textRight == 0.5)
+        #expect(placed([("run", 585, 690), ("reply", 580, 585)], "run").textRight == 0.5)
+        #expect(placed([("review", 840, 960), ("call", 850, 855)], "call").textRight == nil)
+        #expect(placed([("review", 840, 960), ("later", 900, 930)], "review").textRight == nil)
+        // it starts after the first one ends: nothing is beside the title
+        #expect(placed([("a", 600, 620), ("b", 620, 720), ("c", 620, 640)], "a").textRight == nil)
+        // the block on top is not covered by the longer one behind it
+        #expect(placed([("call", 840, 885), ("workshop", 850, 960)], "call").visibleMinutes == nil)
+        // many random days with two or three events close together (from four on the layout can run out of room): the text's box is free of every block painted over it
+        var seed: UInt64 = 7
+        func random(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        for _ in 0..<1000 {
+            let evs = (0..<(2 + random(2))).map { k -> (String, Int, Int) in let s = 600 + random(48) * 5; return ("e\(k)", s, s + [5, 15, 30, 60, 90, 180][random(6)]) }
+            let day = layout(evs)
+            for (i, p) in day.enumerated() {
+                let right = min(p.placement.textRight ?? 2, p.placement.left + p.placement.width)
+                let bottom = p.startMinute + min(p.placement.visibleMinutes ?? 9999, OverlapV11.titleMinutes)
+                for q in day[(i + 1)...] where q.startMinute < bottom && max(q.endMinute, q.placement.drawEndMinute ?? 0) > p.startMinute {
+                    #expect(q.placement.left >= right - 0.001 || q.placement.left + q.placement.width <= p.placement.left + 0.001, "\(p.event.id) under \(q.event.id) in \(evs)")
+                }
+            }
+        }
+    }
 }

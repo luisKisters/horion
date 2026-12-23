@@ -43,7 +43,6 @@ struct GridDayList: Equatable {
 }
 
 struct HourFit: Equatable {
-    var key: String
     var mode: ViewMode
     /// First and last minute of the fitted range (whole hours).
     var lo: Int
@@ -68,8 +67,15 @@ final class GridPointer {
     /// Snapped minute shown in the gutter pill (hover over empty grid, or the edge being dragged).
     var minute: Int?
     var hoveredEventID: String?
-    /// The day whose all-day "+N more" is under the pointer.
+    /// The strip column whose all-day "+N more" is under the pointer.
     var hoveredAllDayMore: Int?
+    /// The pointer in grid coordinates while something is dragged: when the strip moves under it, the drag is worked out again.
+    @ObservationIgnored var dragPoint: CGPoint?
+    /// -1 or 1 while something is held at the left or right edge.
+    @ObservationIgnored var edge = 0
+    /// The mini month will follow the strip in a moment.
+    @ObservationIgnored var miniWaits = false
+    @ObservationIgnored var edgeClock = false
 }
 
 extension AppModel {
@@ -94,10 +100,9 @@ extension AppModel {
     }
 
     private func refitIfNeeded(_ l: RangeLayout) {
-        let key = periodID
         let viewport = gridState.viewportHeight
-        // A period keeps the fit it opened with; only the first real viewport height of a period refits it.
-        if let f = gridState.fit, f.key == key, f.viewport > 0 || viewport == 0 { return }
+        // A view keeps the fit it opened with, however far it scrolls sideways; only its first real viewport height refits it.
+        if let f = gridState.fit, f.mode == viewMode, f.viewport > 0 || viewport == 0 { return }
         let old = gridState.fit
         var lo = 9 * 60, hi = 18 * 60
         for day in l.timed { for p in day where p.event.id != draftEventID { lo = min(lo, p.startMinute); hi = max(hi, p.endMinute) } }
@@ -107,10 +112,9 @@ extension AppModel {
         }
         lo = max(0, lo / 60 * 60); hi = min(1440, (hi + 59) / 60 * 60)
         let per = max(38, (viewport - GridGeometry.pad * 2) / (Double(hi - lo) / 60))
-        gridState.fit = HourFit(key: key, mode: viewMode, lo: lo, hi: hi, perHour: per, viewport: viewport)
-        // A fitted grid opens every period at the top of its fit; a hand-set height keeps the scroll position, except in a new view.
+        gridState.fit = HourFit(mode: viewMode, lo: lo, hi: hi, perHour: per, viewport: viewport)
         let hand = gridHandHeight
-        if hand == nil || old == nil || old?.mode != viewMode { scrollGridToFit(perHour: hand ?? per) }
+        if hand == nil || old?.mode != viewMode { scrollGridToFit(perHour: hand ?? per) }
     }
 
     private func scrollGridToFit(perHour: Double) {
@@ -181,9 +185,7 @@ extension AppModel {
             if list.period == periodID { return true }
         }
         guard press?.dragging == true else { return false }
-        press = nil
-        dragPreview = nil
-        gridState.pointer.minute = nil
+        endDrag()
         return true
     }
 }

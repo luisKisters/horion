@@ -16,7 +16,7 @@ extension AppModel {
     private func walkableEvents(padDays: Int) -> [CalendarEvent] {
         let q = periodRange
         let range = DateInterval(start: math.addDays(q.start, -padDays), end: math.addDays(q.end, padDays))
-        return shownEvents(in: range).filter { $0.id != draftEventID }
+        return shownEvents(in: range).filter { $0.id != draftEventID && (viewMode == .month || !strip.isHidden($0.start)) }
     }
 
     /// The days of the period: the month in month view (not the neighbours' days it shows), otherwise the visible days.
@@ -74,8 +74,8 @@ extension AppModel {
 
     /// Brings a day into view.
     func showDay(_ d: Date) {
-        let shown = viewMode == .month ? math.isSameMonth(d, visibleStart) : visibleDays.contains { math.isSameDay($0, d) }
-        if !shown { go(to: d) }
+        guard viewMode == .month else { return reveal(d) }
+        if !math.isSameMonth(d, visibleStart) { go(to: d) }
     }
 
     private func showMinutes(_ from: Int, _ to: Int) {
@@ -119,7 +119,10 @@ extension AppModel {
     /// ←→ a day, ↑↓ half an hour (in month view a week).
     func moveCursor(dx: Int, dy: Int) {
         guard let c = visibleCursor else { return }
-        moveTo(viewMode == .month ? c.moved(dx: dx + 7 * dy, dy: 0, math: math) : c.moved(dx: dx, dy: dy, math: math))
+        if viewMode == .month { return moveTo(c.moved(dx: dx + 7 * dy, dy: 0, math: math)) }
+        var to = c.moved(dx: 0, dy: dy, math: math)
+        to.day = strip.day(at: strip.index(of: c.day) + dx)      // past a hidden weekend
+        moveTo(to)
     }
 
     func growCursor(_ d: Int) {

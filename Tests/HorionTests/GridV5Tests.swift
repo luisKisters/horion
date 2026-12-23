@@ -42,10 +42,10 @@ struct GridV5Tests {
         let a = CGPoint(x: 0.3 * g.dayWidth, y: g.yPos(21 * 60) + 2), b = CGPoint(x: 0.3 * g.dayWidth, y: g.yPos(22 * 60))
         m.gridMouseDown(a)
         m.gridMouseDragged(b)
-        let r = m.gridPreviewLayout()
+        let r = m.gridDay(m.visibleDays[0])
         let walkID = m.layout.timed[0].first { $0.event.title == "Evening walk" }!.id
         let previewWalk = r.events.first { $0.id == walkID }!.placement
-        let ghost = r.preview!.placement
+        let ghost = r.ghost!.placement
         // 60 minutes, not a zero-length short item: the walk 30 minutes later cascades over it (a short ghost would sit beside it).
         #expect(ghost.drawEndMinute == 22 * 60 && ghost.width == 1
                 && abs(previewWalk.left * g.blockWidth - OverlapV11.indentStep) < 1e-9)
