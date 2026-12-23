@@ -25,20 +25,3 @@ public enum DayRoom {
     /// The chosen number of days, or as many as fit side by side in `width`; never fewer than two.
     public static func days(_ wanted: Int, in width: Double) -> Int { min(wanted, max(2, Int(min(width, 10_000) / narrowest))) }
 }
-
-/// "All events" after one occurrence was moved: the times of the series' first event.
-public enum SeriesShift {
-    /// Moved by as much as the occurrence, in days and time of day: seconds would put it an hour off, or on another day, when the clocks
-    /// changed in between. `allDay`: the first event is an all-day event.
-    public static func first(_ first: Date, allDay: Bool, old: CalendarEvent, new: CalendarEvent, math: CalendarMath) -> (start: Date, end: Date) {
-        let days = math.daysBetween(old.start, new.start)
-        if new.isAllDay {
-            let day = math.addDays(math.startOfDay(first), days)
-            return (day, math.addDays(day, math.daysBetween(new.start, new.end)))
-        }
-        let minutes = math.minutesSinceMidnight(new.start)
-        let s = allDay || old.isAllDay ? math.date(on: math.addDays(math.startOfDay(first), days), minutes: minutes)
-            : math.shift(first, days: days, minutes: minutes - math.minutesSinceMidnight(old.start))
-        return (s, s.addingTimeInterval(new.end.timeIntervalSince(new.start)))
-    }
-}

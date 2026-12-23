@@ -228,34 +228,6 @@ final class EventKitStore: CalendarStore {
         return e
     }
 
-    nonisolated static func convert(_ r: EKRecurrenceRule) -> Recurrence {
-        let f: Recurrence.Frequency
-        switch r.frequency { case .daily: f = .daily; case .weekly: f = .weekly; case .monthly: f = .monthly; case .yearly: f = .yearly; @unknown default: f = .weekly }
-        var x = Recurrence(frequency: f, interval: r.interval, weekdays: (r.daysOfTheWeek ?? []).map { $0.dayOfTheWeek.rawValue }, until: r.recurrenceEnd?.endDate)
-        // what the fields cannot hold (a count, "first Monday", days of the month ...): kept as text, so the rule is read-only
-        var parts: [String] = []
-        if let n = r.recurrenceEnd?.occurrenceCount, n > 0 { parts.append("COUNT=\(n)") }
-        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && f != .weekly) {
-            let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
-            parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
-        }
-        for (k, v) in [("BYMONTHDAY", r.daysOfTheMonth), ("BYMONTH", r.monthsOfTheYear), ("BYWEEKNO", r.weeksOfTheYear),
-                       ("BYYEARDAY", r.daysOfTheYear), ("BYSETPOS", r.setPositions)] {
-            if let v, !v.isEmpty { parts.append(k + "=" + v.map { "\($0)" }.joined(separator: ",")) }
-        }
-        if !parts.isEmpty { x.original = ["RRULE:" + (["FREQ=" + f.rawValue.uppercased()] + parts).joined(separator: ";")] }
-        return x
-    }
-
-    /// Back to EventKit (the Repeat menu): weekly rules name their days, an end is a date.
-    nonisolated static func rule(_ r: Recurrence) -> EKRecurrenceRule {
-        let f: EKRecurrenceFrequency = switch r.frequency { case .daily: .daily; case .weekly: .weekly; case .monthly: .monthly; case .yearly: .yearly }
-        let days = r.frequency == .weekly ? r.weekdays.compactMap { EKWeekday(rawValue: $0).map { EKRecurrenceDayOfWeek($0) } } : []
-        return EKRecurrenceRule(recurrenceWith: f, interval: r.interval, daysOfTheWeek: days.isEmpty ? nil : days, daysOfTheMonth: nil,
-                                monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
-                                end: r.until.map { EKRecurrenceEnd(end: $0) })
-    }
-
     // MARK: Writing
 
     @discardableResult
@@ -271,16 +243,26 @@ final class EventKitStore: CalendarStore {
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
-            var shifted = event
-            (shifted.start, shifted.end) = SeriesShift.first(master.startDate, allDay: master.isAllDay, old: convert(ek), new: event, math: math)
-            apply(shifted, to: master)
+            let skip = try apply(event, to: master, series: ek, first: convert(master).start)
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
+            remove(skip, of: master)
             return convert(master)
         }
-        apply(event, to: ek)
+        var skip: [Date] = []
+        if span == .future, ek.hasRecurrenceRules { skip = try apply(event, to: ek, series: ek, first: nil) } else { apply(event, to: ek) }
         try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(ek, span: span == .this ? .thisEvent : .futureEvents, commit: true) }
+        remove(skip, of: ek)
         return convert(ek)
     }
+    /// Occurrences that the series' new rule adds and the series never had.
+    private func remove(_ dates: [Date], of ek: EKEvent) {
+        for d in dates {
+            let near = store.predicateForEvents(withStart: d, end: math.addDays(d, 1), calendars: ek.calendar.map { [$0] })
+            guard let e = store.events(matching: near).first(where: { $0.calendarItemIdentifier == ek.calendarItemIdentifier && $0.startDate == d }) else { continue }
+            _ = try? Log.check(.store, "eventkit skip", .id(Self.id(e, math: math))) { try store.remove(e, span: .thisEvent, commit: true) }
+        }
+    }
+
 
     /// The events leave the grid at once; EventKit removes them on `writer`. A failure brings them back with a toast.
     func delete(_ event: CalendarEvent, span: EditSpan) throws {
@@ -327,6 +309,28 @@ final class EventKitStore: CalendarStore {
             }
         }
         onChange?()
+    }
+
+    /// All events, or this and following: the days and the rule move as the occurrence `one` did. `first`: the series' first event;
+    /// nil: the series goes on from `one`. Returns what to `remove` once it is saved.
+    private func apply(_ e: CalendarEvent, to ek: EKEvent, series one: EKEvent, first: Date?) throws -> [Date] {
+        let old = convert(one), allDay = ek.isAllDay, zone = ek.timeZone ?? TimeZone(identifier: e.timeZoneID) ?? math.timeZone
+        let place = one.occurrenceDate.map { allDay ? math.startOfDay($0) : $0 }
+        let shift = SeriesShift(old: old, new: e, place: place, math: math)
+        var e = e
+        // the series' own rule: an occurrence that was moved alone may have none
+        let rule = convert(ek).recurrence, same = old.recurrence == e.recurrence
+        if same { e.recurrence = rule }
+        let rules = same ? rule.map { RRule.lines($0, zone: zone) } ?? [] : []
+        let r = try shift.moved(first: first, allDay: allDay, zone: zone, rules: rules)
+        (e.start, e.end) = (r.start, r.end)
+        var new = r.rules == rules ? nil : r.rules.first
+        if first == nil, let line = new, RRule.hasCount([line]), let start = one.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }).map({ convert($0).start }) {
+            new = RRule.counted([line], minus: shift.count(first: start, allDay: allDay, zone: zone, rule: rules[0])).first
+        }
+        apply(e, to: ek)
+        if let new { ek.recurrenceRules = [Self.rule(line: new)] }
+        return r.skip
     }
 
     private func apply(_ e: CalendarEvent, to ek: EKEvent) {

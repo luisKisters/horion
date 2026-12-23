@@ -26,6 +26,29 @@ struct RepeatFollowUpTests {
         return (demo, second)
     }
 
+    /// HORION-82: the demo calendar does as Google and macOS do.
+    @Test(arguments: [EditSpan.all, .future]) func aMovedWeekdayMovesInTheRule(span: EditSpan) throws {
+        let m = makeModelV4(), demo = try #require(m.store as? DemoStore), cal = m.math.calendar
+        let wg = try #require(m.event(id: "v4.wg"))      // a Sunday
+        var both = wg
+        both.recurrence = Recurrence(frequency: .weekly, weekdays: [1, 3])
+        try demo.update(both, span: .all)
+        let days = { demo.series(of: wg).sorted { $0.start < $1.start }.prefix(6).map { cal.component(.weekday, from: $0.start) } }
+        try #require(days() == [1, 3, 1, 3, 1, 3])
+        var e = try #require(demo.series(of: wg).sorted { $0.start < $1.start }.dropFirst(2).first)
+        e.start = m.math.addDays(e.start, -1); e.end = m.math.addDays(e.end, -1)
+        try demo.update(e, span: span)
+        #expect(days() == (span == .all ? [7, 3, 7, 3, 7, 3] : [1, 3, 7, 3, 7, 3]))
+        #expect(demo.series(of: wg).max { $0.start < $1.start }?.recurrence?.weekdays == [3, 7])
+    }
+
+    /// The rules of macOS calendars, also those that the Repeat menu cannot show.
+    @Test(arguments: ["FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5", "FREQ=MONTHLY;BYDAY=2MO;INTERVAL=2", "FREQ=MONTHLY;BYDAY=-1FR", "FREQ=MONTHLY;BYMONTHDAY=13;UNTIL=20270101T100000Z", "FREQ=YEARLY;BYDAY=1MO;BYMONTH=11"])
+    func aRuleOfMacOSComesBackAsItWas(line: String) {
+        let r = EventKitStore.convert(EventKitStore.rule(line: "RRULE:" + line))
+        #expect(RRule.lines(r, zone: .current).first.map { Set($0.dropFirst(6).split(separator: ";")) } == Set(line.split(separator: ";")))
+    }
+
     /// G16: "Does not repeat" on the last occurrence asks first, as it changes the occurrences before it too.
     @Test func ruleChangeOnTheLastOccurrenceAsks() throws {
         let m = makeModelV4()

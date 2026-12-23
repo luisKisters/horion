@@ -197,6 +197,17 @@ public enum GoogleMapping {
         return g
     }
 
+    /// The series `m` after one occurrence was moved: its first event's times, and its lines when they changed. `following`: the
+    /// series goes on from the moved occurrence. `newRule`: the change has a rule of its own.
+    public static func moved(_ m: GEvent, by s: SeriesShift, following: Bool, newRule: Bool) throws -> (event: CalendarEvent, lines: [String]?)? {
+        guard let first = m.start.flatMap({ date($0, zone: s.math.timeZone) }) else { return nil }
+        var e = s.new
+        let zone = TimeZone(identifier: m.start?.timeZone ?? e.timeZoneID) ?? s.math.timeZone, lines = newRule ? [] : m.recurrence ?? []
+        let r = try s.moved(first: following ? nil : first, allDay: m.start?.date != nil, zone: zone, rules: lines)
+        (e.start, e.end) = (r.start, r.end)
+        return (e, r.rules == lines ? nil : r.rules + (r.skip.isEmpty ? [] : [s.exdate(r.skip)]))
+    }
+
     /// The instant that splits a series before the occurrence `e`: its start, or for an all-day event the midnight of its day in the
     /// calendar's zone (Google compares all-day dates there; the app reads them at its own zone's midnight).
     public static func cutoff(_ e: CalendarEvent, appZone: TimeZone, calendarZone: TimeZone) -> Date {
@@ -327,7 +338,7 @@ public enum RFC3339 {
 /// The RRULE subset the editor shows: FREQ, INTERVAL, BYDAY (plain weekdays of a weekly rule), UNTIL. Any other rule keeps its
 /// text (`Recurrence.original`): it is shown read-only and written back as it is.
 public enum RRule {
-    static let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+    public static let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
 
     /// A series' lines (RRULE, EXDATE, RDATE): the first rule, with a second rule and the dates kept as they are.
     public static func recurrence(_ lines: [String]) -> Recurrence? {
@@ -343,22 +354,27 @@ public enum RRule {
         (r.isHeld ? [format(r, zone: zone)] : r.original) + r.dates
     }
 
+    /// "RRULE:FREQ=WEEKLY;BYDAY=MO" in its parts.
+    public static func parts(_ line: String) -> [(key: String, value: String)] {
+        line.dropFirst(6).split(separator: ";").compactMap { part in
+            let p = part.split(separator: "=", maxSplits: 1).map(String.init)
+            return p.count == 2 ? (p[0], p[1]) : nil
+        }
+    }
+
+    static func until(_ u: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = u.count > 8 ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd"
+        return f.date(from: u)
+    }
+
     public static func parse(_ line: String) -> Recurrence? {
         guard line.hasPrefix("RRULE:") else { return nil }
-        var kv: [String: String] = [:]
-        for part in line.dropFirst(6).split(separator: ";") {
-            let p = part.split(separator: "=", maxSplits: 1).map(String.init)
-            if p.count == 2 { kv[p[0]] = p[1] }
-        }
+        let kv = Dictionary(parts(line).map { ($0.key, $0.value) }, uniquingKeysWith: { $1 })
         guard let f = kv["FREQ"].flatMap({ Recurrence.Frequency(rawValue: $0.lowercased()) }) else { return nil }
         let weekdays = (kv["BYDAY"] ?? "").split(separator: ",").compactMap { d in days.firstIndex(of: String(d.suffix(2))).map { $0 + 1 } }
-        var until: Date?
-        if let u = kv["UNTIL"] {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
-            f.dateFormat = u.count > 8 ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd"
-            until = f.date(from: u)
-        }
+        let until = kv["UNTIL"].flatMap(until)
         var r = Recurrence(frequency: f, interval: Int(kv["INTERVAL"] ?? "") ?? 1, weekdays: weekdays, until: until)
         // what the fields cannot hold: other parts, "1MO" or "-1FR", weekdays of a rule that is not weekly, a week start that counts
         let byday = (kv["BYDAY"] ?? "").split(separator: ",")
@@ -426,7 +442,7 @@ public enum RRule {
         }
     }
 
-    static func stamp(_ d: Date) -> String {
+    public static func stamp(_ d: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         return f.string(from: d)

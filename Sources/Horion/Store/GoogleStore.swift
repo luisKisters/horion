@@ -390,6 +390,9 @@ final class GoogleStore: CalendarStore {
                 self?.local(current)
             }
         }
+        // where the rule put this occurrence: it may have been moved alone before
+        let place = syncs[cal]?.items[ref.gid]?.originalStartTime.flatMap { GoogleMapping.date($0, zone: zone) } ?? old.start
+        let shift = SeriesShift(old: old, new: event, place: place, math: CalendarMath(timeZone: zone))
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept) else { report?(nil); return event }
         if span == .this || old.seriesID == nil {
@@ -404,11 +407,11 @@ final class GoogleStore: CalendarStore {
             let calZone = calendars.first { $0.id == cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
             // a moved occurrence splits at its place in the series: the count and UNTIL go by places, not by moved starts
             var placed = old
-            if let o = syncs[cal]?.items[ref.gid]?.originalStartTime.flatMap({ GoogleMapping.date($0, zone: zone) }) { placed.start = o }
+            placed.start = place
             let cut = GoogleMapping.cutoff(placed, appZone: zone, calendarZone: calZone)
-            let (start, end) = GoogleMapping.times(event, zone: zone), change = body
+            let change = body
             run({
-                try await api.split(cal, series: master, at: cut, change: change, start: start, end: end, defaults: defaults, zone: calZone, notify: notify)
+                try await api.split(cal, series: master, at: cut, change: change, shift: shift, defaults: defaults, zone: calZone, notify: notify)
             }, shows: shows, report: report, done: { [weak self] _ in ruleTaken(); self?.scheduleResync() }, failed: restore)
         } else {
             // the whole series: the main event, with the time shifted by as much as this occurrence moved
@@ -421,9 +424,8 @@ final class GoogleStore: CalendarStore {
                 if timesChanged || p.reminders != nil {
                     let m = try await api.get(calendarID: cal, eventID: master)
                     p = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: p)
-                    if timesChanged, let s = m.start.flatMap({ GoogleMapping.date($0, zone: zone) }) {
-                        var first = event
-                        (first.start, first.end) = SeriesShift.first(s, allDay: m.start?.date != nil, old: old, new: event, math: CalendarMath(timeZone: zone))
+                    if timesChanged, var (first, lines) = try GoogleMapping.moved(m, by: shift, following: false, newRule: p.recurrence != nil) {
+                        if let lines { p.recurrence = lines }
                         if m.start?.dateTime != nil, let tz = m.start?.timeZone { first.timeZoneID = tz }
                         (p.start, p.end) = GoogleMapping.times(first, zone: zone)
                     }

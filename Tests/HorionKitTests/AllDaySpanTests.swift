@@ -39,20 +39,6 @@ struct AllDaySpanTests {
         #expect(r.end == berlin.date(year: 2026, month: 10, day: 27))
     }
 
-    @Test func aSeriesThatBecomesAllDayStartsAtMidnightAlsoAfterTheClocksChanged() {
-        let berlin = CalendarMath(timeZone: TimeZone(identifier: "Europe/Berlin")!)
-        func at(_ m: Int, _ d: Int, _ h: Int = 0) -> Date { berlin.date(year: 2026, month: m, day: d, hour: h) }
-        func ev(_ s: Date, _ e: Date, _ allDay: Bool) -> CalendarEvent { CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: e, isAllDay: allDay) }
-        let timed = ev(at(11, 3, 10), at(11, 3, 11), false), day = ev(at(11, 4), at(11, 5), true)
-        #expect(SeriesShift.first(at(10, 6, 10), allDay: false, old: timed, new: day, math: berlin) == (at(10, 7), at(10, 8)))
-        #expect(SeriesShift.first(at(10, 7), allDay: true, old: day, new: timed, math: berlin) == (at(10, 6, 10), at(10, 6, 11)))
-        #expect(SeriesShift.first(at(10, 6, 10), allDay: false, old: timed, new: ev(at(11, 3, 12), at(11, 3, 14), false), math: berlin) == (at(10, 6, 12), at(10, 6, 14)))
-        // the clocks go back on 25 October; the series began before
-        let sat = ev(at(10, 24, 10), at(10, 24, 11), false), sun = ev(at(10, 25, 10), at(10, 25, 11), false)
-        #expect(SeriesShift.first(at(10, 3, 10), allDay: false, old: sat, new: sun, math: berlin) == (at(10, 4, 10), at(10, 4, 11)))
-        #expect(SeriesShift.first(at(10, 7), allDay: true, old: timed, new: ev(at(11, 3, 11), at(11, 3, 12), false), math: berlin) == (at(10, 7, 11), at(10, 7, 12)))
-    }
-
     @Test func aNarrowWindowShowsAsManyDaysAsFit() {
         #expect(DayRoom.days(9, in: 1000) == 9)
         #expect(DayRoom.days(9, in: 640) == 8 && DayRoom.days(9, in: 639) == 7)

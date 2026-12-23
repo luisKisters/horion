@@ -303,7 +303,7 @@ extension AppModel {
             commit(r.edited, span: .this, old: r.old)
         } else {
             // undo moves one occurrence back: not offered for a change to several
-            do { try edits.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { showToast("Could not save event"); storeChanged() }
+            do { try edits.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
         }
     }
 }

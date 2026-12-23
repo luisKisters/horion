@@ -157,12 +157,20 @@ final class DemoStore: CalendarStore {
             targets = events.indices.filter { events[$0].seriesID == sid && (span == .all || events[$0].start >= old.start) }
         }
         let dayDelta = math.daysBetween(old.start, event.start)
-        let startMin = math.minutesSinceMidnight(event.start)
+        let startMin = math.minutesSinceMidnight(event.start), weekday = { [math] (d: Date) in math.calendar.component(.weekday, from: d) }
+        // the rule names the day: it moves along, and of several weekdays only this one
+        if span != .this, let r = old.recurrence {
+            let lines = RRule.lines(r, zone: math.timeZone)
+            let new = try SeriesShift(old: old, new: event, math: math).moved(first: old.start, allDay: old.isAllDay, zone: math.timeZone, rules: lines).rules
+            if new != lines { event.recurrence = RRule.recurrence(new) }
+        }
+        let several = old.recurrence?.frequency == .weekly && (old.recurrence?.weekdays.count ?? 0) > 1
         let dur = event.end.timeIntervalSince(event.start)
         for t in targets {
             var e = event
             if events[t].id != event.id {
                 e.id = events[t].id
+                let dayDelta = several && weekday(events[t].start) != weekday(old.start) ? 0 : dayDelta
                 if !event.isAllDay {
                     let day = math.addDays(events[t].start, dayDelta)
                     e.start = math.date(on: day, minutes: startMin)

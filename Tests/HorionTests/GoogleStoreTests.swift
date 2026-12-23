@@ -641,10 +641,10 @@ extension GoogleStoreTests {
 
     /// A small Google with one weekly series, "yoga", of three occurrences. An insert makes that series (like Google, the next
     /// round then lists the occurrences and not the main event).
-    func seriesStore(seeded: Bool = true) async -> (GoogleStore, FakeHTTPClient) {
+    func seriesStore(seeded: Bool = true, rule: String = "RRULE:FREQ=WEEKLY") async -> (GoogleStore, FakeHTTPClient) {
         let there = LockedRule(seeded ? "yes" : ""), zone = zone
         let main = GEvent(id: "yoga", status: "confirmed", summary: "Yoga", start: GDateTime(dateTime: "2026-10-01T08:00:00+02:00", timeZone: zone.identifier),
-                          end: GDateTime(dateTime: "2026-10-01T09:00:00+02:00", timeZone: zone.identifier), recurrence: ["RRULE:FREQ=WEEKLY"])
+                          end: GDateTime(dateTime: "2026-10-01T09:00:00+02:00", timeZone: zone.identifier), recurrence: [rule])
         let http = FakeHTTPClient { r in
             func json<T: Encodable>(_ v: T) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), 200) }
             if r.path.hasSuffix("/calendarList") { return json(GCalendarList(items: [GCalendarListEntry(id: DemoDataV4.personal, summary: "Personal", accessRole: "owner", primary: true)])) }
@@ -678,6 +678,30 @@ extension GoogleStoreTests {
         let start = try #require(p.json?["start"] as? [String: Any]), end = try #require(p.json?["end"] as? [String: Any])
         #expect(start["date"] as? String == "2026-10-02" && end["date"] as? String == "2026-10-03")
         #expect(start["dateTime"] is NSNull && end["dateTime"] is NSNull)
+    }
+
+    /// HORION-82: Thursday to Wednesday, and the rule says Wednesday too.
+    @Test(arguments: [EditSpan.all, .future]) func aSeriesMovedToAnotherWeekdayRepeatsThere(span: EditSpan) async throws {
+        let (s, http) = await seriesStore(rule: "RRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=3")
+        var e = try #require(event(s, "yoga_2"))
+        e.start.addTimeInterval(-86400); e.end.addTimeInterval(-86400)
+        try s.update(e, span: span, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { span == .all ? $0.method == "PATCH" : $0.method == "POST" })
+        #expect(p.json?["recurrence"] as? [String] == ["RRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=3"])
+        #expect((p.json?["start"] as? [String: Any])?["dateTime"] as? String == (span == .all ? "2026-09-30T08:00:00+02:00" : "2026-10-07T08:00:00+02:00"))
+    }
+
+    @Test func aRuleThatCannotMoveIsLeftAloneAndSaysSo() async throws {
+        let (s, http) = await seriesStore(rule: "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1")
+        var said: String?
+        s.onError = { said = $0 }
+        var e = try #require(event(s, "yoga_1"))
+        e.start.addTimeInterval(86400); e.end.addTimeInterval(86400)
+        try s.update(e, span: .all, notify: false)
+        await s.idle()
+        #expect(!http.sent.contains { $0.method == "PATCH" } && said?.contains("cannot move the day") == true)
+        #expect(event(s, "yoga_1")?.start == e.start.addingTimeInterval(-86400))
     }
 
     @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {

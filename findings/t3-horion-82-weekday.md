@@ -1,0 +1,7 @@
+- 2026-12-23 | ticket | high | recurring events | An event moved to another weekday with "All events" or "This and following" kept the old weekday in its rule, on Google and in macOS calendars (HORION-82) | fixed: yes, with tests
+- 2026-12-23 | ticket | medium | recurring events | A macOS rule with a number of times lost its weekdays when it was read as text | fixed: yes, with a test
+- 2026-12-23 | review | high | recurring events | A move by a whole week in a rule with two weekdays would have removed a real event from a macOS calendar | fixed: yes, such a move is refused with a message, with a test
+- 2026-12-23 | review | medium | recurring events | Weeks that were left out of a series came back when its day or time changed | fixed: yes, with a test
+- 2026-12-23 | review | medium | recurring events | A macOS occurrence that was moved alone may not know its series' rule | fixed: yes, the rule is read from the series; not tested, no real calendar
+- 2026-12-23 | review | low | recurring events | "This and following" with only a new time on an occurrence moved alone starts one event off the rule | fixed: no, as before
+- 2026-12-23 | review | low | recurring events | Two weekdays with an end date: the last moved event is lost when another weekday lies between it and the end | fixed: no, no rule says it exactly

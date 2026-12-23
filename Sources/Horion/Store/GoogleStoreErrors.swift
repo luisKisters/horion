@@ -11,6 +11,7 @@ extension GoogleStore {
     /// Why a write failed, in words.
     nonisolated static func reason(_ e: Error) -> String {
         switch e {
+        case let e as SeriesShift.CannotMove: e.errorDescription!
         case is URLError: "No connection to Google"
         case GoogleCalendarAPI.APIError.status(let code, _): "Google did not take the change (error \(code))"
         default: "Google did not take the change"
