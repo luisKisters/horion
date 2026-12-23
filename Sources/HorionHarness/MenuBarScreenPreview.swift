@@ -30,9 +30,9 @@ struct MenuBarMenuPreview: View {
     /// Highlighted row (index into `menu.rows`).
     var highlight: Int?
     /// Half the 900 pt preview screen, as the real menu uses half of its screen.
-    var maxHeight: CGFloat = 450
+    static let maxHeight: CGFloat = 450
 
-    var lines: [MenuBarLine] { MenuBarMenu.lines(menu, maxHeight: maxHeight) }
+    var lines: [MenuBarLine] { MenuBarMenu.lines(menu, maxHeight: Self.maxHeight) }
 
     static func height(_ l: MenuBarLine) -> CGFloat { l == .separator ? NativeMenu.separatorHeight : NativeMenu.rowHeight }
 
@@ -40,7 +40,7 @@ struct MenuBarMenuPreview: View {
     static func rowTop(_ i: Int, in m: MenuBarMenuModel) -> CGFloat {
         let id = m.rows.indices.contains(i) ? m.rows[i].id : nil
         var y = NativeMenu.padding
-        for l in MenuBarMenu.lines(m, maxHeight: 450) {
+        for l in MenuBarMenu.lines(m, maxHeight: maxHeight) {
             if case .row(let r) = l, r.id == id { return y }
             if case .fold(_, _, let s) = l, s.contains(where: { $0.rows.contains { $0.id == id } }) { return y }
             y += height(l)

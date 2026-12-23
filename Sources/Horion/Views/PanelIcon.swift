@@ -7,7 +7,7 @@ struct PanelIcon: View {
         // v4 editor (design/mockup-v4 `P`)
         case bell, reply, more, copy, history, check, link, contacts, open
         // v4 settings (accounts, contacts)
-        case google, globe
+        case google
         // header, column, command menu
         case left, right, sideRight, moon, search, undo, gear, keys, warn
     }
@@ -55,7 +55,6 @@ struct PanelIcon: View {
             svg(&p, "M8 14c1.6 0 3-.5 4-1.4l-2-1.5c-.5.4-1.2.6-2 .6a3.5 3.5 0 0 1-3.3-2.4H2.7v1.6A6 6 0 0 0 8 14Z")
             svg(&p, "M4.7 9.3a3.6 3.6 0 0 1 0-2.6V5.1h-2a6 6 0 0 0 0 5.8Z")
             svg(&p, "M8 4.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 2.7 5.1l2 1.6A3.5 3.5 0 0 1 8 4.4Z")
-        case .globe: circle(&p, 8, 8, 6); svg(&p, "M2 8h12M8 2c1.8 2 2.5 4 2.5 6S9.8 12 8 14c-1.8-2-2.5-4-2.5-6S6.2 4 8 2Z")
         case .left: svg(&p, "M10 3.5 5.5 8l4.5 4.5")
         case .right: svg(&p, "M6 3.5 10.5 8 6 12.5")
         case .sideRight: p.addRoundedRect(in: CGRect(x: 2, y: 3, width: 12, height: 10), cornerSize: CGSize(width: 2, height: 2)); svg(&p, "M10 3v10")

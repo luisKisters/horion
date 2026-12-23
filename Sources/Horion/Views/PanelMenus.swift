@@ -9,7 +9,6 @@ import HorionKit
 /// preferences resolved in the window (RootView's `overlayPreferenceValue`): they are exact in every layout pass.
 struct PanelMenuLayer: View {
     @Environment(AppModel.self) private var model
-    static let space = "horion.root"
     let frames: [PanelMenu: CGRect]
     /// Measured size per menu: a menu stays invisible until it is measured, so it never shows in the wrong place.
     @State private var sizes: [PanelMenu: CGSize] = [:]

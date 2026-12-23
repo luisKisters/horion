@@ -236,7 +236,6 @@ enum Radius {
     static let mark: CGFloat = 4
     static let check: CGFloat = mark
     static let swatch: CGFloat = mark
-    static let bar: CGFloat = 1.5
 }
 
 /// Shadows only exist on surfaces above the window.
