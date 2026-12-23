@@ -20,13 +20,13 @@ public struct SeriesShift: Sendable {
 
     /// The first event's new times and the series' new lines. `first`: the first event; nil: this and following, the series goes on
     /// from the moved one. `allDay`, `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and
-    /// RDATE lines; none: only the times are asked for.
-    public func moved(first: Date?, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String]) {
+    /// RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
+    public func moved(first: Date?, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
         let own = CalendarMath(timeZone: zone)
         // Days are compared as days, without a time zone: midnight in UTC.
         func day(_ d: Date, _ isAllDay: Bool) -> Date { Civil.math.keepingDay(d, from: isAllDay ? math : own) }
         let from = day(first ?? place, allDay), to = day(new.start, new.isAllDay)
-        var lines = rules, start = from
+        var lines = rules, start = from, skip: [Date] = []
         if Civil.math.daysBetween(day(old.start, old.isAllDay), to) != 0 {
             let place = day(place, allDay)
             start = Civil.math.addDays(from, Civil.math.daysBetween(place, to))
@@ -34,19 +34,19 @@ public struct SeriesShift: Sendable {
             if at.count > 1 { throw CannotMove() }
             if let i = at.first {
                 guard let r = RulePattern(rules[i], first: from)?.moved(from: place, to: to, zone: zone) else { throw CannotMove() }
-                lines[i] = r.line; start = r.first
+                lines[i] = r.line; start = r.first; skip = r.skip
             }
-        } else if first == nil { return (new.start, new.end, rules) }
-        if first == nil, start == to { return (new.start, new.end, lines) }
+        } else if first == nil { return (new.start, new.end, rules, []) }
         if new.isAllDay {
             let s = math.keepingDay(start, from: Civil.math)
-            return (s, math.addDays(s, math.daysBetween(new.start, new.end)), lines)
+            return (s, math.addDays(s, math.daysBetween(new.start, new.end)), lines, skip.map { math.keepingDay($0, from: Civil.math) })
         }
         let minutes = own.minutesSinceMidnight(new.start)
         // by the wall clock: seconds would put it an hour off, or on another day, when the clocks changed in between
         let s = first == nil || allDay || old.isAllDay ? own.date(on: own.keepingDay(start, from: Civil.math), minutes: minutes)
             : own.shift(first!, days: Civil.math.daysBetween(from, start), minutes: minutes - own.minutesSinceMidnight(old.start))
-        return (s, s.addingTimeInterval(new.end.timeIntervalSince(new.start)), lines)
+        let time = own.minutesSinceMidnight(s)
+        return (s, s.addingTimeInterval(new.end.timeIntervalSince(new.start)), lines, skip.map { own.date(on: own.keepingDay($0, from: Civil.math), minutes: time) })
     }
 
     /// How many places of the rule lie before `place`, from `first` on (a COUNT is that much less for the series that goes on).
@@ -162,7 +162,7 @@ private struct RulePattern {
     }
 
     /// The line after the occurrence at `from` went to `to`, and the series' first day then. Nil: no rule says that.
-    func moved(from: Date, to: Date, zone: TimeZone) -> (line: String, first: Date)? {
+    func moved(from: Date, to: Date, zone: TimeZone) -> (line: String, first: Date, skip: [Date])? {
         var from = from, out = self
         let weekday = { (d: Date) in math.calendar.component(.weekday, from: d) }
         // the calendar's first event may be off its rule: then the nearest day of the rule moved, when the rule has only one
@@ -170,7 +170,7 @@ private struct RulePattern {
         let days = math.daysBetween(from, to)
         if frequency == .daily {
             out.extend(days: days, zone: zone)
-            return (out.line, math.addDays(first, days))
+            return (out.line, math.addDays(first, days), [])
         }
         let weekly = frequency == .weekly
         let months = (math.year(to) - math.year(from)) * 12 + math.month(to) - math.month(from)
@@ -190,7 +190,16 @@ private struct RulePattern {
         } else if weekly, days > 0, let end = until(zone), !(1...days).contains(where: { d in kept.contains { $0.weekday == weekday(math.addDays(end.day, d)) } }) {
             out.extend(days: days, zone: zone)
         }
-        return (out.line, min(begins, kept.compactMap { s in start(s).flatMap { date(s, $0) } }.min() ?? begins))
+        let begin = min(begins, kept.compactMap { s in start(s).flatMap { date(s, $0) } }.min() ?? begins)
+        guard !kept.isEmpty, let new = RulePattern(out.line, first: begin) else { return (out.line, begin, []) }
+        // the events of the first periods, the moved ones at their new places, against what the new rule makes
+        let events = (0..<4).flatMap { k in slots.indices.compactMap { n -> Date? in
+            guard let d = date(slots[n], k), d >= first else { return nil }
+            return n != i ? d : weekly ? math.addDays(d, days) : day(target, in: math.addMonths(month(k), months))
+        } }
+        let skip = (0..<4).flatMap { k in new.slots.compactMap { new.date($0, k) } }.filter { $0 >= begin && $0 < period(2) && !events.contains($0) }
+        if let n = self["COUNT"].flatMap(Int.init) { out.set("COUNT", "\(n + skip.count)") }      // a skipped event counts too
+        return (out.line, begin, skip)
     }
 
     // MARK: The line

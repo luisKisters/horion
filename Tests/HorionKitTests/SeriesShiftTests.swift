@@ -43,6 +43,13 @@ struct SeriesShiftTests {
         #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-12", "10-15", following: true) == "WEEKLY;BYDAY=WE,TH 10-14")
     }
 
+    /// Wednesdays and Thursdays, Thursday 8 October goes to Monday 5: the Wednesday between them is not in the new part.
+    @Test func anEventTheSeriesNeverHadIsSkipped() throws {
+        func ev(_ d: Int) -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: 10); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600)) }
+        let r = try SeriesShift(old: ev(8), new: ev(5), math: berlin).moved(first: nil, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=WE,TH;COUNT=6"])
+        #expect(r.start == ev(5).start && r.rules == ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=7"] && r.skip == [ev(7).start])
+    }
+
     @Test func everyTwoWeeks() {
         #expect(move("WEEKLY;INTERVAL=2;BYDAY=TU", first: "10-6", "10-20", "10-19") == "WEEKLY;INTERVAL=2;BYDAY=MO 10-5")
         #expect(move("WEEKLY;INTERVAL=2;BYDAY=TU,TH", first: "10-6", "10-22", "10-23") == "WEEKLY;INTERVAL=2;BYDAY=TU,FR 10-6")
@@ -91,9 +98,9 @@ struct SeriesShiftTests {
             }
             let day = berlin.calendar.component(.weekday, from: from)
             let want = Set(was.map { berlin.calendar.component(.weekday, from: $0) == day ? berlin.addDays($0, by) : $0 }).filter { $0 < berlin.addDays(base, 40) }
-            let got = RepeatRules.starts(try #require(RRule.recurrence(r.rules)), first: r.start, through: far, math: berlin).filter { $0 < berlin.addDays(base, 40) }
+            let got = RepeatRules.starts(try #require(RRule.recurrence(r.rules)), first: r.start, through: far, math: berlin).filter { $0 < berlin.addDays(base, 40) && !r.skip.contains($0) }
             // onto the series' own other day there is one event, and it may begin a week earlier or later than before
-            if a == b || !Set([wd(a), wd(b)]).contains(berlin.calendar.component(.weekday, from: to)) { #expect(Set(got) == want, "\(interval) \(a) \(b) \(pick) \(by)") }
+            if a == b || !Set([wd(a), wd(b)]).contains(berlin.calendar.component(.weekday, from: to)) { #expect(Set(got) == want && r.skip.count < 2, "\(interval) \(a) \(b) \(pick) \(by)") }
         } } } } }
     }
 

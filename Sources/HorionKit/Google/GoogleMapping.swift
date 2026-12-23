@@ -205,7 +205,10 @@ public enum GoogleMapping {
         let zone = TimeZone(identifier: m.start?.timeZone ?? e.timeZoneID) ?? s.math.timeZone, lines = newRule ? [] : m.recurrence ?? []
         let r = try s.moved(first: following ? nil : first, allDay: m.start?.date != nil, zone: zone, rules: lines)
         (e.start, e.end) = (r.start, r.end)
-        return (e, r.rules == lines ? nil : r.rules)
+        let skip = r.skip.map { d in
+            e.isAllDay ? "EXDATE;VALUE=DATE:" + RFC3339.dayString(d, zone: s.math.timeZone).replacingOccurrences(of: "-", with: "") : "EXDATE:" + RRule.stamp(d)
+        }
+        return (e, r.rules == lines ? nil : r.rules + skip)
     }
 
     /// The instant that splits a series before the occurrence `e`: its start, or for an all-day event the midnight of its day in the
