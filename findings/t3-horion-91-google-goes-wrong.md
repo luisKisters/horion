@@ -1,4 +1,4 @@
-- 2026-12-23 | review | high | onboarding | without a working Google account there was no way past the first card | fixed: yes, "Use the calendars of this Mac"
+- 2026-12-23 | review | high | onboarding | without a working Google account there was no way past the first card | fixed: yes, "Use the calendars of this Mac" after a failed or cancelled sign-in
 - 2026-12-23 | review | high | calendar access | who then did not allow the calendars could not go back to Google | fixed: yes, "Continue with Google instead"
 - 2026-12-23 | review | medium | sign-in | an account blocked by its organization ended as "Try again"; Google often says it only on its own page | fixed: yes, a line on the waiting card and an own sentence
 - 2026-12-23 | review | medium | sign-in | while Google was slow the card still said "Finish in your browser", with a button that did nothing | fixed: yes, "Signing you in…" with Cancel, 20 seconds at most

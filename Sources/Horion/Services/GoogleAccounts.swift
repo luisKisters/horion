@@ -38,6 +38,8 @@ final class GoogleAccounts {
     var showsClientIDNote = false
     private(set) var accounts: [GoogleAccountInfo] = []
     private(set) var connecting = false
+    /// The last sign-in of this run failed or was cancelled (true from its start: a card reads it once the sign-in is over).
+    private(set) var gaveUp = false
     /// The browser is done, Google's answer is on the way.
     private(set) var finishing = false
     var connectingLine: String { finishing ? "Signing you in\u{2026}" : "Finish in your browser" }
@@ -156,7 +158,7 @@ final class GoogleAccounts {
         guard config.clientID != nil else { showsClientIDNote = true; onError?("A Google client ID is needed first"); return }
         // the browser cannot tell Horion that the user closed the sign-in tab: open the waiting sign-in's page again
         guard !connecting else { GoogleAuth.reopenWaiting(); return }
-        connecting = true
+        connecting = true; gaveUp = true
         connectProblem = nil
         let auth = GoogleAuth(config: config, http: http, openURL: openURL)
         connectTask = Task { @MainActor in
@@ -172,7 +174,7 @@ final class GoogleAccounts {
                     Log.error(.auth, "sign-in: token not saved", .id(email))
                     fail("Your Mac did not save the sign-in. Unlock your login keychain in Keychain Access, then try again."); return
                 }
-                Log.notice(.auth, "sign-in ok", .id(email))
+                Log.notice(.auth, "sign-in ok", .id(email)); gaveUp = false
                 let said = missing?.text ?? note(signedIn: email, asked: loginHint)
                 unreadable.remove(email)
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: cacheURL(email)))

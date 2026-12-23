@@ -56,11 +56,15 @@ private struct SignInCard: View {
                         .help("macOS asks if Horion may see your calendars. Horion then lists the Google accounts it finds.")
                 }
             }
-            VStack(spacing: Space.xs) {
-                Text("No Google account, or it does not work?").font(.small).foregroundStyle(Theme.fg3)
+            // the way round Google only for who tried it: a blocked account must not end here
+            if !g.gaveUp && g.connectProblem == nil {
+                Text("Horion needs a Google account. You can add iCloud and other calendars of this Mac later in Settings.")
+                    .font(.small).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            } else { VStack(spacing: Space.xs) {
+                Text("Google does not work for you?").font(.small).foregroundStyle(Theme.fg3)
                 HButton(title: "Use the calendars of this Mac", kind: .ghost) { model.setMacCalendars(true) }
                     .help("iCloud and others from the Calendar app. You can add Google later in Settings.")
-            }
+            } }
         }
     }
 

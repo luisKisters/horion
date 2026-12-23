@@ -3,6 +3,7 @@ FLAGS = ("--onboarding",)
 
 
 def check(app):
+    app.gone("Use the calendars of this Mac")       # not before Google was tried
     app.click("Continue with Google")
     app.see("Finish in your browser")
     app.click("Cancel")

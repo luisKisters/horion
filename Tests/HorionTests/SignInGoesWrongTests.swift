@@ -46,7 +46,7 @@ extension GoogleSignInTests {
             let m = user(redirect: c.redirect, c.answer)
             m.onboardingSignIn(); try await settle(m)
             #expect(m.services.google.connectProblem == c.says && m.onboarding == .signIn && m.toast == nil)
-            #expect(m.services.google.accounts.isEmpty && !m.services.google.finishing)
+            #expect(m.services.google.accounts.isEmpty && !m.services.google.finishing && m.services.google.gaveUp)
         }
     }
 
@@ -57,7 +57,7 @@ extension GoogleSignInTests {
         try await waitOnMainLoop("the browser answered") { g.finishing }
         #expect(g.connectingLine == "Signing you in\u{2026}")
         g.cancelConnect(); try await settle(m)
-        #expect(!g.finishing && g.connectProblem == nil && m.onboarding == .signIn)
+        #expect(!g.finishing && g.gaveUp && g.connectProblem == nil && m.onboarding == .signIn)
     }
 
     /// The same account again changes nothing and says so. Another account than the one to connect again: both are named.
@@ -130,9 +130,10 @@ extension GoogleSignInTests {
     /// Without Google: the calendars of this Mac. Without their permission: Google again.
     @Test func thereIsAWayOnWithoutGoogleAndBack() async throws {
         let m = user { _ in Self.signedIn("a@x.example") }
+        #expect(!m.services.google.gaveUp, "offered only after a try")
         m.setMacCalendars(true)
         #expect(m.onboarding == nil && m.usesMacCalendars)
         m.continueWithGoogle(); try await settle(m)
-        #expect(m.onboarding == .ready && m.usesMacCalendars, "their setting stays")
+        #expect(m.onboarding == .ready && m.usesMacCalendars && !m.services.google.gaveUp, "their setting stays")
     }
 }
