@@ -5,7 +5,6 @@
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 if [ -n "${NOTARY_PROFILE:-}" ] && [ -z "${SIGNING_IDENTITY:-}" ]; then
   echo "FAIL: NOTARY_PROFILE requires SIGNING_IDENTITY" >&2

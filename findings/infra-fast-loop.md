@@ -1,0 +1,7 @@
+- 2026-12-23 | health check | medium | scripts | Every script set DEVELOPER_DIR to Xcode.app, so on a Mac with only the Command Line Tools nothing built unless the caller set it | fixed: yes
+- 2026-12-23 | health check | medium | scripts | One line for all builds and tests, sized for the 8 GB Mac, also on a Mac with 32 GB: parallel worktrees waited for each other | fixed: yes, three lines from 24 GB up
+- 2026-12-23 | health check | medium | scripts | The only app build was a release build (over 3 minutes after any change) | fixed: yes, `build-app.sh --debug` takes about 4 seconds after a small change
+- 2026-12-23 | review | high | scripts | With several lines, a Horion window from app.sh could run beside cua-check and take its keys and clicks | fixed: yes, both use the screen line
+- 2026-12-23 | review | medium | scripts | A script could wait for a busy line while another line was free | fixed: yes, it takes the first free line
+- 2026-12-23 | review | medium | scripts | Two jobs in one worktree could replace build/Horion.app under each other | fixed: yes, one job per worktree
+- 2026-12-23 | review | medium | scripts | The speed check in the full verify.sh can miss its budget while other lines build | no: HORION-68 reworks the full check

@@ -3,7 +3,6 @@
 # Skips when AppIcon.icns is newer than both SVGs, unless --force is given.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 OUT=design/icon/AppIcon.icns
 if [ "${1:-}" != "--force" ] && [ -f "$OUT" ] && [ ! design/icon/icon.svg -nt "$OUT" ] && [ ! design/icon/menubar.svg -nt "$OUT" ]; then
