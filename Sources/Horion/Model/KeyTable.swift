@@ -85,7 +85,7 @@ extension AppModel {
     /// Esc, the close button or ⌫ on a new event: it goes, and the cursor stands where it was. What was typed can come back.
     func throwAwayDraft() {
         guard var d = draft else { return }
-        let meet = panelState.newMeet.contains(d.id)
+        let meet = edits.newMeet.contains(d.id)
         let typed = meet || !d.attendees.isEmpty || [d.title, d.notes, d.location, d.conferencing].contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         discardDraft()
         resignTextFocus()
@@ -96,7 +96,7 @@ extension AppModel {
         }
         guard typed else { return }
         if meet { d.conferencing = GoogleMapping.newMeetLink }      // `restoreDraft` makes it a Meet to be made again
-        undoStack.push(.discarded(d))
+        edits.undoStack.push(.discarded(d))
         showToast("Discarded", undo: true)
     }
 }

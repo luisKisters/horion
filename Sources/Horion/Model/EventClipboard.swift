@@ -85,10 +85,9 @@ extension AppModel {
         guard draft == nil else { return }      // its save failed: it stays
         guard let (event, guests) = copyParts(of: e, at: start) else { showToast("There is no calendar to save a copy in"); return }
         let saved: CalendarEvent
-        do { saved = try store.create(event, notify: false) } catch {
-            Log.error(.ui, "copy event failed", .id(e.id), .error(error)); showToast((error as? LocalizedError)?.errorDescription ?? "Could not copy the event"); return
+        do { saved = try edits.create(event) } catch {
+            showToast((error as? LocalizedError)?.errorDescription ?? "Could not copy the event"); return
         }
-        undoStack.push(.created(saved))
         storeChanged()
         panelOpen(saved)
         if !guests.isEmpty { var held = saved; held.attendees = guests; _ = holdUnsent(before: saved, after: held) }
@@ -97,30 +96,6 @@ extension AppModel {
 
     private func title(_ e: CalendarEvent) -> String { e.title.isEmpty ? "(No title)" : e.title }
     private func quoted(_ e: CalendarEvent) -> String { "\u{201C}\(title(e))\u{201D}" }
-}
-
-extension UnsentEdit {
-    /// A copy with a new Meet link: once Google made the link, the held change has it too. True: it changed.
-    mutating func followMeetLink(_ stored: CalendarEvent?) -> Bool {
-        guard edited.conferencing == GoogleMapping.newMeetLink, base.conferencing == edited.conferencing, let link = stored?.conferencing, link != base.conferencing else { return false }
-        base.conferencing = link; edited.conferencing = link
-        return true
-    }
-}
-
-extension AppModel {
-    /// The stored event changed while edits of it are held (a rule read later or changed elsewhere, a Meet link that Google made):
-    /// the held copy follows, so Send update does not write the old value back. What the user changed stays.
-    func heldEditsFollowTheStore() {
-        for (id, var u) in panelState.unsent {
-            let stored = index.event(id: id)
-            var follows = u.followMeetLink(stored)
-            if u.base.recurrence == u.edited.recurrence, let r = stored?.recurrence, r != u.base.recurrence {
-                u.base.recurrence = r; u.edited.recurrence = r; follows = true
-            }
-            if follows { panelState.unsent[id] = u }
-        }
-    }
 }
 
 // MARK: The right-click menu

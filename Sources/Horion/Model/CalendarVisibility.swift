@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HorionKit
 
 /// Which calendars show: the ones hidden by hand, the ones two accounts share, and the calendars of this Mac.
@@ -45,4 +45,16 @@ extension AppModel {
 
     /// The calendars of this Mac are on but Horion may not see them.
     var macCalendarsBlocked: Bool { usesMacCalendars && composite.map { $0.base.authorization != .authorized } == true }
+}
+
+extension AppModel {
+    func isWritable(_ e: CalendarEvent) -> Bool {
+        if e.ownerEmail != nil { return false }
+        return calendarInfo(e.calendarID)?.isWritable ?? true
+    }
+
+    func requestAccess() { Task { await store.requestAccess(); storeChanged() } }
+    func openPrivacySettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
+    }
 }

@@ -60,3 +60,15 @@ final class PaletteCache {
         return rows
     }
 }
+
+enum Overlay: Equatable {
+    case command, shortcuts, settings
+    case calendars                 // the column's list of calendars
+    case deleteRecurring(String)   // event id
+    case editRecurring(String)     // event id: which occurrences a held change (`recurringEdit`) goes to
+    case deleteWithGuests(String)  // event id: is a cancellation email sent?
+    case inviteGuests(String)      // the new event's id: is the invitation sent? (`PanelGuestMail`)
+
+    /// Dialogs and sheets take every key; the command menu and the calendars popover do not dim the toast.
+    var isSheet: Bool { self != .command && self != .calendars }
+}

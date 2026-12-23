@@ -39,7 +39,7 @@ struct RepeatFollowUpTests {
         try #require(m.store.series(of: last).count == 2 && !m.deleteOffersFollowing(last))
         m.select(eventID: last.id)
         m.setSelectedRecurrence(nil)
-        #expect(m.overlay == .editRecurring(last.id) && m.recurringEdit?.rule == true, "asked, not saved")
+        #expect(m.overlay == .editRecurring(last.id) && m.edits.recurringEdit?.rule == true, "asked, not saved")
         #expect(m.store.series(of: last).count == 2)
     }
 
@@ -54,7 +54,7 @@ struct RepeatFollowUpTests {
         #expect(demo.notices.count == notices && m.overlay == nil, "nothing written, nobody mailed")
         #expect(m.selectedUnsent?.edited.recurrence?.frequency == .daily && m.selectedUnsent?.edited.title == "Flat dinner and games")
         m.sendUnsent(notify: true)
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .future, .all])
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .future, .all])
         m.chooseEdit(wg.id, .all)
         #expect(demo.notices.count == notices + 1 && demo.notices.last.map { $0.kind == "update" && $0.notify } == true)
         let now = try #require(m.selectedEvent)
@@ -76,7 +76,7 @@ struct RepeatFollowUpTests {
         m.openRepeatMenu(byKeyboard: true)
         m.panelMenus.highlight = "rep:every"
         #expect(key(ShortcutResolver.keyRight) && m.selectedEvent?.recurrence?.interval == 2)
-        #expect(key(ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.heldRule == nil)
+        #expect(key(ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.edits.heldRule == nil)
         #expect(m.selectedEvent?.recurrence == rule && m.store.series(of: m.selectedEvent!).allSatisfy { $0.recurrence == rule })
         m.openRepeatMenu(byKeyboard: true)
         m.panelMenus.highlight = "rep:every"
@@ -191,8 +191,8 @@ struct RepeatFollowUpTests {
         let second = try #require(m.store.series(of: made).sorted { $0.start < $1.start }.dropFirst().first)
         m.select(eventID: second.id)
         m.setSelectedRecurrence(nil)
-        try #require(m.recurringEdit?.rule == true)
-        let asked = try #require(m.recurringEdit?.edited), shown = try #require(m.selectedEvent)
+        try #require(m.edits.recurringEdit?.rule == true)
+        let asked = try #require(m.edits.recurringEdit?.edited), shown = try #require(m.selectedEvent)
         #expect(m.repeatText(asked) == nil && m.repeatText(shown) == nil)
         m.chooseEdit(second.id, .cancel)
         let (_, wg) = try flatDinnerSeries(m)

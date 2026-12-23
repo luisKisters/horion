@@ -6,14 +6,6 @@ import HorionKit
 struct PanelState: Equatable {
     /// Today column: what runs now, what comes next, the rest of the day. Rebuilt with `refreshUpcoming`.
     var today = PanelToday()
-    /// Changes to events with guests that are not sent yet, by event id (v4 Phase 7b, `PanelV4State.swift`).
-    var unsent: [String: UnsentEdit] = [:]
-    /// Held changes on the way to the store: a second Send waits for the answer.
-    var sending: Set<String> = []
-    /// New events whose Google Meet link is made when they are saved.
-    var newMeet: Set<String> = []
-    /// Times an event had before it was made all-day, so switching back restores them.
-    var timedBefore: [String: DateInterval] = [:]
     /// The copied event (⌘C) and the pasteboard's change count then; nil in runs without a pasteboard.
     struct Copied: Equatable { var event: CalendarEvent; var change: Int? }
     var copied: Copied?
@@ -110,86 +102,13 @@ enum PanelText {
     }
 }
 
-/// Event edits from the panel, the draft's save and discard, and the Today column.
+/// Event edits from the panel, and the Today column.
 extension AppModel {
     var isDraftOpen: Bool { draft != nil && draft?.id == selectedEventID }
 
     func refreshPanelToday(_ events: [CalendarEvent]) {
         let t = PanelToday.build(events, now: now, math: math)
         if t != panelState.today { panelState.today = t }
-    }
-
-    /// An empty event with its calendar's defaults.
-    func newEvent(start: Date, end: Date, allDay: Bool) -> CalendarEvent {
-        let cal = newEventCalendarID ?? ""
-        return CalendarEvent(calendarID: cal, title: "", start: start, end: end, isAllDay: allDay, reminders: store.defaultReminders(calendarID: cal, allDay: allDay),
-                             availability: EditorRows.defaultAvailability(allDay: allDay), timeZoneID: math.timeZone.identifier)
-    }
-
-    /// Writes the event (untitled becomes "New event"). It stays open, as a saved event. `notify`: guests get the invitation: only
-    /// when that was chosen (`PanelGuestMail`).
-    func saveDraft(notify: Bool = false) {
-        closePanelMenu()        // the Repeat menu's held steps go into the draft first
-        commitFields()
-        guard var d = draft else { return }
-        d.title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if d.title.isEmpty { d.title = "New event" }
-        if panelState.newMeet.contains(d.id) { d.conferencing = newMeetLink(d) }
-        // saved first, closed second: a failed save keeps the draft with all that was typed, to try again
-        let saved: CalendarEvent
-        do { saved = try store.create(d, notify: notify) } catch {
-            Log.error(.ui, "save new event failed", .id(d.id), .error(error))
-            showToast("\((error as? LocalizedError)?.errorDescription ?? "Could not save event"). Your changes are kept.")
-            return
-        }
-        let open = isDraftOpen
-        closeDraft()
-        undoStack.push(.created(saved))
-        storeChanged(near: saved)      // the saved event shows at once, before the store's change notification
-        if open {
-            select(eventID: saved.id)
-            resignTextFocus()      // done with typing: the next Esc closes the event
-        }
-    }
-
-    /// The draft goes, silently (`throwAwayDraft` offers it back). Nothing was written, so nothing is.
-    func discardDraft() {
-        guard draft != nil else { return }
-        closeDraft()
-        reload()
-    }
-
-    private func closeDraft() {
-        guard let d = draft else { return }
-        draft = nil
-        panelState.inviteAsked = false
-        panelState.newMeet.remove(d.id)
-        panelMenus.open = nil
-        panelState.timedBefore[d.id] = nil
-        titleFocusPending = false
-        if selectedEventID == d.id { selectedEventID = nil }
-    }
-
-    /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
-    /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
-    /// `tempID`: the id the saved event had until it was refused; text typed into it in the last 0.6 s comes along.
-    func restoreDraft(_ e: CalendarEvent, was tempID: String) {
-        // a copy's guests were held, not saved: the draft comes back without them, because a draft invites its guests when it is saved
-        let held = panelState.unsent.removeValue(forKey: tempID).map { u in var x = u.edited; x.attendees = u.base.attendees; return x }
-        guard draft == nil else { return }
-        var d = takePendingEdit(tempID) ?? held ?? e; d.id = e.id
-        if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
-        draft = d
-        if column == .agenda || selectedEventID == tempID { select(eventID: d.id) }
-        reload()
-    }
-
-    /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
-    func prepareForQuit() -> Bool {
-        flushPendingEdit()
-        // one with guests was asked about before (`HorionApp`): still here, its save failed
-        if draft.map(mailsGuests) != true { settleDraft() }
-        return draft == nil
     }
 
     /// Close × of the panel.
@@ -251,8 +170,8 @@ extension AppModel {
 
     func setSelectedAllDay(_ on: Bool) {
         guard let e = selectedEvent, e.isAllDay != on else { return }
-        if on { panelState.timedBefore[e.id] = DateInterval(start: e.start, end: e.end) }
-        let before = panelState.timedBefore[e.id]
+        if on { edits.timedBefore[e.id] = DateInterval(start: e.start, end: e.end) }
+        let before = edits.timedBefore[e.id]
         updateSelected { ev in
             ev.isAllDay = on
             let day = math.startOfDay(ev.start)

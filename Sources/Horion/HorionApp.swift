@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let errors = m.services.google.writeErrors      // before anything is saved or a dialog waits
             guard Self.askAboutInvite(m) else { return Self.stay() }
             if !m.prepareForQuit() && !Self.quitWithoutDraft() { return Self.stay() }
-            let n = m.panelState.unsent.count
+            let n = m.edits.unsent.count
             guard n > 0 else { return Self.afterWrites(m, errors: errors) }
             let a = NSAlert()
             a.messageText = n == 1 ? "1 event has changes that are not sent" : "\(n) events have changes that are not sent"
@@ -151,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// since ⌘Q keeps the app open, so its toast can be seen.
     @MainActor private static func afterWrites(_ m: AppModel, errors: Int) -> NSApplication.TerminateReply {
         let google = m.services.google
-        let ok = { (late: Bool) in mayQuit(refused: google.writeErrors != errors, late: late, unsent: !m.panelState.unsent.isEmpty) }
+        let ok = { (late: Bool) in mayQuit(refused: google.writeErrors != errors, late: late, unsent: !m.edits.unsent.isEmpty) }
         guard google.isWriting else { return ok(false) ? .terminateNow : stay() }
         let until = Date().addingTimeInterval(10)
         let t = Timer(timeInterval: 0.05, repeats: true) { t in

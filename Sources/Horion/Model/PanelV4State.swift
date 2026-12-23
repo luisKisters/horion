@@ -17,12 +17,6 @@ enum PanelMenu: String, Hashable, CaseIterable {
     case repeats
 }
 
-/// Edits to an event with guests that are not sent yet (v4 Phase 7b): `base` is what the store has, `edited` what the editor shows.
-struct UnsentEdit: Equatable {
-    var base: CalendarEvent
-    var edited: CalendarEvent
-}
-
 /// The open menu and the frames of the controls menus anchor to. A class of its own so that frames changing while the column scrolls
 /// re-render only the menu layer, not every view that reads `panelState`.
 @MainActor @Observable
@@ -115,7 +109,7 @@ final class MapKitPlaceCompleter: NSObject, PlaceCompleting, MKLocalSearchComple
     }
 }
 
-/// The v4 editor: what may change, menus, the location, the call, reminders, colour, replies, unsent changes and the delete dialog.
+/// The v4 editor: what may change, menus, the location, the call, reminders, colour, replies, and the delete dialog.
 extension AppModel {
     // MARK: What may change
 
@@ -126,15 +120,15 @@ extension AppModel {
     }
 
     func editorContext(_ e: CalendarEvent) -> EditorContext {
-        EditorContext(e, base: panelState.unsent[e.id]?.base, canEdit: editorCanEdit(e), isDraft: draft?.id == e.id,
-                      newMeet: panelState.newMeet.contains(e.id), defaultReminders: defaultReminders(e),
+        EditorContext(e, base: edits.unsent[e.id]?.base, canEdit: editorCanEdit(e), isDraft: draft?.id == e.id,
+                      newMeet: edits.newMeet.contains(e.id), defaultReminders: defaultReminders(e),
                       // its own row stays under its menu while the last reminder is unchecked
                       opened: panelMenus.opened ?? (panelMenus.open == .reminders && !panelMenus.fromMore ? .reminders : nil))
     }
 
     /// The panel has a foot: a new event, or changes that wait to be sent.
     func panelFoot(_ e: CalendarEvent) -> PanelStopContext.Foot {
-        draft?.id == e.id ? (mailsGuests(e) ? .send : .save) : panelState.unsent[e.id] != nil ? .send : .none
+        draft?.id == e.id ? (mailsGuests(e) ? .send : .save) : edits.unsent[e.id] != nil ? .send : .none
     }
 
     /// Edits to an event I organise with guests wait for "Send update" when the store can send updates (Google). EventKit saves at once.
@@ -158,7 +152,7 @@ extension AppModel {
     func closePanelMenu() { if panelMenus.open != nil { keepingStop { panelMenus.open = nil } } }
     /// Esc: as `closePanelMenu`, but the Repeat menu's held custom steps are dropped, not written.
     func cancelPanelMenu() {
-        if panelMenus.open == .repeats { heldRule = nil }
+        if panelMenus.open == .repeats { edits.heldRule = nil }
         closePanelMenu()
     }
 
@@ -178,100 +172,6 @@ extension AppModel {
     /// Moves the keyboard to an editor field.
     func focusEditorField(_ f: PanelFocus) { panelMenus.focusRequest = f; panelMenus.focusTick += 1 }
 
-    // MARK: Unsent changes
-
-    var selectedUnsent: UnsentEdit? { selectedEventID.flatMap { panelState.unsent[$0] } }
-
-    /// Called by `updateSelected`: keeps a change to the shared fields in the editor until it is sent. My own fields (reminders,
-    /// colour, calendar, reply) are written at once, under the held change. Returns false when the change is not held.
-    func holdUnsent(before: CalendarEvent, after e: CalendarEvent) -> Bool {
-        let held = panelState.unsent[e.id]
-        guard held != nil || (buffersUpdates(e) && EditorRows.sharedChanged(before, e)) else { return false }
-        let base = held?.base ?? before
-        let mine = EditorRows.personal(of: e, onto: base)
-        // while a send is on the way, even an edit back to the base stays held: it must win over what was sent
-        let keep = EditorRows.sharedChanged(base, e) || panelState.sending.contains(e.id)
-        panelState.unsent[e.id] = keep ? UnsentEdit(base: mine, edited: e) : nil
-        if mine != base {
-            flushPendingEdit()
-            // onto the store's copy: its shared fields may be newer than the base (a send on the way, a change from Google)
-            let times = [base.start, base.end, e.start, e.end]
-            let near = DateInterval(start: times.min()!.addingTimeInterval(-86400), end: times.max()!.addingTimeInterval(86400))
-            commit(EditorRows.personal(of: e, onto: store.events(in: near).first { $0.id == e.id } ?? base), span: .this, old: nil)
-        } else {
-            reload()
-        }
-        return true
-    }
-
-    /// Send update (notify) or Save without sending: the held change goes to the store (a repeating event asks which occurrences first).
-    func sendUnsent(notify: Bool) {
-        guard let id = selectedEventID else { return }
-        closePanelMenu()
-        commitFields()
-        if let u = panelState.unsent[id], u.base.recurrence != u.edited.recurrence
-            ? askRuleSpan(base: u.base, edited: u.edited, notify: notify) : askSpan(base: u.base, edited: u.edited, old: nil, notify: notify) { return }
-        sendUnsent(id, notify: notify)
-    }
-
-    /// Writes one held change. The hold is cleared, and "Update sent" shown, only once the store took it (Google: once Google
-    /// answered). A failed write keeps the edits and says why. Returns false when the write could not start.
-    @discardableResult
-    func sendUnsent(_ id: String, span: EditSpan = .this, notify: Bool) -> Bool {
-        guard let u = panelState.unsent[id] else { return false }
-        if panelState.sending.contains(id) { return true }       // on the way: its answer comes
-        panelState.sending.insert(id)
-        // a new rule without a question (no occurrence before this one, or quit) goes to the whole series
-        let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
-        do {
-            try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self, was = math] why in
-                guard let self, case let u = u.keepingDay(self.math, from: was) else { return }      // the Mac may be in another time zone by now
-                self.panelState.sending.remove(id)
-                if let why {
-                    self.showToast("\(why.hasSuffix(".") ? String(why.dropLast()) : why). Your changes are kept.")
-                    if let now = self.panelState.unsent[id], !EditorRows.sharedChanged(now.base, now.edited) { self.panelState.unsent[id] = nil }
-                } else if let now = self.panelState.unsent[id], now.edited != u.edited {
-                    // edited again while it was on the way: what was sent is the new base
-                    let sent = EditorRows.personal(of: now.base, onto: u.edited)
-                    self.panelState.unsent[id] = EditorRows.sharedChanged(sent, now.edited) ? UnsentEdit(base: sent, edited: now.edited) : nil
-                } else {
-                    self.panelState.unsent[id] = nil
-                }
-                self.storeChanged()
-                if why == nil { self.showToast(notify ? "Update sent" : "Saved without sending") }
-            }
-        } catch {
-            Log.error(.ui, "send held change failed", .id(id), .span(span), .error(error))
-            panelState.sending.remove(id)
-            showToast("Could not save event. Your changes are kept.")
-            return false
-        }
-        return true
-    }
-
-    /// Every held change, for the quit dialog. Returns false when one of them could not be started. Quit then waits up to 10 s
-    /// for Google's answers, and a refused one keeps the app open (`AppDelegate.afterWrites`).
-    @discardableResult
-    func sendAllUnsent(notify: Bool) -> Bool {
-        Array(panelState.unsent.keys).sorted().reduce(true) { ok, id in sendUnsent(id, notify: notify) && ok }
-    }
-
-    /// Discard: the event goes back to what the store has.
-    func discardUnsent() {
-        guard let id = selectedEventID, panelState.unsent[id] != nil else { return }
-        closePanelMenu()
-        panelState.unsent[id] = nil
-        storeChanged()
-    }
-
-    /// ⌘↩: send the held change, or save (and invite) the event being created.
-    func sendShortcut() -> Bool {
-        commitFields()
-        if selectedUnsent != nil { sendUnsent(notify: true); return true }
-        if isDraftOpen { saveDraft(notify: true); return true }
-        return false
-    }
-
     // MARK: Delete a repeating event
 
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
@@ -284,9 +184,9 @@ extension AppModel {
     /// An edit asks about the occurrence where it was, not where the held change put it.
     /// Asked once per dialog, then kept until the overlay changes.
     func spanChoices(_ id: String) -> [SpanChoice] {
-        if let r = recurringEdit, r.rule, r.edited.id == id { return [.cancel, .future, .all] }
+        if let r = edits.recurringEdit, r.rule, r.edited.id == id { return [.cancel, .future, .all] }
         if let c = spanChoicesCache, c.id == id { return c.choices }
-        let e = recurringEdit.flatMap { $0.base.id == id ? $0.base : nil } ?? event(id: id)
+        let e = edits.recurringEdit.flatMap { $0.base.id == id ? $0.base : nil } ?? event(id: id)
         let following = e.map(deleteOffersFollowing) ?? false
         let choices: [SpanChoice] = following ? [.cancel, .all, .future, .this] : [.cancel, .all, .this]
         spanChoicesCache = (id, choices)
@@ -303,59 +203,7 @@ extension AppModel {
 
     /// Return (or a click) on one of the recurring-delete dialog's buttons.
     func chooseDelete(_ id: String, _ choice: SpanChoice) {
-        switch choice {
-        case .cancel: closeOverlay()
-        case .all: deleteRecurring(id, span: .all, notify: deleteNotify)
-        case .future: deleteRecurring(id, span: .future, notify: deleteNotify)
-        case .this: deleteRecurring(id, span: .this, notify: deleteNotify)
-        }
-    }
-
-    // MARK: Edit a repeating event
-
-    /// A move or resize from the grid or the keyboard: a repeating event asks which occurrences first.
-    func commitMove(_ e: CalendarEvent, old: CalendarEvent) {
-        if askSpan(base: old, edited: e, old: old, notify: nil) { return }
-        commit(e, span: .this, old: old)
-    }
-
-    /// A changed time of a repeating event (not the event being created) waits for the recurring-edit dialog. Returns false
-    /// when nothing is asked. `old`: undo goes back to it (this occurrence only). `notify`: the held change of an event with guests.
-    func askSpan(base: CalendarEvent, edited: CalendarEvent, old: CalendarEvent?, notify: Bool?) -> Bool {
-        guard draft?.id != edited.id, store.repeats(base) else { return false }
-        let timeChanged = base.start != edited.start || base.end != edited.end || base.isAllDay != edited.isAllDay
-        guard timeChanged || notify != nil else { return false }
-        flushPendingEdit()
-        recurringEdit = RecurringEdit(base: base, edited: edited, old: old, notify: notify)
-        spanChoice = .this
-        overlay = .editRecurring(edited.id)
-        reload()
-        return true
-    }
-
-    /// Return (or a click) on one of the recurring-edit dialog's buttons. Cancel puts the event back where it was (a held change
-    /// of an event with guests stays held).
-    func chooseEdit(_ id: String, _ choice: SpanChoice) {
-        guard let r = recurringEdit, r.edited.id == id else { overlay = nil; return }
-        if choice == .cancel { overlay = nil; return }   // the overlay's didSet drops the held change
-        recurringEdit = nil
-        overlay = nil
-        let span: EditSpan
-        switch choice {
-        case .cancel: return
-        case .all: span = .all
-        case .future: span = .future
-        case .this: span = .this
-        }
-        if r.rule && r.notify == nil { saveRecurrence(r.edited, before: r.base, span: span); return }
-        if let notify = r.notify {
-            sendUnsent(id, span: span, notify: notify)
-        } else if span == .this {
-            commit(r.edited, span: .this, old: r.old)
-        } else {
-            // undo moves one occurrence back: not offered for a change to several
-            do { _ = try store.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { Log.error(.ui, "save event failed", .id(id), .span(span), .error(error)); showToast("Could not save event"); storeChanged() }
-        }
+        if let span = choice.span { deleteRecurring(id, span: span, notify: deleteNotify) } else { closeOverlay() }
     }
 
     /// The recurring-delete dialog of an event with guests: `notify` says whether guests get the cancellation email.
@@ -440,7 +288,7 @@ extension AppModel {
     func addMeet() {
         closePanelMenu()
         guard let e = selectedEvent else { return }
-        if isDraftOpen { panelState.newMeet.insert(e.id); reload(); return }
+        if isDraftOpen { edits.newMeet.insert(e.id); reload(); return }
         updateSelected { $0.conferencing = newMeetLink(e) }
     }
 
@@ -471,7 +319,7 @@ extension AppModel {
 
     func removeCall() {
         guard let e = selectedEvent else { return }
-        panelState.newMeet.remove(e.id)
+        edits.newMeet.remove(e.id)
         updateSelected { $0 = withoutCall($0) }
         reload()
     }
@@ -544,22 +392,12 @@ extension PanelText {
     }
 }
 
-/// A change to a repeating event that waits for the recurring-edit dialog: `base` is what the store has, `edited` the change.
-struct RecurringEdit: Equatable {
-    var base: CalendarEvent
-    var edited: CalendarEvent
-    /// Undo goes back to it ("This event" only); nil for a change from the editor.
-    var old: CalendarEvent?
-    /// The held change of an event with guests: Send update (true) or Save without sending (false). Nil: no guests to tell.
-    var notify: Bool?
-    /// A new repeat rule (v21 `scope: ask`): the dialog offers All events and This and following only.
-    var rule = false
-}
-
 /// A button of the recurring-delete and recurring-edit dialogs.
 enum SpanChoice: Equatable {
     case cancel, all, future, this
     var title: String {
         switch self { case .cancel: "Cancel"; case .all: "All events"; case .future: "This and following"; case .this: "This event" }
     }
+    /// Nil: Cancel.
+    var span: EditSpan? { switch self { case .cancel: nil; case .all: .all; case .future: .future; case .this: .this } }
 }

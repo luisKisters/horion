@@ -135,13 +135,13 @@ struct ModelBehaviourTests {
         #expect(m.store.series(of: ev).first { $0.id == ev.id }?.start == ev.start)
         #expect(m.spanChoices(ev.id) == [.cancel, .all, .future, .this])
         m.closeOverlay()                                    // Esc: back where it was
-        #expect(m.recurringEdit == nil && m.event(id: ev.id)?.start == ev.start)
+        #expect(m.edits.recurringEdit == nil && m.event(id: ev.id)?.start == ev.start)
         m.nudgeSelected(dx: 0, dy: 4)
         m.chooseEdit(ev.id, .future)
         let starts = Dictionary(uniqueKeysWithValues: m.store.series(of: ev).map { ($0.id, $0.start) })
         #expect(starts[prev.id] == prev.start)
         #expect(starts[ev.id] == ev.start.addingTimeInterval(3600) && starts[next.id] == next.start.addingTimeInterval(3600))
-        #expect(m.overlay == nil && m.recurringEdit == nil)
+        #expect(m.overlay == nil && m.edits.recurringEdit == nil)
     }
     @Test func movingOneOccurrenceKeepsUndo() {
         let m = makeModel()

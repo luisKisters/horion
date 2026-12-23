@@ -231,7 +231,7 @@ struct PanelPickerTests {
         #expect(m.selectedEvent?.recurrence?.until != nil)
         #expect(m.store.series(of: m.selectedEvent!).count > 50, "the steps are held while the menu is open")
         // Return writes the steps (Esc would drop them: RepeatFollowUpTests)
-        #expect(key(m, "\r", ShortcutResolver.keyReturn) && m.panelMenus.open == nil && m.heldRule == nil)
+        #expect(key(m, "\r", ShortcutResolver.keyReturn) && m.panelMenus.open == nil && m.edits.heldRule == nil)
         let ended = m.store.series(of: m.selectedEvent!)
         #expect((4...5).contains(ended.count), "every 2 weeks for 2 months")
 
@@ -258,7 +258,7 @@ struct PanelPickerTests {
         m.openRepeatMenu()
         m.setSelectedRecurrence(RepeatRules.rule(.daily, start: wg.start, math: m.math))
         // v21 `scope: ask`: the new rule waits for All events or This and following
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.panelMenus.open == nil)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.panelMenus.open == nil)
         #expect(m.spanChoices(wg.id) == [.cancel, .future, .all] && m.spanChoice == .all)
         #expect(m.store.series(of: wg).allSatisfy { $0.recurrence == wg.recurrence }, "nothing is saved before the choice")
         m.chooseEdit(wg.id, .cancel)
@@ -304,7 +304,7 @@ struct PanelPickerTests {
         let until = try #require(m.selectedEvent?.recurrence?.until)
         m.closePanelMenu()
         // one question for all the steps, then one write
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.heldRule == nil)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.edits.heldRule == nil)
         m.chooseEdit(wg.id, .all)
         #expect(demo.notices.count == notices + 1 && m.selectedEvent?.recurrence?.until == until)
     }
@@ -316,8 +316,8 @@ struct PanelPickerTests {
         m.stepCustomRepeat("rep:every", by: 1)
         m.pickRepeat(RepeatRules.rule(.daily, start: wg.start, math: m.math))
         // one question, about the daily rule (the base is the stored weekly one)
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.edited.recurrence?.frequency == .daily)
-        #expect(m.recurringEdit?.base.recurrence == wg.recurrence && m.heldRule == nil)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.edited.recurrence?.frequency == .daily)
+        #expect(m.edits.recurringEdit?.base.recurrence == wg.recurrence && m.edits.heldRule == nil)
     }
 
     @Test func everyPanelMenuOpensLeftOfThePanel() {

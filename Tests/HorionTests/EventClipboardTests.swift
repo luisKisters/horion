@@ -31,12 +31,12 @@ struct EventClipboardTests {
         m.duplicateEvent(e)
         let id = try #require(m.selectedEventID), copy = try #require(all(m, "Flat dinner").first { $0.id == id })
         #expect(copy.attendees.isEmpty && store.notices.allSatisfy { !$0.notify })
-        let held = try #require(m.panelState.unsent[id]).edited
+        let held = try #require(m.edits.unsent[id]).edited
         #expect(held.iAmOrganizer && Set(held.attendees.map(\.email)) == Set(e.attendees.map(\.email)))
         #expect(held.attendees.filter { !$0.isMe }.allSatisfy { $0.status == .needsAction })
         #expect(copy.conferencing != e.conferencing, "a Meet link belongs to one event")
         m.undo()
-        #expect(m.panelState.unsent.isEmpty && all(m, "Flat dinner").count == 1)
+        #expect(m.edits.unsent.isEmpty && all(m, "Flat dinner").count == 1)
     }
 
     @Test func aCopyOfASeriesIsOneEvent() throws {
@@ -113,9 +113,9 @@ struct EventClipboardTests {
     @Test func aRefusedCopyLeavesNothingHeld() throws {
         let m = makeModelV4()
         m.duplicateEvent(try find(m, "Flat dinner"))
-        let id = try #require(m.selectedEventID), copy = try #require(m.panelState.unsent[id]).base
+        let id = try #require(m.selectedEventID), copy = try #require(m.edits.unsent[id]).base
         m.restoreDraft(copy, was: id)
-        #expect(m.panelState.unsent.isEmpty && m.draft?.title == "Flat dinner" && m.draft?.attendees.isEmpty == true)
+        #expect(m.edits.unsent.isEmpty && m.draft?.title == "Flat dinner" && m.draft?.attendees.isEmpty == true)
     }
 
     /// Delete, then undo: the copy is back as it was saved, without guests who were never invited.
@@ -125,7 +125,7 @@ struct EventClipboardTests {
         m.duplicateEvent(e)
         let id = try #require(m.selectedEventID)
         m.deleteWithGuests(id, notify: false)
-        #expect(m.panelState.unsent.isEmpty && all(m, "Flat dinner").count == 1)
+        #expect(m.edits.unsent.isEmpty && all(m, "Flat dinner").count == 1)
         m.undo()
         #expect(all(m, "Flat dinner").first { $0.id != e.id }?.attendees.isEmpty == true)
     }

@@ -88,7 +88,7 @@ extension AppModel {
     private func canMove(_ e: CalendarEvent, to c: CalendarInfo) -> Bool {
         c.isWritable && (c.id == e.calendarID
             || (!EditorRows.hasGuests(e) || store.canEditParticipants(calendarID: c.id) || !store.canEditParticipants(calendarID: e.calendarID))
-            && (!panelState.newMeet.contains(e.id) || store.canCreateMeetLinks(calendarID: c.id)))
+            && (!edits.newMeet.contains(e.id) || store.canCreateMeetLinks(calendarID: c.id)))
     }
 
     /// The "…" menu: what is rare or has a good default, each with its value now, and what is done with the whole event.
@@ -110,11 +110,11 @@ extension AppModel {
         c.append(opens(.visibility, "Visibility", PanelText.visibility(e.visibility)))
         c.append(opens(.reminders, "Reminder", e.reminders.isEmpty ? "None" : e.reminders.count == 1 ? Reminders.label(e.reminders[0]) : "\(e.reminders.count) set"))
         c.append(opens(.color, "Colour", EventColors.google.first { $0.hex == e.colorHex?.uppercased() }?.name ?? (e.colorHex == nil ? "Calendar" : "Custom")))
-        if panelState.unsent[e.id] != nil {
+        if edits.unsent[e.id] != nil {
             c.append(PanelMenuChoice(key: "more:discard", title: "Discard changes", separated: true) { [weak self] in self?.discardUnsent() })
         }
         c.append(PanelMenuChoice(key: "more:delete", title: saved ? "Delete event" : "Discard event", value: saved ? "\u{232B}" : nil,
-                                 separated: panelState.unsent[e.id] == nil, danger: true) { [weak self] in self?.requestDeleteSelected() })
+                                 separated: edits.unsent[e.id] == nil, danger: true) { [weak self] in self?.requestDeleteSelected() })
         return c
     }
 

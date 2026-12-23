@@ -15,7 +15,7 @@ extension AppModel {
     func settleDraft() {
         if isDraftOpen { commitFields() }
         guard let d = draft else { return }
-        if EditorRows.isEmpty(d, newMeet: panelState.newMeet.contains(d.id)) { discardDraft() } else { submitDraft() }
+        if EditorRows.isEmpty(d, newMeet: edits.newMeet.contains(d.id)) { discardDraft() } else { submitDraft() }
     }
 
     /// Return in the title, or Save: with guests the question comes first.

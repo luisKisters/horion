@@ -17,7 +17,7 @@ struct PanelFixTests {
     @Test func theDraftIsOnlyWrittenWhenSaved() {
         let m = makeModel()
         let e = draft(m)
-        #expect(!inStore(m, e.id) && m.undoStack.isEmpty)
+        #expect(!inStore(m, e.id) && m.edits.undoStack.isEmpty)
         #expect(m.event(id: e.id) == e && m.selectedEvent == e)
         #expect(m.layout.timed[3].contains { $0.event.id == e.id })
         m.updateSelected { $0.title = "Lunch" }
@@ -57,7 +57,7 @@ struct PanelFixTests {
         m.updateSelected { $0.title = "Lunch" }
         let reloads = m.reloadCount
         m.discardDraft()
-        #expect(!inStore(m, e.id) && m.undoStack.isEmpty && m.event(id: e.id) == nil)
+        #expect(!inStore(m, e.id) && m.edits.undoStack.isEmpty && m.event(id: e.id) == nil)
         #expect(m.reloadCount == reloads + 1)          // a redraw, no store change
         #expect(m.layout.timed[3].allSatisfy { $0.event.id != e.id })
     }
@@ -103,7 +103,7 @@ struct PanelFixTests {
         let e = draft(m)
         m.updateSelected { $0.title = "   " }
         m.gridDismiss()
-        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.undoStack.isEmpty)
+        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.edits.undoStack.isEmpty)
     }
 
     @Test func selectingAnotherEventSettlesTheDraft() {

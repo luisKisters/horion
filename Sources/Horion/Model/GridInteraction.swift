@@ -61,6 +61,20 @@ struct GridPress {
 }
 
 extension AppModel {
+    struct DragPreview: Equatable {
+        enum Kind { case create, move, resize }
+        var kind: Kind
+        var eventID: String?
+        var day: Date
+        var startMinute: Int
+        var endMinute: Int
+        /// ⌥ is down while moving: the event stays and a copy goes to the new place.
+        var copies = false
+        /// Over the all-day lane: the event becomes (or stays) an all-day event there. `grabbed` is the day it was taken by.
+        var allDay = false
+        var grabbed: Date?
+    }
+
     func hitTest(_ p: CGPoint) -> GridHit? {
         let g = gridGeometry
         guard p.x >= 0, p.y >= 0, g.dayWidth > 0 else { return nil }
@@ -202,7 +216,7 @@ extension AppModel {
             guard case .event(_, let d0, let s0, let e0, _) = pr.hit else { return }
             if prev.kind == .move && (prev.allDay || old.isAllDay) {
                 e = dropped(old, prev)
-                if e.isAllDay && !old.isAllDay { panelState.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
+                if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
             } else if prev.kind == .move {
                 // Move by the drag delta, measured from the segment that was grabbed: a multi-day event dragged by its
                 // second-day segment must keep its own start instead of snapping the start to the new position.
@@ -260,7 +274,7 @@ extension AppModel {
 
     /// How long an all-day event is when it gets a time: as long as it was before it was made all-day.
     private func timedMinutes(_ id: String) -> Int {
-        panelState.timedBefore[id].map { max(GridGeometry.snap, Int($0.duration / 60)) } ?? settings.defaultDurationMinutes
+        edits.timedBefore[id].map { max(GridGeometry.snap, Int($0.duration / 60)) } ?? settings.defaultDurationMinutes
     }
 
     static let edgeZone = 32.0

@@ -44,6 +44,12 @@ extension AppModel {
         }
     }
 
+    func resignTextFocus() {
+        blurTick += 1
+        guard NSApp != nil else { return }      // unit tests run without an application object
+        for w in NSApp.windows where w.firstResponder is NSText { w.makeFirstResponder(nil) }
+    }
+
     /// The text field behind the window's field editor, which all fields share.
     static func fieldWithKeyboard(in window: NSWindow?) -> ObjectIdentifier? {
         guard let t = window?.firstResponder as? NSText else { return nil }

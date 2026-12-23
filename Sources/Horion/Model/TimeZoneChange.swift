@@ -17,7 +17,6 @@ extension AppModel {
 
     /// The model's own dates that mean a day, not a moment, and the all-day events it holds: the same day in the new zone.
     func keepDays(from old: CalendarMath, in m: CalendarMath) {
-        func same(_ e: CalendarEvent) -> CalendarEvent { m.keepingDay(e, from: old) }
         anchor = m.keepingDay(anchor, from: old)
         if let p = chromeState.searchReturn { chromeState.searchReturn?.anchor = m.keepingDay(p.anchor, from: old) }      // Esc in the search goes back there
         miniMonth = m.keepingDay(miniMonth, from: old)
@@ -25,14 +24,7 @@ extension AppModel {
         panelMenus.pickDay = panelMenus.pickDay.map { m.keepingDay($0, from: old) }
         panelMenus.pickMonth = panelMenus.pickMonth.map { m.keepingDay($0, from: old) }
         services.google.zone = m.timeZone
-        draft = draft.map(same)
-        panelState.unsent = panelState.unsent.mapValues { $0.keepingDay(m, from: old) }
-        if let r = recurringEdit { recurringEdit?.base = same(r.base); recurringEdit?.edited = same(r.edited); recurringEdit?.old = r.old.map(same) }
-        if let c = panelState.copied { panelState.copied?.event = same(c.event) }
-        undoStack.map(same)
+        edits.keepDays(from: old, in: m)
+        if let c = panelState.copied { panelState.copied?.event = m.keepingDay(c.event, from: old) }
     }
-}
-
-extension UnsentEdit {
-    func keepingDay(_ m: CalendarMath, from old: CalendarMath) -> UnsentEdit { UnsentEdit(base: m.keepingDay(base, from: old), edited: m.keepingDay(edited, from: old)) }
 }

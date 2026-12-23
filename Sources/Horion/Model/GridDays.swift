@@ -68,7 +68,7 @@ extension AppModel {
     /// edits as the editor holds them. The draft is not in it.
     func shownEvents(in range: DateInterval) -> [CalendarEvent] {
         var list = index.events(in: range)
-        let held = panelState.unsent.values.map(\.edited) + [recurringEdit?.edited, pendingEdit?.event].compactMap { $0 }
+        let held = edits.unsent.values.map(\.edited) + [edits.recurringEdit?.edited, edits.pendingEdit?.event].compactMap { $0 }
         for e in held {
             if let i = list.firstIndex(where: { $0.id == e.id }) { list[i] = e } else if index.event(id: e.id) != nil { list.append(e) }
         }
