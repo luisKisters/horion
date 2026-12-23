@@ -133,6 +133,8 @@ final class AppModel {
     @ObservationIgnored var opened: CalendarEvent?
     /// Our own write is running: `keepOpen` says which event stays open.
     @ObservationIgnored var isWriting = false
+    /// The open event gets another id and is still the same one (`stayOpen`).
+    @ObservationIgnored var isRenaming = false
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
 

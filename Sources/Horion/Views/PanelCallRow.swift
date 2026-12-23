@@ -26,7 +26,7 @@ struct PanelCallRow: View {
                     CopyLinkButton { model.copyCallLink(e) }
                 }
                 if let call {
-                    JoinButton(call: call) { model.joinCall(e) }.panelStop(.join, inset: -3)
+                    JoinButton(call: call, hasKey: true) { model.joinCall(e) }.panelStop(.join, inset: -3)
                 }
             } else if let gone, model.panelMenus.opened != .call {
                 line {

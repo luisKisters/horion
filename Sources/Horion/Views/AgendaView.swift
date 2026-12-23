@@ -91,7 +91,7 @@ struct AgendaCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let call { JoinButton(call: call) { model.joinCall(event) } }
+            if let call { JoinButton(call: call, hasKey: model.hasJoinKey(event)) { model.joinCall(event) } }
         }
         .padding(Space.m)
         .card(hot: hover)

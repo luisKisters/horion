@@ -13,7 +13,7 @@ struct RightPanelView: View {
         let held = model.dragPreview?.copies == false ? model.heldEvent : nil
         let e = held?.id == model.selectedEventID ? held : model.selectedEvent
         let searching = model.columnSearching
-        let key = e.map { "d:\($0.id)" } ?? (searching ? "search" : "agenda")
+        let key = e != nil ? "d:\(model.panelState.visit)" : (searching ? "search" : "agenda")
         VStack(spacing: 0) {
             HStack(spacing: Space.xs) {
                 ColumnSearchField()

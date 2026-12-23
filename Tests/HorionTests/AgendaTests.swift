@@ -38,6 +38,13 @@ struct AgendaTests {
         #expect(m.leadCallEvent?.title == "Review")
     }
 
+    @Test func onlyTheCallThatTheKeyJoinsShowsTheKey() {
+        let m = makeModelV4(), call = { (e: inout CalendarEvent) in e.conferencing = "https://meet.google.com/abc-defg-hij" }
+        m.refreshPanelToday([event("Meeting", -50, 60, call), event("Focus", -20, 60), event("Review", 10, 30, call)])
+        let t = m.panelState.today
+        #expect(t.live?.title == "Focus" && t.next.map(m.hasJoinKey) == false && t.alsoLive.map(m.hasJoinKey) == [true])
+    }
+
     @Test func aShortMeetingIsNextAShortTaskIsNot() {
         let list = [event("Pill", 10, 5), event("Standup", 20, 15) { $0.conferencing = "https://meet.google.com/abc-defg-hij" }, event("Lunch", 60, 60)]
         let t = PanelToday.build(list, now: now, math: math)

@@ -140,7 +140,7 @@ extension AppModel {
         guard let m = fieldPicker(f), panelMenus.open == m else { return }
         panelMenus.picking = false
         if m.isMonth {
-            if let e = selectedEvent, let d = PanelText.parseDay(text, now: now, event: e.start, math: math) { showPickDay(math.startOfDay(d)) }
+            if let e = selectedEvent, let d = typedDay(text, m, e) { showPickDay(math.startOfDay(d)) }
             return
         }
         let list = timeChoices(m)

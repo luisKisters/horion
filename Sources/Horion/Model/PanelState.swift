@@ -9,6 +9,8 @@ struct PanelState: Equatable {
     /// The copied event (⌘C) and the pasteboard's change count then; nil in runs without a pasteboard.
     struct Copied: Equatable { var event: CalendarEvent; var change: Int? }
     var copied: Copied?
+    /// Counts up when the column shows something else. The panel is drawn anew then, but not when its event only gets another id.
+    var visit = 0
     /// The title was edited since the last focus request: later focus nudges must not select what was typed.
     var titleTyped = false
     /// The day and time that Esc refused: not offered again while the title still says the same.
@@ -154,7 +156,7 @@ extension AppModel {
     /// `minutes`: over 1440 is the next day already (the end list).
     func endDate(_ e: CalendarEvent, _ minutes: Int) -> Date? {
         let from = math.minutesSinceMidnight(e.start), last = lastDay(e), next = minutes < from ? minutes + 1440 : minutes
-        if last.isLong { let end = math.date(on: last.day, minutes: minutes); return end > e.start ? end : nil }
+        if last.isLong { let end = math.date(on: last.day, minutes: minutes == 0 ? 1440 : minutes); return end > e.start ? end : nil }
         guard next > from, next <= 1440 || last.day > e.start || next - from <= 12 * 60 else { return nil }
         return math.date(on: e.start, minutes: next)
     }
@@ -174,17 +176,21 @@ extension AppModel {
 
     /// Moves the event to another day, times unchanged. Returns false when the text is not a date.
     func setSelectedDay(_ text: String) -> Bool {
-        guard let e = selectedEvent, let d = PanelText.parseDay(text, now: now, event: e.start, math: math) else { return false }
+        guard let e = selectedEvent, let d = typedDay(text, .datePicker, e) else { return false }
         setSelectedDate(d)
         return true
     }
 
     /// The last day of an all-day event, as typed. Returns false when the text is not a date, or a day before the first one.
     func setSelectedLastDay(_ text: String) -> Bool {
-        guard let e = selectedEvent else { return false }
-        // "fri" is the Friday after the first day, not after today
+        selectedEvent.flatMap { typedDay(text, .lastDay, $0) }.map(setSelectedLastDay) ?? false
+    }
+
+    /// The day a date field's text means, for the field and for the small month under it.
+    func typedDay(_ text: String, _ m: PanelMenu, _ e: CalendarEvent) -> Date? {
+        // as the last day "fri" is the Friday after the first day, not after today
         let weekday = text.range(of: #"^\s*(mon|tue|wed|thu|fri|sat|sun|die|mit|don|fre|sam|son)\p{L}*\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
-        return PanelText.parseDay(text, now: weekday ? e.start : now, event: e.start, math: math).map(setSelectedLastDay) ?? false
+        return PanelText.parseDay(text, now: m == .lastDay && weekday ? e.start : now, event: e.start, math: math)
     }
 
     /// The first day stays. The end is the midnight after the last day.
@@ -228,13 +234,18 @@ extension AppModel {
         updateSelected { ev in
             ev.isAllDay = on
             let day = math.startOfDay(ev.start)
-            if on { ev.start = day; ev.end = math.addDays(day, 1) }
+            // a night (22:00 to 02:00) is one day
+            let was = lastDay(e)
+            if on { ev.start = day; ev.end = math.addDays(was.isLong ? was.day : day, 1) }
             else if let before, before.duration > 0 {
                 let shift = math.daysBetween(before.start, day)
                 ev.start = math.addDays(before.start, shift); ev.end = math.addDays(before.end, shift)
-                // days added since stay
-                let last = lastDay(e).day
-                if last > day { ev.end = math.date(on: last, minutes: math.minutesSinceMidnight(before.end)) }
+                // days added or taken away since stay so
+                if was.day > day || lastDay(ev).isLong {
+                    let minutes = math.minutesSinceMidnight(before.end)
+                    ev.end = math.date(on: was.day, minutes: minutes == 0 ? 1440 : minutes)
+                    if ev.end <= ev.start { ev.end = ev.start.addingTimeInterval(Double(settings.defaultDurationMinutes) * 60) }
+                }
             } else {
                 ev.start = math.date(on: day, minutes: 9 * 60); ev.end = ev.start.addingTimeInterval(Double(settings.defaultDurationMinutes) * 60)
             }
@@ -275,6 +286,9 @@ extension AppModel {
         let long = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) >= 86400 }
         return ([t.live] + t.alsoLive.reversed().filter { !long($0) } + [t.next] + t.alsoLive.filter(long)).compactMap { $0 }.first { CallLink.parse($0) != nil }
     }
+
+    /// Only this event's Join button shows ⌘J.
+    func hasJoinKey(_ e: CalendarEvent) -> Bool { leadCallEvent?.id == e.id }
 
     /// ⌘J (the hint on the right column's Join buttons): the call of the running event, else of the next one.
     /// False (key not consumed) when neither has a call.

@@ -1,0 +1,8 @@
+- 2026-12-23 | review | high | panel, this Mac's calendars | a new time typed in the panel gave the event a new id, so the panel was drawn anew: the keyboard left it and the next digits changed the view | fixed: yes, with a test. Missed before because the demo calendar keeps its ids, and the test store that changes them has no window
+- 2026-12-23 | review | high | panel, this Mac's calendars | All day on and off lost the time of the event, also for a whole series | fixed: yes, with two tests. Missed before for the same reason
+- 2026-12-23 | review | medium | agenda | every Join button showed Command J, also those of calls it does not join | fixed: yes, with a test
+- 2026-12-23 | review | medium | panel | All day on an event of several days left only the first day | fixed: yes, with a test
+- 2026-12-23 | manual | low | panel | an event until midnight that became all day, got more days and got its hours back ended a day too early | fixed: yes, in the same test
+- 2026-12-23 | review | medium | message, narrow window | the buttons of a long message lay under the column | fixed: yes, looked at in a picture of 900 pt
+- 2026-12-23 | review | low | panel, end fields | 00:00 and a weekday meant another day in the list than for Return | fixed: yes, with a test
+- 2026-12-23 | review | low | event's time zone | nothing opens its list any more, so the code could go | fixed: no, on purpose: it is hidden for the time zone project (HORION-25), and a comment says so again
