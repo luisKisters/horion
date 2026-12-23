@@ -1,4 +1,6 @@
-"""After a search the command menu still takes what is typed, and hides and shows a calendar"""
+"""The command menu takes what is typed after a search, hides and shows a calendar, and starts at its first row under a resting mouse"""
+
+import re
 
 
 def check(app):
@@ -14,3 +16,7 @@ def check(app):
     app.type("show family")
     app.keys("enter")
     app.see(cinema)
+
+    app.click("Lunch, Thu Oct 1, 13:00–14:00")      # the menu opens under the mouse
+    app.keys("escape", "cmd+k", "enter")
+    app.see(re.compile(r"^New event, "))

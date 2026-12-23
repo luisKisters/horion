@@ -1,0 +1,5 @@
+- 2026-12-23 | missed by check | medium | command menu | ⌘K started on the row under the resting mouse, not on the first: Return could run another command | fixed: yes, for all menus the mouse counts only after it moved since the last key. Missed because the checks looked at what was typed, not at the first row; `command-menu` checks it now
+- 2026-12-23 | health check | low | event panel | While an event faded out its title, place and notes already were those of the next event, or empty | fixed: yes
+- 2026-12-23 | health check | low | column | The small month and Calendars popped in and out while the rest of the column faded | fixed: yes
+- 2026-12-23 | health check | low | narrow window | An event on the last days opens under the column that lies over the calendar, so it cannot be seen while it is changed | no: the column over the calendar was designed so; for Luis to decide
+- 2026-12-23 | review | medium | event panel | A field that fades out could have written its text into the event that is open now | fixed: yes, only the open event takes text

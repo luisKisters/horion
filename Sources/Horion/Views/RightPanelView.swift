@@ -40,7 +40,6 @@ struct RightPanelView: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Space.m)
                 }
             }
-            .animation(Motion.base, value: key)
             if let e {
                 if PanelFoot.shows(model, e) { PanelFoot(e: e).transition(.opacity) }
             } else if !searching {
@@ -49,8 +48,10 @@ struct RightPanelView: View {
                     CalendarsRow()
                 }
                 .padding(.horizontal, ColumnDim.pad).padding(.top, Space.s).padding(.bottom, ColumnDim.pad)
+                .transition(.opacity)
             }
         }
+        .animation(Motion.base, value: key)
         .frame(width: PanelMetrics.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.window)
