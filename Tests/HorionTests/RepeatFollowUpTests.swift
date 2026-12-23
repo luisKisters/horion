@@ -343,7 +343,8 @@ struct RepeatFollowUpTests {
         s.loadRecurrence(e)                  // the read waits at the gate
         e.recurrence = Recurrence(frequency: .daily)
         _ = try s.update(e, span: .all, notify: false)
-        while !http.sent.contains(where: { $0.method == "PATCH" }) { try? await Task.sleep(nanoseconds: 2_000_000) }
+        defer { gate.open() }
+        try await waitOnMainLoop("the change is on its way") { http.sent.contains { $0.method == "PATCH" } }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)
@@ -365,7 +366,8 @@ struct RepeatFollowUpTests {
         let body = try JSONEncoder().encode(GEvent(location: "The new flat"))
         _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
         s.sync()
-        while reads() == before || s.isSyncing || s.inFlight > 1 { try? await Task.sleep(nanoseconds: 2_000_000) }
+        defer { gate.open() }
+        try await waitOnMainLoop("the rule was read again") { reads() != before && !s.isSyncing && s.inFlight <= 1 }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)

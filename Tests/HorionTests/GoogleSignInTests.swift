@@ -64,7 +64,7 @@ struct GoogleSignInTests {
         var opened: [URL] = []
         let auth = GoogleAuth(config: config, http: server()) { opened.append($0); return true }
         let signIn = Task { try await auth.signIn() }
-        while opened.isEmpty { await Task.yield() }
+        try await waitOnMainLoop("the page opened") { !opened.isEmpty }
         GoogleAuth.reopenWaiting()
         #expect(opened.count == 2 && opened[0] == opened[1])
         #expect(GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(query(opened[0])["state"] ?? "")")!))
@@ -78,7 +78,7 @@ struct GoogleSignInTests {
         var states: [String] = []
         let auth = GoogleAuth(config: config, http: server()) { states.append(self.query($0)["state"] ?? ""); return true }
         let first = Task { try await auth.signIn() }
-        while states.isEmpty { await Task.yield() }
+        try await waitOnMainLoop("the page opened") { !states.isEmpty }
         let second = Task { try await auth.signIn() }
         await #expect(throws: GoogleAuth.AuthError.cancelled) { try await first.value }
         #expect(!GoogleAuth.handleRedirect(URL(string: "com.googleusercontent.apps.1234-abc:/oauth2redirect?code=C&state=\(states[0])")!))

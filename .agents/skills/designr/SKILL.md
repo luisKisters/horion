@@ -19,7 +19,7 @@ Design in rounds, in one interactive HTML mockup. You make real options. The use
 1. Brief
     - Start from the base mockup: one mockup of the app as it is now (for example `design/current/`). If there is none, make it once from screenshots of the app.
     - Build and run the default branch and take fresh screenshots of the screens you will change. Compare them with the base mockup and fix where they differ. Then make the options on top of the base.
-    - Read the theme code and the locked design file (for example `LOCKED.md`). Use earlier mockups only to see why a decision was made.
+    - Read the theme code and the design system (for example `design/design-system/`). Use earlier mockups only to see why a decision was made.
     - Ask only what changes the work: platform, window size, the screens, references the user likes.
     - Load tasteskill (skill `design-taste-frontend`, tasteskill v2). Write its one-line design read and the three dials. Put them in `READ` in the mockup. If it is not installed, give the install command once and go on: `npx skills add https://github.com/Leonxlnx/taste-skill --skill design-taste-frontend`.
     - Make a list of decisions: each element that has more than one good answer.

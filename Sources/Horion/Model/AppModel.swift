@@ -146,6 +146,8 @@ final class AppModel {
     var gridViewport = CGRect.zero
     var gridScrollY: CGFloat = 0
     var press: GridPress?
+    /// The clock of clicks (a test sets its own).
+    @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var lastClick: (time: TimeInterval, day: Date, minute: Int, id: String?)?
 
     init(store: CalendarStore, options: LaunchOptions, persist: Bool = true, services: Services? = nil) {

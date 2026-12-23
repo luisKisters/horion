@@ -322,4 +322,23 @@ struct TypefaceTests {
         #expect(s.appearance == .light && s.defaultDurationMinutes == 45)
         #expect(!s.showWeekNumbers && s.menuBarDisplay == .titleAndCountdown && s.hourHeight == nil)
     }
+
+    /// HORION-44: a value of another type resets that setting only. Before, it reset all of them, and the next change saved that.
+    @Test func oneUnreadableSettingResetsOnlyItself() throws {
+        var mine = AppSettings()
+        mine.appearance = .light; mine.defaultDurationMinutes = 45; mine.showDeclined = false; mine.defaultCalendarID = "work"; mine.showWeekNumbers = true
+        mine.firstWeekday = 1; mine.hideWeekends = true; mine.secondTimeZone = "Asia/Tokyo"; mine.menuBarDisplay = .icon; mine.hourHeight = 60; mine.remindsOf = .calls
+        mine.notifyOneMinuteBefore = false; mine.showsInvitations = false; mine.calendarShown = ["family": false]; mine.macCalendars = true
+        mine.menuShortcut.on = false; mine.appShortcut.on = false; mine.joinShortcut.on = false
+        func object(_ s: AppSettings) throws -> [String: AnyHashable] { try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: AnyHashable]) }
+        let saved = try object(mine), standard = try object(AppSettings())
+        #expect(saved.count == 18)
+        for key in saved.keys {
+            var broken = saved
+            broken[key] = ["of another": "type"] as [String: String]
+            let got = try object(JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: broken)))
+            #expect(got[key] == standard[key], "\(key) is back to its default")
+            #expect(got.filter { $0.key != key } == saved.filter { $0.key != key }, "\(key) takes no other with it")
+        }
+    }
 }

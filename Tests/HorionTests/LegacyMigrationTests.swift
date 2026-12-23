@@ -33,6 +33,36 @@ struct LegacyMigrationTests {
         LegacyMigration.run(defaults: defaults, oldDomain: ["other": 9], supportDir: dir, tokens: tokens, oldToken: { _ in nil }, removeOldToken: { _ in })
         #expect(defaults.integer(forKey: "other") == 3)
     }
+
+    /// HORION-44: a sign-in that could not be saved is tried again. What was changed in Horion since stays.
+    @Test func whatFailedIsTriedAgain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let suite = dir.appendingPathComponent("settings").path
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let tokens = MemoryTokenStore(), list = TokenListStub(tokens, ["a@example.com", "b@example.com"])
+        var asked: [String] = [], removed: [String] = []
+        func run() {
+            LegacyMigration.run(defaults: defaults, oldDomain: ["other": 3], supportDir: dir, tokens: list,
+                                oldToken: { asked.append($0); return "rt" }, removeOldToken: { removed.append($0) })
+        }
+        tokens.failsSaves = true
+        run()
+        #expect(!defaults.bool(forKey: LegacyMigration.doneKey) && removed.isEmpty, "the old sign-in stays")
+        // the user goes on: one setting changes, and one account is connected again by hand
+        defaults.set(4, forKey: "other")
+        tokens.failsSaves = false
+        tokens.save(refreshToken: "new", for: "b@example.com")
+        run()
+        #expect(tokens.refreshToken(for: "a@example.com") == "rt" && tokens.refreshToken(for: "b@example.com") == "new")
+        #expect(removed == ["a@example.com", "b@example.com"] && defaults.bool(forKey: LegacyMigration.doneKey))
+        #expect(defaults.integer(forKey: "other") == 4)
+        asked = []
+        run()
+        #expect(asked.isEmpty, "done: not again")
+    }
 }
 
 /// Reports the migrated account list (in the app it comes from the copied defaults) and stores into a MemoryTokenStore.

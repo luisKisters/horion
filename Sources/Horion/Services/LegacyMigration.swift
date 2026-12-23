@@ -12,7 +12,8 @@ enum LegacyMigration {
     /// Defaults keys whose name carried the old prefix.
     static let renamedKeys = ["calendr.settings.v2": AppSettings.key]
 
-    /// Runs once per user; later launches return straight away.
+    /// Runs until it worked once per user; later launches return straight away. A sign-in that was not saved is tried again at the next
+    /// launch. The cache folder is not: Horion has read the events anew by then.
     static func run(defaults: UserDefaults = .standard,
                     oldDomain: [String: Any]? = UserDefaults.standard.persistentDomain(forName: oldBundleID),
                     supportDir: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
@@ -20,9 +21,11 @@ enum LegacyMigration {
                     oldToken: (String) -> String? = KeychainTokenStore(service: oldKeychainService).refreshToken,
                     removeOldToken: (String) -> Void = KeychainTokenStore(service: oldKeychainService).deleteToken) {
         guard !defaults.bool(forKey: doneKey) else { return }
-        defer { defaults.set(true, forKey: doneKey) }
         var keys = 0, moved = 0, failed = 0, folder = false
-        defer { Log.notice(.migration, "calendr migration done", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder)) }
+        defer {
+            if failed == 0 { defaults.set(true, forKey: doneKey) }
+            Log.notice(.migration, failed == 0 ? "calendr migration done" : "calendr migration not complete", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder))
+        }
 
         // 1. defaults: copy what the new domain does not have yet
         for (k, v) in oldDomain ?? [:] {
@@ -31,7 +34,9 @@ enum LegacyMigration {
         }
 
         // 2. Keychain: re-save each account's refresh token under the new service (macOS may ask once to allow access)
-        for email in tokens.emails() where tokens.refreshToken(for: email) == nil {
+        for email in tokens.emails() {
+            // connected again meanwhile: the old one has no use
+            if tokens.refreshToken(for: email) != nil { removeOldToken(email); continue }
             guard let rt = oldToken(email) else { continue }
             guard tokens.save(refreshToken: rt, for: email) else { failed += 1; Log.error(.migration, "calendr token not saved", .id(email)); continue }
             removeOldToken(email); moved += 1
