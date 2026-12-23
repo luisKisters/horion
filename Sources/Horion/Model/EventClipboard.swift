@@ -20,6 +20,19 @@ extension AppModel {
         return true
     }
 
+    /// ⇧⌘C: when I am free on the days on screen, from now on, as text for a mail. In month view the days of that month.
+    func copyFreeTimes() {
+        let days = viewMode == .month ? visibleDays.filter { math.isSameMonth($0, visibleStart) } : visibleDays
+        guard let first = days.first, let last = days.last else { return }
+        guard days.allSatisfy(index.isLoaded) else { showToast("These days are still loading. Try again in a moment."); return }
+        let others = notMine
+        let events = (shownEvents(in: DateInterval(start: first, end: math.addDays(last, 1))) + [draft].compactMap { $0 }).filter { !others.contains($0.calendarID) }
+        let lines = FreeTimes.lines(days, events: events, now: now, fmt: fmt)
+        guard !lines.isEmpty else { showToast("No free time on these days"); return }
+        copyToPasteboard(lines.joined(separator: "\n"))
+        showToast("Copied the free times of \(lines.count == 1 ? "1 day" : "\(lines.count) days")")
+    }
+
     /// ⌘X: copied, then deleted as ⌫ does it (a series and an event with guests still ask).
     @discardableResult
     func cutEvent(_ e: CalendarEvent? = nil) -> Bool {

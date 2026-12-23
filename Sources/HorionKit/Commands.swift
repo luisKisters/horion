@@ -5,7 +5,7 @@ public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
     case viewDay, viewWeek, viewMonth, days2, days3, days4, days5, days6, days7, days8, days9
     case toggleRightColumn, switchAppearance, toggleWeekends
-    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts
+    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts, copyFreeTimes
 
     /// The number of days of "Show 3 days"; 0 for every other command.
     public var days: Int { rawValue.hasPrefix("days") ? Int(rawValue.dropFirst(4)) ?? 0 : 0 }
@@ -33,6 +33,7 @@ public enum CommandID: String, CaseIterable, Sendable {
         case .deleteSelected: .deleteSelection
         case .settings: .settings
         case .shortcuts: .showShortcuts
+        case .copyFreeTimes: .copyFreeTimes
         case .switchAppearance, .toggleWeekends, .fitWeek: nil
         }
     }
@@ -77,6 +78,7 @@ public enum CommandRegistry {
         Command(.copy, "Copy event", group: "Edit", keys: ["\u{2318}", "C"], needsSelection: true),
         Command(.cut, "Cut event", group: "Edit", keys: ["\u{2318}", "X"], needsSelection: true),
         Command(.paste, "Paste event", group: "Edit", keys: ["\u{2318}", "V"]),
+        Command(.copyFreeTimes, "Copy free times", group: "Edit", keys: ["\u{21E7}", "\u{2318}", "C"]),
         Command(.deleteSelected, "Delete selected event", group: "Edit", keys: ["\u{232B}"], needsSelection: true),
         Command(.settings, "Settings", group: "Help", keys: ["\u{2318}", ","], more: true),
         Command(.fitWeek, "Fit the week again", group: "View"),

@@ -87,6 +87,7 @@ Change these in Settings → Shortcuts.
 | `⌥←` `⌥→` | Move by a day |
 | `⌘D` | Duplicate |
 | `⌘C` `⌘X` `⌘V` | Copy, cut, paste |
+| `⇧⌘C` | Copy free times (of the days on screen, 9 to 18, as text for a mail) |
 | `⌫` | Delete |
 | `⌘Z` | Undo |
 
