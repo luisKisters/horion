@@ -24,6 +24,7 @@ struct StripScrollInputTests {
     let v: StripScrollView
     init() {
         m.gridScroll.startClock = {}
+        m.gridScroll.reducesMotion = { false }
         v = StripScrollView(model: m)
         v.frame = NSRect(x: 0, y: 0, width: Theme.gutterWidth + 700, height: 600)      // days of 100 pt
     }

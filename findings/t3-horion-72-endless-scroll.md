@@ -15,3 +15,4 @@
 - 2026-12-23 | measurement | medium | time grid | pictures at half points were drawn again on every frame (6 per frame) | fixed: yes, the strip moves on whole pixels: one picture per new day
 - 2026-12-23 | measurement | medium | mini month | half of the time of a frame with a new day went into the mini month | fixed: yes, it follows in a frame of its own
 - 2026-12-23 | measurement | low | speed check | a jump to a far week takes 19 ms (p95 23) on the MacBook Air; `next` before this change took 17 (p95 23), over the 16.7 ms limit already | fixed: no, a step with J glides and does not take this path
+- 2026-12-23 | missed by check | medium | tests | three scroll tests failed on GitHub only: its machines have Reduce Motion on, so every move ends at once; this Mac has it off, so `verify.sh` could not see it | fixed: yes, `GridScroll.reducesMotion` is set by the tests, and Reduce Motion has a test of its own

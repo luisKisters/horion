@@ -11,6 +11,7 @@ struct GridScrollTests {
         let m = makeModel()
         m.gridGeometry = GridGeometry(dayWidth: 150, hourHeight: 46, dayCount: 7)
         m.gridScroll.startClock = {}
+        m.gridScroll.reducesMotion = { false }      // not this Mac's setting: GitHub's machines have it on
         return m
     }
     func settle(_ m: AppModel) {
@@ -66,6 +67,18 @@ struct GridScrollTests {
         settle(m)
         #expect(m.visibleStart == date(m, 9, 28) && m.gridScroll.epoch == far + 1)      // 16 days: it fades instead of racing past
         #expect(m.gridScroll.x == Double(m.strip.index(of: m.visibleStart)))
+    }
+
+    @Test func underReduceMotionEveryMoveEndsAtOnce() {
+        let m = model()
+        m.gridScroll.reducesMotion = { true }
+        let epoch = m.gridScroll.epoch
+        m.next()
+        #expect(!m.gridScroll.moving && m.gridScroll.lead == m.strip.index(of: date(m, 10, 5)))
+        m.gridScroll.drag(by: -0.6); m.gridScroll.release(v: 0)
+        #expect(!m.gridScroll.moving && m.gridScroll.x == Double(m.gridScroll.lead) && m.visibleStart == date(m, 10, 6))
+        m.go(to: date(m, 12, 24))
+        #expect(m.gridScroll.epoch == epoch && m.gridScroll.lead == m.strip.index(of: date(m, 12, 21)))
     }
 
     @Test func fingersTakeOverAStep() {

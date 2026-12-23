@@ -26,6 +26,8 @@ final class GridScroll {
     @ObservationIgnored private(set) var springing = false
     /// Starts the display link. Without one (tests, snapshots) every move ends at once.
     @ObservationIgnored var startClock: (() -> Void)?
+    /// Reduce Motion: every move ends at once and nothing fades.
+    @ObservationIgnored var reducesMotion: () -> Bool = { Motion.reduced }
     /// After each change of `x`, and once more when the strip comes to rest.
     @ObservationIgnored var onMove: (() -> Void)?
 
@@ -67,7 +69,7 @@ final class GridScroll {
     func go(to column: Int, animated: Bool) {
         follows = false
         guard animated, abs(Double(column) - x) <= Double(StripMotion.farthest) else {
-            if column != lead && !Motion.reduced { epoch += 1 }
+            if column != lead && !reducesMotion() { epoch += 1 }
             return rest(at: column)
         }
         move(to: column, v: springing ? speed : 0)
@@ -81,7 +83,7 @@ final class GridScroll {
 
     private func move(to column: Int, v: Double) {
         target = column
-        guard !Motion.reduced, let startClock, Double(column) != x || v != 0 else { return rest(at: column) }
+        guard !reducesMotion(), let startClock, Double(column) != x || v != 0 else { return rest(at: column) }
         speed = v
         stiffness = StripMotion.stiffness(distance: Double(column) - x, v: v)
         if !springing { lastTime = nil }
