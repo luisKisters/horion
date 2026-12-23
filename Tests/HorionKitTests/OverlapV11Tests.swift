@@ -8,7 +8,7 @@ import Foundation
 struct OverlapV11Tests {
     static func m(_ t: String) -> Int { let p = t.split(separator: ":").compactMap { Int($0) }; return p[0] * 60 + p[1] }
     func it(_ id: String, _ s: String, _ e: String) -> V5Item { V5Item(id: id, startMinute: Self.m(s), endMinute: Self.m(e)) }
-    func lay(_ items: [V5Item]) -> [String: V5Placement] { Dictionary(uniqueKeysWithValues: OverlapV11.layout(items).map { ($0.id, $0) }) }
+    func lay(_ items: [V5Item]) -> [String: Placement] { Dictionary(uniqueKeysWithValues: OverlapV11.layout(items).map { ($0.id, $0) }) }
 
     static let W = 178.0
     /// Each block's span in points of a 178 pt column.
@@ -96,7 +96,7 @@ struct OverlapV11Tests {
 
     @Test func shortItemsSpan22Minutes() {
         let p = lay([it("task", "09:00", "09:00"), it("standup", "09:30", "09:45")])
-        #expect(p["task"]!.endMinute == 9 * 60 + 22 && p["standup"]!.endMinute == 9 * 60 + 52)
+        #expect(p["task"]!.drawEndMinute == 9 * 60 + 22 && p["standup"]!.drawEndMinute == 9 * 60 + 52)
     }
 
     @Test func aBlockShowsUpToTheOneOnIt() {
