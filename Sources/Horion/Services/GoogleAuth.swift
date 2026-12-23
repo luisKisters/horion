@@ -157,6 +157,19 @@ final class GoogleAuth {
     /// again, so the old tab and the new one both finish the same sign-in.
     static func reopenWaiting() { waiting?.reopen() }
 
+    /// Cancel in Horion: the tab was closed, or the user changed their mind. Its late redirect is ignored.
+    static func cancelWaiting() { waiting?.cont.resume(throwing: AuthError.cancelled); waiting = nil }
+
+    /// What went wrong and what to do now.
+    static func problem(_ e: Error) -> String {
+        switch e {
+        case AuthError.noBrowser: "Your browser did not open. Choose a default browser in System Settings, then try again."
+        case is URLError: "No connection to Google. Check your internet connection, then try again."
+        case AuthError.tokenExchange(let code) where code >= 500: "Google is busy right now. Try again in a minute."
+        default: "Google did not finish the sign-in. Try again."
+        }
+    }
+
     /// A URL that macOS opened Horion with. True when it is the redirect the waiting sign-in expects (its state). Other URLs are
     /// ignored and the sign-in keeps waiting.
     static func handleRedirect(_ url: URL) -> Bool {

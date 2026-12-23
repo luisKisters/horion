@@ -34,16 +34,42 @@ final class CompositeStore: CalendarStore {
         onChange?()
     }
 
-    /// The addresses of the connected Google accounts.
-    var googleEmails: Set<String> { Set(google.map { $0.email.lowercased() }) }
+    /// The calendars of this Mac (iCloud and others) are an extra: off, nothing of `base` shows.
+    var showsBase = true
 
-    /// Base-store accounts hidden because a connected Google account syncs them directly (same address; EventKit names a
-    /// Google CalDAV source after the account's address).
+    /// Base-store accounts hidden because a connected Google account syncs them directly.
     var hiddenBaseAccounts: [CalendarAccount] {
-        let mails = googleEmails
-        return base.accounts.filter { mails.contains($0.name.lowercased()) }
+        guard showsBase, !google.isEmpty else { return [] }
+        return base.accounts.filter { a in google.contains { CalendarSources.isCopy(a, ofGoogle: $0.email, titles: Set($0.calendars.compactMap(\.summary))) } }
     }
     private var hiddenBaseCalendarIDs: Set<String> { Set(hiddenBaseAccounts.flatMap { $0.calendars.map(\.id) }) }
+
+    /// A calendar that two Google accounts both have (shared between them) shows once: not from a signed-out account, else where it
+    /// is the main calendar, else where it can be changed, else in the first account. `same`: every copy, by the id of the one kept.
+    private var googleAccounts: (accounts: [CalendarAccount], same: [String: [CalendarInfo]], copies: Set<String>) {
+        var accounts = google.flatMap(\.accounts)
+        guard google.count > 1 else { return (accounts, [:], []) }
+        var byID: [String: [(rank: Int, cal: CalendarInfo)]] = [:]
+        for (g, a) in zip(google, accounts) {
+            for c in a.calendars {
+                byID[g.googleCalendar(c.id) ?? c.id, default: []].append(((g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0), c))
+            }
+        }
+        var same: [String: [CalendarInfo]] = [:], copies: Set<String> = []
+        for list in byID.values where list.count > 1 {
+            let top = list.map(\.rank).max(), kept = list.first { $0.rank == top }!.cal
+            same[kept.id] = list.map(\.cal)
+            copies.formUnion(list.map(\.cal.id).filter { $0 != kept.id })
+        }
+        for a in accounts.indices { accounts[a].calendars.removeAll { copies.contains($0.id) } }
+        return (accounts, same, copies)
+    }
+    /// The copies of a calendar that several accounts have, by the id of the one that shows.
+    var sameCalendars: [String: [CalendarInfo]] { googleAccounts.same }
+    private func googleEvents(_ read: (GoogleStore) -> [CalendarEvent]) -> [CalendarEvent] {
+        let copies = googleAccounts.copies, all = google.flatMap(read)
+        return copies.isEmpty ? all : all.filter { !copies.contains($0.calendarID) }
+    }
 
     private func owner(_ calendarID: String) -> CalendarStore {
         google.first { $0.googleCalendar(calendarID) != nil } ?? base
@@ -52,15 +78,17 @@ final class CompositeStore: CalendarStore {
     // MARK: CalendarStore
 
     var accounts: [CalendarAccount] {
-        let mails = googleEmails
-        return base.accounts.filter { !mails.contains($0.name.lowercased()) } + google.flatMap(\.accounts)
+        let hidden = Set(hiddenBaseAccounts.map(\.id))
+        return (showsBase ? base.accounts.filter { !hidden.contains($0.id) } : []) + googleAccounts.accounts
     }
     var teammates: [Teammate] { base.teammates }
     /// A connected Google account is enough to use the app: no EventKit access needed for it.
-    var authorization: StoreAuthorization { google.isEmpty ? base.authorization : .authorized }
+    var authorization: StoreAuthorization { google.isEmpty && showsBase ? base.authorization : .authorized }
     var defaultCalendarID: String? {
-        if let d = base.defaultCalendarID, !hiddenBaseCalendarIDs.contains(d) { return d }
-        return google.lazy.compactMap(\.defaultCalendarID).first ?? base.defaultCalendarID
+        // never a hidden calendar when there is another one: a new event would vanish as soon as it is saved
+        let mac = showsBase ? base.defaultCalendarID.flatMap { hiddenBaseCalendarIDs.contains($0) ? nil : $0 } : nil
+        let all = [mac].compactMap { $0 } + google.compactMap(\.defaultCalendarID).filter { !googleAccounts.copies.contains($0) }
+        return all.first { !hiddenCalendarIDs.contains($0) } ?? all.first
     }
     var canEditParticipants: Bool { base.canEditParticipants || !google.isEmpty }
     var canSendUpdates: Bool { base.canSendUpdates || !google.isEmpty }
@@ -76,30 +104,35 @@ final class CompositeStore: CalendarStore {
     func canUndoSeriesDelete(calendarID: String) -> Bool { owner(calendarID).canUndoSeriesDelete(calendarID: calendarID) }
 
     func requestAccess() async { await base.requestAccess() }
-    func refresh() { base.refresh(); for g in google { g.refresh() } }
+    func refresh() { if showsBase { base.refresh() }; for g in google { g.refresh() } }
 
     /// Base events that a connected Google account also brings: the accounts with the same address (the rule above, a fallback
     /// since EventKit names a CalDAV source after the address only by habit), and any event whose iCalUID (EventKit's external
     /// identifier) a Google calendar has.
     private func visible(_ list: [CalendarEvent]) -> [CalendarEvent] {
-        guard !google.isEmpty else { return list }
+        guard !google.isEmpty, !list.isEmpty else { return list }
         let hidden = hiddenBaseCalendarIDs
         let uids = googleUIDs
         return list.filter { !hidden.contains($0.calendarID) && !($0.externalID.map(uids.contains) ?? false) }
     }
-    private var googleUIDs: Set<String> { Set(google.flatMap { $0.externalIDs(hiding: hiddenCalendarIDs) }) }
+    private var googleUIDs: Set<String> {
+        let off = hiddenCalendarIDs.union(googleAccounts.copies)
+        return Set(google.flatMap { $0.externalIDs(hiding: off) })
+    }
     /// The calendars the user hid (`AppModel`): their Google events do not hide the EventKit copies.
     var hiddenCalendarIDs: Set<String> = []
 
     func events(in range: DateInterval) -> [CalendarEvent] {
-        let b = visible(base.events(in: range))
-        return google.isEmpty ? b : b + google.flatMap { $0.events(in: range) }
+        let b = showsBase ? visible(base.events(in: range)) : []
+        return google.isEmpty ? b : b + googleEvents { $0.events(in: range) }
     }
+    /// The events I can answer: Google's (EventKit cannot write a reply).
+    func answerableEvents(in range: DateInterval) -> [CalendarEvent] { googleEvents { $0.events(in: range) } }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { visible(base.searchCorpus(around: date)) + google.flatMap { $0.searchCorpus(around: date) } }
+    func searchCorpus(around date: Date) -> [CalendarEvent] { (showsBase ? visible(base.searchCorpus(around: date)) : []) + googleEvents { $0.searchCorpus(around: date) } }
     func loadSearchCorpus(around date: Date) async -> [CalendarEvent] {
-        let b = await base.loadSearchCorpus(around: date)
-        return visible(b) + google.flatMap { $0.searchCorpus(around: date) }
+        let b = showsBase ? await base.loadSearchCorpus(around: date) : []
+        return visible(b) + googleEvents { $0.searchCorpus(around: date) }
     }
 
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try owner(event.calendarID).create(event) }

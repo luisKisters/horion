@@ -41,6 +41,9 @@ struct AppSettings: Codable, Equatable {
     /// Calendars shown or hidden by hand, by calendar id. A calendar without an entry follows its default (Google: hidden when unticked).
     var calendarShown: [String: Bool] = [:]
 
+    /// The calendars of this Mac (iCloud and others) show too. Nil until the first launch decides it (`decideMacCalendars`).
+    var macCalendars: Bool?
+
     static let durationChoices = [30, 45, 60]
 
     init() {}
@@ -65,6 +68,7 @@ struct AppSettings: Codable, Equatable {
         meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
         calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
+        macCalendars = try? c.decodeIfPresent(Bool.self, forKey: .macCalendars)
     }
 
     /// The calendars of `calendars` that are hidden: the choice made by hand, else the calendar's default.

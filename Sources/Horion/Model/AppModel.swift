@@ -543,14 +543,9 @@ final class AppModel {
     }
     /// Mini calendar month chevrons: moves the anchor by whole months.
     func stepMiniMonth(_ d: Int) { miniMonth = math.addMonths(miniMonth, d) }
-    /// Saved in the settings. Reloads like a store change: a hidden Google calendar no longer hides EventKit copies of its events.
-    func toggleCalendar(_ id: String) {
-        settings.calendarShown[id] = hiddenCalendars.contains(id)
-        storeChanged()
-    }
     /// Calendars appear late (Google accounts attach after launch), so the hidden set follows every store change.
     private func updateHiddenCalendars() {
-        let hidden = settings.hiddenCalendars(in: store.allCalendars)
+        let hidden = calendarsToHide
         if hidden != hiddenCalendars { hiddenCalendars = hidden }
         (store as? CompositeStore)?.hiddenCalendarIDs = hidden
     }

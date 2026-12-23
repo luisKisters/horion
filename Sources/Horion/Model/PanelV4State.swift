@@ -373,24 +373,6 @@ extension AppModel {
         setReply(s, eventID: id)
     }
 
-    /// My reply to one event, from the editor or the menu bar: only when the store writes replies, I am on the guest list and I do
-    /// not organise it. A reply is mine, not an update to send: it goes to the store at once, under a held change if there is one.
-    func setReply(_ s: ResponseStatus, eventID id: String) {
-        // my events (I organise them) have nothing to answer; an invitation with an organizer must list me
-        guard var e = event(id: id), canRespond(e), !e.iAmOrganizer, e.organizer == nil || e.attendees.contains(where: \.isMe),
-              isWritable(e), e.status != s else { return }
-        if var u = panelState.unsent[id] {
-            u.base.status = s; u.edited.status = s
-            e = u.base
-            panelState.unsent[id] = u
-        } else {
-            e.status = s
-        }
-        flushPendingEdit()
-        do { try store.update(e, span: .this) } catch { Log.error(.ui, "save reply failed", .id(e.id), .error(error)); showToast("Could not save your reply") }
-        storeChanged()
-    }
-
     // MARK: Location
 
     func setLocationText(_ text: String) {

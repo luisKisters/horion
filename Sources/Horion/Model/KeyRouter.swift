@@ -57,6 +57,7 @@ final class KeyRouter {
     /// The routing itself, from a key press already read off the event: `typing` says a text field has the keyboard, `window`
     /// is the one it went to (unit tests drive this without an application object).
     func handle(_ input: KeyInput, typing: Bool, window: NSWindow?, model: AppModel) -> Bool {
+        if model.onboarding != nil, model.overlay == nil { return model.onboardingKey(input) }
         if model.overlay == .command, !input.command {
             switch input.keyCode {
             case ShortcutResolver.keyDown: model.movePaletteSelection(1); return true
