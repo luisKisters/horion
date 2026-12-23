@@ -11,6 +11,9 @@ struct GridState: Equatable {
     /// Room for the day columns, published by the view (`setGridWidth`).
     var width: Double = .infinity
     var daysHome: DaysHome?
+    /// Moved so that the open event is not under the column of a narrow window (`fitRoom`): days, or points in month view.
+    var room: GridRoom?
+    var monthShift = 0.0
     /// The grid scrolls to `scrollTarget` whenever `scrollTick` changes.
     var scrollTarget: Double = 0
     var scrollTick = 0
@@ -32,7 +35,7 @@ struct GridState: Equatable {
     let pointer = GridPointer()
 
     static func == (a: GridState, b: GridState) -> Bool {
-        a.fit == b.fit && a.viewportHeight == b.viewportHeight && a.width == b.width && a.daysHome == b.daysHome && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
+        a.fit == b.fit && a.viewportHeight == b.viewportHeight && a.width == b.width && a.daysHome == b.daysHome && a.room == b.room && a.monthShift == b.monthShift && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
             && a.dayList == b.dayList && a.allDayFrame == b.allDayFrame && a.monthFrame == b.monthFrame && a.draftMadeAt == b.draftMadeAt
             && a.zoom == b.zoom && a.allDayExpanded == b.allDayExpanded && a.allDayScrollTarget == b.allDayScrollTarget && a.allDayScrollTick == b.allDayScrollTick && a.pointer === b.pointer
     }

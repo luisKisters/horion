@@ -29,7 +29,7 @@ struct CenterView: View {
             if model.authState != .authorized {
                 AccessEmptyState()
             } else if model.viewMode == .month {
-                MonthView()
+                MonthView().offset(x: -model.gridState.monthShift).animation(Motion.column, value: model.gridState.monthShift).clipped()
             } else {
                 WeekView()
             }

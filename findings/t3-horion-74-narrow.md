@@ -1,0 +1,7 @@
+- 2026-12-23 | health check | medium | narrow window | An event on the last days opened under the column that lies over the calendar, so it could not be seen while it was changed | fixed: yes, the days move just far enough and go back when it closes
+- 2026-12-23 | review | medium | scrolling | The wheel over an open list of the event, or over the column of a narrow window, moved the weeks behind it | fixed: yes
+- 2026-12-23 | review | medium | narrow window | In month view the second click of a double-click could hit another day after the days moved | fixed: yes, it goes to the title of the open event. In the week it did so already
+- 2026-12-23 | review | low | narrow window | With 2 to 9 days, a new window width while an event is open lost the way back | fixed: yes
+- 2026-12-23 | review | low | narrow window | An event opened again from the menu bar could stay under the column | fixed: yes
+- 2026-12-23 | review | low | narrow window | After J and then K with an event open, closing it still goes back to the days from before | no: they are the days the reader came from
+- 2026-12-23 | review | low | narrow window | After a change of the Mac's time zone with an event open, the days do not go back | no: rare, and nothing is lost

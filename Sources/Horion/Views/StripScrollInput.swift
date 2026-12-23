@@ -52,7 +52,9 @@ final class StripScrollView: NSView {
     }
 
     private func covers(_ e: NSEvent) -> Bool {
-        e.window === window && model.overlay == nil && !(month && model.visibleDayList != nil) && bounds.contains(convert(e.locationInWindow, from: nil))
+        let p = e.locationInWindow, size = window?.contentView?.bounds.size ?? bounds.size
+        return e.window === window && model.overlay == nil && !(month && model.visibleDayList != nil) && bounds.contains(convert(p, from: nil))
+            && !model.liesOverGrid(CGPoint(x: p.x, y: size.height - p.y), windowWidth: size.width)
     }
 
     private var month: Bool { model.viewMode == .month }

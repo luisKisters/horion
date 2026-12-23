@@ -33,6 +33,7 @@ extension AppModel {
         gridState.daysHome = first == home ? nil : DaysHome(start: home, shown: first)
         lead(from: first)
         reload(moved: true)
+        if gridState.room?.shown == start { gridState.room?.shown = visibleStart }
     }
 }
 
