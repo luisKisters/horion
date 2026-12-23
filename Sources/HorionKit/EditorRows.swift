@@ -128,9 +128,9 @@ public enum EditorRows {
     /// "5 people", "1 person": me included.
     public static func participantCount(_ n: Int) -> String { n == 1 ? "1 person" : "\(n) people" }
 
-    /// "organizer · you", "optional"
+    /// "organiser · you", "optional"
     public static func role(_ a: Attendee) -> String {
-        [a.isOrganizer ? "organizer" : nil, a.isMe ? "you" : nil, a.isOptional ? "optional" : nil].compactMap { $0 }.joined(separator: " · ")
+        [a.isOrganizer ? "organiser" : nil, a.isMe ? "you" : nil, a.isOptional ? "optional" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

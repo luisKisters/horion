@@ -131,7 +131,7 @@ private struct HourGutter: View {
     private func pill(_ cg: CGContext, _ s: String, _ kind: TextCache.Kind, y: Double, right: Double, fill: CGColor, color: CGColor) {
         let w = TextCache.line(s, kind).width + 10
         let r = CGRect(x: right - w, y: y - 8, width: w, height: 16)
-        cg.addPath(EventPainter.roundedPath(r, Radius.nowPill)); cg.setFillColor(fill); cg.fillPath()
+        cg.addPath(EventPainter.roundedPath(r, Radius.mark)); cg.setFillColor(fill); cg.fillPath()
         EventPainter.text(cg, s, kind, x: r.minX + 5, top: r.minY, box: 16, color: color)
     }
 }

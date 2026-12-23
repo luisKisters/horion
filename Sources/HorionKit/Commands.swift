@@ -34,7 +34,7 @@ public enum CommandRegistry {
         Command(.viewWeek, "Week view", group: "View", keys: ["W"]),
         Command(.viewMonth, "Month view", group: "View", keys: ["M"]),
         Command(.toggleRightColumn, "Show or hide the column", group: "View", keys: ["\u{2318}", "B"]),
-        Command(.switchAppearance, "Switch appearance", group: "View"),
+        Command(.switchAppearance, "Switch between Dark and Light", group: "View"),
         Command(.searchEvents, "Search events", group: "Find", keys: ["/"], more: true),
         Command(.meetWith, "Meet with", group: "Find", keys: ["F"], more: true),
         Command(.undo, "Undo", group: "Edit", keys: ["\u{2318}", "Z"]),

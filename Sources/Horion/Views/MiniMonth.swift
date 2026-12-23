@@ -88,9 +88,11 @@ struct MiniMonth: View {
                         // The days on screen lie on one band, rounded at its ends.
                         .background {
                             GeometryReader { g in
-                                let w = g.size.width / 7
+                                // One day alone gets the shape of today's mark, not a piece of a band.
+                                let w = g.size.width / 7, n = CGFloat(banded.count), one = banded.count == 1
                                 RoundedRectangle(cornerRadius: Radius.small).fill(Theme.selected)
-                                    .frame(width: w * CGFloat(banded.count)).offset(x: w * CGFloat(banded.first ?? 0))
+                                    .frame(width: one ? Self.mark : w * n)
+                                    .offset(x: w * CGFloat(banded.first ?? 0) + (one ? (w - Self.mark) / 2 : 0))
                             }
                         }
                     }

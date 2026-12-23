@@ -13,7 +13,7 @@ extension AppModel {
         case .allowed:
             showToast("Contacts already allowed")
         case .denied:
-            if options.isHeadless || options.demo { showToast("Opens System Settings → Privacy → Contacts"); return }
+            if options.isHeadless || options.demo { showToast("Opens System Settings, Privacy & Security, Contacts"); return }
             if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts") { NSWorkspace.shared.open(u) }
         case .notDetermined:
             c.requestAccess { [weak self] ok in

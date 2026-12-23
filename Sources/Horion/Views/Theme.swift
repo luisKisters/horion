@@ -157,13 +157,9 @@ enum Theme {
     // The accent is ink: today's date and the switch that is on are text 1 with sheet-coloured text.
     static let act = fg
     static let onAct = sheet
-    static let actHover = Color.ink(\.keyHover)
     /// The label of a primary button (`KeyFace`).
     static let onKey = Color.ink(\.onKey)
 
-    // Older names of the same tokens, for the views that still use them. New code uses the names above.
-    static let bg = sheet, rail = window, bg1 = track, bg2 = raised, pop = raised, bg3 = chip
-    static let searchEdge = raisedEdge
 
     static let gutterWidth: CGFloat = Dim.hourGutter
 }
@@ -229,11 +225,9 @@ enum Radius {
     static let event: CGFloat = 6
     /// Things 10 to 16 pt high (squares, keycaps, the now pill): they stay squares.
     static let mark: CGFloat = 4
-    static let nowPill: CGFloat = mark
     static let check: CGFloat = mark
     static let swatch: CGFloat = mark
     static let bar: CGFloat = 1.5
-    static let leadBar: CGFloat = bar
 }
 
 /// Shadows only exist on surfaces above the window.
@@ -253,7 +247,6 @@ enum Motion {
     static func curve(_ d: Double) -> Animation? { reduced ? nil : Animation.timingCurve(0.22, 0.61, 0.36, 1, duration: d) }
     static var fast: Animation? { curve(0.12) }
     static var base: Animation? { curve(0.20) }
-    static var slow: Animation? { curve(0.20) }
     static var spring: Animation? { reduced ? nil : .spring(response: 0.32, dampingFraction: 1) }
 }
 

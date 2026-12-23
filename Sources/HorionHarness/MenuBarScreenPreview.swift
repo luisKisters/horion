@@ -141,7 +141,7 @@ private struct MenuEventRow: View {
                 else {
                     HStack(spacing: 0) {
                         Rectangle().fill(first)
-                        Rectangle().fill(hl ? first : Palettes.cc(row.secondColorHex ?? row.colorHex, dark: true).color)
+                        if let second = row.secondColorHex, !hl { Rectangle().fill(Palettes.cc(second, dark: true).color) }
                     }
                     .clipShape(Circle())
                 }
@@ -167,7 +167,7 @@ private struct MenuEventRow: View {
                     Image(systemName: hint == .call ? "video" : "person.2").font(.system(size: 10))
                         .foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim).padding(.leading, 6)
                 }
-                Spacer(minLength: MenuBarRowView.trailing)
+                Spacer(minLength: 0)
             }
             Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim)

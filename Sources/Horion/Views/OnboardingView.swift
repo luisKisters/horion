@@ -15,9 +15,7 @@ struct OnboardingHost: View {
                 VStack(spacing: Space.xl) { if step == .signIn { SignInCard() } else { ReadyCard() } }
                     .padding(OnboardingDim.padding)
                     .frame(width: OnboardingDim.card)
-                    .background(RoundedRectangle(cornerRadius: OnboardingDim.radius, style: .continuous).fill(Theme.bg2).popShadow())
-                    .overlay(RoundedRectangle(cornerRadius: OnboardingDim.radius, style: .continuous).strokeBorder(Theme.hair2, lineWidth: 1))
-                    .shade(.raised)
+                    .surface()
                     .id(step)
                     .transition(.opacity)
             }
@@ -29,9 +27,6 @@ struct OnboardingHost: View {
 private enum OnboardingDim {
     static let card: CGFloat = 360
     static let padding: CGFloat = 24
-    static let radius: CGFloat = 16
-    static let button: CGFloat = 36
-    static let row: CGFloat = 40
 }
 
 // MARK: Sign in
@@ -43,7 +38,7 @@ private struct SignInCard: View {
         let o = model.services.onboarding, g = model.services.google
         VStack(spacing: Space.l) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
-            Text("Welcome to Horion").font(.title20).foregroundStyle(Theme.fg)
+            Text("Welcome to Horion").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
         }
         if g.config.clientID == nil { withoutGoogle }
         else if g.connecting { waiting(g) }
@@ -71,9 +66,9 @@ private struct SignInCard: View {
         VStack(spacing: Space.l) {
             HStack(spacing: Space.s) {
                 ProgressView().controlSize(.small)
-                Text("Finish signing in in your browser").font(.text).foregroundStyle(Theme.fg2)
+                Text("Finish in your browser").font(.text).foregroundStyle(Theme.fg2)
             }
-            .frame(height: OnboardingDim.button)
+            .frame(height: Dim.field)
             HStack(spacing: Space.s) {
                 HButton(title: "Open the page again") { g.connect() }
                 HButton(title: "Cancel", kind: .ghost) { g.cancelConnect() }
@@ -95,7 +90,6 @@ private struct FoundAccountRow: View {
     let on: Bool
     let action: () -> Void
     @State private var hover = false
-    @Environment(\.hoverWash) private var wash
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.s) {
@@ -104,12 +98,10 @@ private struct FoundAccountRow: View {
                 Spacer(minLength: 0)
                 SFIcon(name: "chevron.right", size: 10, color: Theme.fg3)
             }
-            .padding(.horizontal, Space.m).frame(height: OnboardingDim.row)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover || on ? wash : Theme.bg1))
+            .buttonFace(.secondary, hot: hover, fullWidth: true)
             .overlay { if on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.focus, lineWidth: 2) } }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle(scale: 0.98))
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .accessibilityLabel("Sign in as \(address)")
@@ -140,7 +132,7 @@ private struct WideButton: View {
                 Text(title).font((kind == .primary || kind == .danger) ? .textSemibold : .textMedium)
                 if !keys.isEmpty { Keycaps(keys: keys, onAct: kind == .primary) }
             }
-            .buttonFace(kind, hot: hover, fullWidth: true, height: OnboardingDim.button)
+            .buttonFace(kind, hot: hover, fullWidth: true)
             .overlay { if focused { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.focus, lineWidth: 2) } }
         }
         .buttonStyle(PressStyle(scale: 0.98))
@@ -171,7 +163,7 @@ private struct ReadyCard: View {
     var body: some View {
         let o = model.services.onboarding, account = model.services.google.accounts.first
         VStack(spacing: Space.s) {
-            Text("You\u{2019}re set").font(.title20).foregroundStyle(Theme.fg)
+            Text("You\u{2019}re set").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
             if let account {
                 Text(account.email).font(.text).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle)
                 if let e = account.error { Note(text: e, warns: true).padding(.top, Space.xs) }
@@ -179,7 +171,7 @@ private struct ReadyCard: View {
             }
         }
         VStack(spacing: Space.xs) {
-            row("Remind me before meetings", isOn: model.settings.meetingNotifications) { model.settings.meetingNotifications.toggle() }
+            row("Remind me of calls", isOn: model.settings.meetingNotifications) { model.settings.meetingNotifications.toggle() }
             row("Open at login", isOn: o.opensAtLogin) { o.opensAtLogin.toggle() }
         }
         WideButton(title: "Open calendar", kind: .primary, keys: ["\u{21A9}"]) { model.finishOnboarding() }
@@ -218,18 +210,18 @@ private struct EmptyCalendar: View {
                 }
                 ForEach(Self.events.indices, id: \.self) { i in
                     let e = Self.events[i]
-                    RoundedRectangle(cornerRadius: Radius.event, style: .continuous).fill(Theme.bg3.opacity(0.6))
+                    RoundedRectangle(cornerRadius: Radius.event, style: .continuous).fill(Theme.selected)
                         .frame(width: width - Space.xs, height: e.length * Self.hour - 2)
                         .offset(x: gutter + e.day * width, y: top + e.hour * Self.hour + 1)
                         .opacity(shown ? 1 : 0)
                         .animation(Motion.base?.delay(Double(i) * 0.06), value: shown)
                 }
             }
-            .background(Theme.bg)
+            .background(Theme.sheet)
             .clipShape(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
             .padding(ChromeDim.gap)
         }
-        .background(Theme.rail)
+        .background(Theme.window)
         .contentShape(Rectangle())
         .onAppear { shown = true }
         .accessibilityHidden(true)

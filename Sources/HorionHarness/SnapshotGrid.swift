@@ -6,7 +6,7 @@ import HorionKit
 /// through to this for names it does not know.
 @MainActor
 enum SnapshotGrid {
-    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed"]
+    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "month-more", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed"]
     /// States drawn in Paper: `HeadlessRunner` switches the window to light for them.
     static let paper: Set<String> = ["light-week", "month-light", "v11-week-paper"]
 
@@ -20,6 +20,9 @@ enum SnapshotGrid {
         case "calendars": m.openCalendars(); SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "v11-right-hidden": m.settings.showWeekNumbers = true; m.toggleRightColumn(); SnapshotV4.scroll(m, to: DemoDataV11.scroll)
         case "month": m.setMode(.month)
+        case "month-more":
+            m.setMode(.month)
+            after(0.05) { m.openDayList(DemoDataV4.math.addDays(DemoDataV4.weekStart, 5)) }
         case "day": m.setMode(.day); SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "light-week": m.settings.appearance = .light; SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "month-light": m.setMode(.month); m.settings.appearance = .light

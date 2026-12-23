@@ -24,7 +24,7 @@ struct GridCursorView: View {
     private func pill(_ c: GridCursor, y: Double) -> some View {
         Text(model.fmt.time(model.math.date(on: c.day, minutes: c.start))).font(.smallTab).foregroundStyle(Theme.fg)
             .padding(.horizontal, 5).frame(height: 16)
-            .background(RoundedRectangle(cornerRadius: Radius.nowPill).fill(Theme.bg3))
+            .background(RoundedRectangle(cornerRadius: Radius.mark).fill(Theme.chip))
             .frame(width: Theme.gutterWidth - 4, alignment: .trailing)
             .offset(y: y - 8)
             .allowsHitTesting(false)

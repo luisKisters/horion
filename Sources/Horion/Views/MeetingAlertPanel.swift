@@ -130,13 +130,13 @@ struct MeetingAlertStack: View {
                 cards
             }
         }
-        .animation(Motion.slow, value: list.map(\.id))
+        .animation(Motion.base, value: list.map(\.id))
         .environment(\.colorScheme, model.isPaper ? .light : .dark)
         .shade(.raised)
     }
 }
 
-/// One notification: the calendar's dot, title and meta, then ✕ and Join (from 5 min before), the main button on the right.
+/// One notification: the event's dot, title and meta, then ✕ and Join (from 5 min before), the main button on the right.
 /// Earlier, without Join, a click on the text opens the event.
 struct MeetingAlertView: View {
     @Environment(AppModel.self) private var model
@@ -146,7 +146,7 @@ struct MeetingAlertView: View {
     var body: some View {
         let e = alert.event
         HStack(spacing: 8) {
-            Circle().fill(Theme.calendarMark(model.calendarColorHex(of: e))).frame(width: Dim.dot, height: Dim.dot)
+            Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
                 .frame(maxHeight: .infinity, alignment: .top).padding(.top, 5)
             if alert.canJoin {
                 text
@@ -177,7 +177,7 @@ struct MeetingAlertView: View {
             .font(alert.canJoin ? .smallTabMedium : .smallTab)
             .foregroundStyle(alert.canJoin ? Theme.live : Theme.fg2)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(e.title.isEmpty ? "No title" : e.title).font(.textSemibold).foregroundStyle(Theme.fg)
+            Text(e.title.isEmpty ? "(No title)" : e.title).font(.textSemibold).foregroundStyle(Theme.fg)
                 .lineLimit(1).truncationMode(.tail).frame(height: 18)
             (countdown + Text(tail).font(.smallTab).foregroundStyle(Theme.fg2))
                 .lineLimit(1).truncationMode(.tail).frame(height: 14)

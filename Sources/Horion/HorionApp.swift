@@ -225,7 +225,7 @@ enum WindowChrome {
         w.isMovableByWindowBackground = false
         w.minSize = ChromeDim.minWindow
         w.animationBehavior = .none
-        w.backgroundColor = NSColor(Theme.rail)
+        w.backgroundColor = NSColor(Theme.window)
         placeLights(in: w)
     }
 
