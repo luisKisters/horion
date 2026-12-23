@@ -1,4 +1,4 @@
-"""Right-click: duplicate and delete an event, make one on empty time"""
+"""Right-click: duplicate and delete an event, make one on empty time; the same menu in the month"""
 import re
 
 
@@ -15,3 +15,9 @@ def check(app):
     app.type("Water the plants")
     app.keys("enter")
     app.see(re.compile(r"^Water the plants, Thu Oct 1, 15:00–"))
+
+    # in the month, also after it moved
+    app.keys("escape", "m", "j")
+    lunch = "Usability test, Tue Nov 3, 13:00–14:00"
+    app.menu(lunch, "Del")
+    app.gone(lunch)

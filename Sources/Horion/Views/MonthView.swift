@@ -182,6 +182,8 @@ struct MonthView: View {
                     .clipped()
                     .contentShape(Rectangle())
                     .gesture(drag.exclusively(before: SpatialTapGesture(count: 1).onEnded { tap($0.location, double: Self.isDouble) }))
+                    // One for the whole month: on each week it would be a view more to update in every jump.
+                    .overlay(RightClickMenu { p in model.monthItem(at: p)?.event.map(model.clickMenu) ?? model.emptyMenu(at: model.monthPlace(at: p).day, allDay: true) })
                     .background(StripScrollInput())
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { model.gridState.monthFrame = $0 }
             }
@@ -231,9 +233,6 @@ private struct MonthRow: View {
             .monthElements(lay.items, fmt: model.fmt, selected: model.selectedEventID) { model.openMonthItem($0) }
             .overlay(alignment: .topLeading) { MonthCursorView(week: start, cell: CGSize(width: lay.cellWidth, height: size.height)) }
             .contentShape(Rectangle())
-            .overlay(RightClickMenu { p in
-                lay.item(at: p)?.event.map(model.clickMenu) ?? model.emptyMenu(at: day(p, start), allDay: true)
-            })
             .onContinuousHover { phase in
                 var over: Int?
                 if case .active(let p) = phase { over = lay.items.lastIndex { $0.rect.contains(p) } }
@@ -250,8 +249,6 @@ private struct MonthRow: View {
         s.draft = e.id == model.draftEventID
         return s
     }
-
-    private func day(_ p: CGPoint, _ start: Date) -> Date { model.math.addDays(start, MonthLayout.column(atX: p.x, width: size.width)) }
 }
 
 /// The picture of a week. Drawn again only when something in it changed.

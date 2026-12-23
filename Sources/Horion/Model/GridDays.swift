@@ -184,10 +184,20 @@ extension AppModel {
             layout = periodLayout(visibleDays, keepingLanes: true)
             flatTimed = layout.timed.flatMap { $0 }
         }
-        // Half of the work of a new day is the mini month: it follows in a frame of its own (its band glides there anyway).
-        guard !gridState.pointer.miniWaits else { return }
-        gridState.pointer.miniWaits = true
-        after(0.08) { [weak self] in self?.gridState.pointer.miniWaits = false; self?.showInMiniMonth() }
+        followSoon()
+    }
+
+    /// The mini month costs a third of a jump and half of a new day: it follows in a frame of its own (its band glides there anyway).
+    func followSoon() {
+        guard !gridState.pointer.followWaits else { return }
+        gridState.pointer.followWaits = true
+        after(0.08) { [weak self] in self?.gridState.pointer.followWaits = false; self?.follow() }
+    }
+
+    /// What follows the period on screen: the mini month, and the events far away are let go.
+    func follow() {
+        showInMiniMonth()
+        index.dropFar()
     }
 
     /// Month view with `top` as its first row. The month in the title is the one of the Thursday in the third row: with the first of a
