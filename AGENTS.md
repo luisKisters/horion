@@ -67,5 +67,5 @@ Luis reads only the PR. It must make sense without the thread.
 ## Code
 
 - The rules that a machine checks are in `scripts/verify.sh`. Do not weaken a check to make it pass.
-- If your change makes a file longer than 500 lines, split the file or give the reason in the PR. `scripts/verify.sh` has the list of the files that are longer today.
+- If your change makes a file longer than 500 lines, split the file or give the reason in the PR. No file is longer today; an exception goes into the list in `scripts/verify.sh`.
 - Never delete files with `rm`. Use `trash <path>`. Only a script may `rm` what it made itself (build output, temp files).
