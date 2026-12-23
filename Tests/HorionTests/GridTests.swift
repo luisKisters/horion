@@ -95,6 +95,23 @@ struct GridTests {
         #expect(m.draftEventID == e.id)
     }
 
+    /// Without macOS counting the clicks: two within 0.42 s are a double-click, and one within half a second after still belongs to it.
+    @Test func theTimeBetweenClicksDecides() {
+        let m = model(), g = m.gridGeometry
+        let p = CGPoint(x: 5.5 * g.dayWidth, y: g.yPos(10 * 60 + 20)), beside = CGPoint(x: p.x, y: g.yPos(3 * 60))
+        var now = 100.0
+        m.uptime = { now }
+        func click(_ p: CGPoint, after s: Double) { now += s; m.gridMouseDown(p); m.gridMouseUp(p) }
+        click(p, after: 1); click(p, after: 0.5)
+        #expect(m.draftEventID == nil, "two slow clicks")
+        click(p, after: 0.4)
+        #expect(m.draftEventID != nil)
+        click(beside, after: 0.4)
+        #expect(m.draftEventID != nil, "a third quick click")
+        click(beside, after: 0.2)
+        #expect(m.draftEventID == nil, "a later click closes the empty event")
+    }
+
     @Test func upwardDragCreates() {
         let m = model()
         let g = m.gridGeometry

@@ -181,7 +181,7 @@ struct GoogleWriteResultTests {
         e.title = "Written, not answered yet"
         try s.update(e, span: .this, notify: false)
         s.sync()
-        while s.isSyncing { try? await Task.sleep(nanoseconds: 2_000_000) }
+        try await waitOnMainLoop("the sync ended") { !s.isSyncing }
         #expect(event(s, "wg")?.title == "Written, not answered yet")
         gate.open()
         await s.idle()

@@ -422,7 +422,7 @@ extension GoogleStoreTests {
         var e = try #require(event(s, "g1"))
         e.title = "Written during the sync"
         try s.update(e, span: .this, notify: false)
-        while !http.sent.contains(where: { $0.method == "PATCH" }) || s.inFlight > 1 { try? await Task.sleep(nanoseconds: 2_000_000) }
+        try await waitOnMainLoop("the write was answered") { http.sent.contains { $0.method == "PATCH" } && s.inFlight <= 1 }
         slow.open()
         await s.idle()
         #expect(event(s, "g1")?.title == "Written during the sync")

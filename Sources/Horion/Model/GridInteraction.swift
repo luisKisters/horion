@@ -123,7 +123,7 @@ extension AppModel {
         if clickCount == 2, let id = lastClick?.id, id == selectedEventID { lastClick = nil; requestTitleFocus(); return }
         guard let hit = hitTest(p) else { return }
         if case .event = hit { gridState.dayList = nil }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = uptime()
         switch hit {
         case .event(let id, _, let s, _, _):
             if id == draftEventID { select(eventID: id, focusTitle: true); return }      // the block under construction hands the keyboard back to its field
@@ -204,7 +204,7 @@ extension AppModel {
         guard let pr = press else { return }
         let preview = dragPreview
         endDrag()      // before anything is saved: a save lays the days out again
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = uptime()
         if !pr.dragging {
             switch pr.hit {
             case .event(let id, let d, let s, _, _):
@@ -349,7 +349,7 @@ extension AppModel {
     func createAllDay(on day: Date) {
         let d = math.startOfDay(day)
         createEvent(start: d, end: math.addDays(d, 1), allDay: true)
-        gridState.draftMadeAt = ProcessInfo.processInfo.systemUptime
+        gridState.draftMadeAt = uptime()
     }
 
     /// Week and day view: a drag across the all-day lane (or the day header) makes one all-day event over the days from `anchor`
@@ -361,7 +361,7 @@ extension AppModel {
             gridState.dayList = nil
             // nil: a draft with guests asks first, and this drag must not stretch that one
             guard overlay == nil, createEvent(start: start, end: end, allDay: true) != nil else { return }
-            gridState.draftMadeAt = ProcessInfo.processInfo.systemUptime
+            gridState.draftMadeAt = uptime()
         } else if overlay == nil, let d = draft, d.isAllDay, d.id == selectedEventID, d.start != start || d.end != end {      // Esc has dropped it: none
             updateSelected { $0.start = start; $0.end = end }
         }

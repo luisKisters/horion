@@ -56,31 +56,33 @@ struct AppSettings: Codable, Equatable {
 
     init() {}
 
-    /// Missing keys decode to their defaults, so settings saved by an older build keep loading.
+    /// A setting that is missing (an older build saved it) or cannot be read gets its default. The others stay as they are.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
-        appearance = try c.decodeIfPresent(AppearanceSetting.self, forKey: .appearance) ?? d.appearance
-        defaultDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultDurationMinutes) ?? d.defaultDurationMinutes
-        showDeclined = try c.decodeIfPresent(Bool.self, forKey: .showDeclined) ?? d.showDeclined
-        defaultCalendarID = try c.decodeIfPresent(String.self, forKey: .defaultCalendarID)
-        showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? d.showWeekNumbers
-        firstWeekday = try? c.decodeIfPresent(Int.self, forKey: .firstWeekday)
-        hideWeekends = try c.decodeIfPresent(Bool.self, forKey: .hideWeekends) ?? d.hideWeekends
-        menuBarDisplay = (try? c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay)) ?? d.menuBarDisplay
-        hourHeight = try c.decodeIfPresent(Double.self, forKey: .hourHeight)
-        (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),
-                                                             app: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .appShortcut))
-        joinShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .joinShortcut)) ?? d.joinShortcut
+        func read<T: Decodable>(_ key: CodingKeys) -> T? {
+            do { return try c.decodeIfPresent(T.self, forKey: key) } catch { Log.error(.settings, "one setting unreadable, its default used", .error(error)); return nil }
+        }
+        appearance = read(.appearance) ?? d.appearance
+        defaultDurationMinutes = read(.defaultDurationMinutes) ?? d.defaultDurationMinutes
+        showDeclined = read(.showDeclined) ?? d.showDeclined
+        defaultCalendarID = read(.defaultCalendarID)
+        showWeekNumbers = read(.showWeekNumbers) ?? d.showWeekNumbers
+        firstWeekday = read(.firstWeekday)
+        hideWeekends = read(.hideWeekends) ?? d.hideWeekends
+        menuBarDisplay = read(.menuBarDisplay) ?? d.menuBarDisplay
+        hourHeight = read(.hourHeight)
+        (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: read(.menuShortcut), app: read(.appShortcut))
+        joinShortcut = read(.joinShortcut) ?? d.joinShortcut
         // A menu or app key saved as ⌃⌘J before Join existed keeps it: Join starts off, so Settings shows it and it can be re-recorded.
         if [menuShortcut, appShortcut].contains(where: { $0.on && $0.sameKeys(joinShortcut) }) { joinShortcut.on = false }
         // before, one switch for calls only: off stays off
         let old = try? decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Bool.self, forKey: .meetingNotifications)
-        remindsOf = (try? c.decodeIfPresent(RemindsOf.self, forKey: .remindsOf)) ?? (old == false ? .nothing : d.remindsOf)
-        notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
-        showsInvitations = try c.decodeIfPresent(Bool.self, forKey: .showsInvitations) ?? d.showsInvitations
-        calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
-        macCalendars = try? c.decodeIfPresent(Bool.self, forKey: .macCalendars)
+        remindsOf = read(.remindsOf) ?? (old == false ? .nothing : d.remindsOf)
+        notifyOneMinuteBefore = read(.notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
+        showsInvitations = read(.showsInvitations) ?? d.showsInvitations
+        calendarShown = read(.calendarShown) ?? d.calendarShown
+        macCalendars = read(.macCalendars)
     }
 
     /// The calendars of `calendars` that are hidden: the choice made by hand, else the calendar's default.
