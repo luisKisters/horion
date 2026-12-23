@@ -58,7 +58,10 @@ extension AppModel {
     /// Called once from `init`: Google accounts join the app's `CompositeStore`, their errors become toasts, and the real app polls.
     func wireServices() {
         let g = services.google
-        g.onError = { [weak self] m in self?.showToast(m) }
+        g.onError = { [weak self] m in
+            // the sign-in card says it already
+            if let self, self.onboarding != .signIn || self.services.google.connectProblem != m { self.showToast(m) }
+        }
         g.onInsertFailed = { [weak self] e, temp in self?.restoreDraft(e, was: temp) }
         if let ek = ((store as? CompositeStore)?.base ?? store) as? EventKitStore { ek.onError = { [weak self] m in self?.showToast(m) } }
         g.onPeople = { [weak self] p in self?.services.setGooglePeople(p) }

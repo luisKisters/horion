@@ -6,7 +6,7 @@ import HorionKit
 @MainActor
 enum SnapshotServices {
     static let states = ["v4-contacts", "v4-settings-accounts", "settings-shortcuts", "invitations", "signed-out", "sync-behind", "busy-times", "duplicate"] + onboarding
-    static let onboarding = ["onboarding", "onboarding-found", "onboarding-waiting", "onboarding-problem", "onboarding-ready"]
+    static let onboarding = ["onboarding", "onboarding-found", "onboarding-waiting", "onboarding-problem", "onboarding-ready", "onboarding-refused", "onboarding-nothing-yet", "onboarding-no-access"]
     /// States that need the demo Google account (a `CompositeStore`).
     static let googleStates: Set<String> = Set(["v4-settings-accounts", "invitations", "signed-out", "sync-behind", "busy-times"] + onboarding)
 
@@ -62,6 +62,10 @@ enum SnapshotServices {
         case "onboarding-waiting": m.services.google.openURL = { _ in true }; m.onboardingSignIn()
         case "onboarding-problem": m.services.google.connectProblem = GoogleAuth.problem(GoogleAuth.AuthError.noBrowser)
         case "onboarding-ready": m.services.onboarding.welcomes = true; m.connectDemoGoogle()
+        // signed in, but the account's organization blocks its calendars
+        case "onboarding-refused": m.services.onboarding.welcomes = true; m.connectDemoGoogle(http: FakeHTTPClient { _ in (Data(), 403) })
+        case "onboarding-nothing-yet": m.connectDemoGoogle(http: FakeHTTPClient { _ in (Data(), 503) })
+        case "onboarding-no-access": (m.composite?.base as? DemoStore)?.authorization = .denied; m.settings.macCalendars = true; m.composite?.showsBase = true; m.storeChanged()
         default: return false
         }
         return true

@@ -239,7 +239,7 @@ private struct GutterZoomHandle: View {
 private struct GridEmptyState: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        if !model.gridScroll.moving && model.layout.timedCount == 0 && model.layout.allDay.placements.isEmpty && model.dragPreview == nil {
+        if !model.services.google.accounts.contains(where: \.gotNothing) && !model.gridScroll.moving && model.layout.timedCount == 0 && model.layout.allDay.placements.isEmpty && model.dragPreview == nil {
             GeometryReader { geo in
                 VStack(spacing: 6) {
                     Text(model.dayCount == 1 ? "Nothing on this day" : model.viewMode == .week ? "Nothing this week" : "Nothing on these days").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)

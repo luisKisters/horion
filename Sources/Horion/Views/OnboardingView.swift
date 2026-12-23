@@ -56,8 +56,11 @@ private struct SignInCard: View {
                         .help("macOS asks if Horion may see your calendars. Horion then lists the Google accounts it finds.")
                 }
             }
-            Text("Horion needs a Google account. You can add iCloud and other calendars of this Mac later in Settings.")
-                .font(.small).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Space.xs) {
+                Text("No Google account, or it does not work?").font(.small).foregroundStyle(Theme.fg3)
+                HButton(title: "Use the calendars of this Mac", kind: .ghost) { model.setMacCalendars(true) }
+                    .help("iCloud and others from the Calendar app. You can add Google later in Settings.")
+            }
         }
     }
 
@@ -66,12 +69,17 @@ private struct SignInCard: View {
         VStack(spacing: Space.l) {
             HStack(spacing: Space.s) {
                 ProgressView().controlSize(.small)
-                Text("Finish in your browser").font(.text).foregroundStyle(Theme.fg2)
+                Text(g.connectingLine).font(.text).foregroundStyle(Theme.fg2)
             }
             .frame(height: Dim.field)
             HStack(spacing: Space.s) {
-                HButton(title: "Open the page again") { g.connect() }
+                if !g.finishing { HButton(title: "Open the page again") { g.connect() } }
                 HButton(title: "Cancel", kind: .ghost) { g.cancelConnect() }
+            }
+            // Google says no on its own page and sends nothing back: a work account whose admin blocks the app
+            if !g.finishing {
+                Text("If Google does not let you in, cancel here and use another account.")
+                    .font(.small).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -163,10 +171,10 @@ private struct ReadyCard: View {
     var body: some View {
         let o = model.services.onboarding, account = model.services.google.accounts.first
         VStack(spacing: Space.s) {
-            Text("You\u{2019}re set").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
+            Text(account?.gotNothing == true ? "You\u{2019}re signed in" : "You\u{2019}re set").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
             if let account {
                 Text(account.email).font(.text).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle)
-                if let e = account.error { Note(text: e, warns: true).padding(.top, Space.xs) }
+                if account.error != nil || account.needsReconnect { Note(text: account.statusLine, warns: true).padding(.top, Space.xs) }
                 else if account.lastSync == nil { Text("Getting your calendars\u{2026}").font(.small).foregroundStyle(Theme.fg3) }
             }
         }

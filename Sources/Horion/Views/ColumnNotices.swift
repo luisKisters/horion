@@ -1,7 +1,7 @@
 import SwiftUI
 import HorionKit
 
-/// What waits for an answer, on top of the right column's agenda: a Google account that must connect again, and invitations
+/// What waits for an answer, on top of the right column's agenda: a Google account that must connect again or gave nothing yet, and invitations
 /// without a reply. Draws nothing when there is nothing.
 struct ColumnNotices: View {
     @Environment(AppModel.self) private var model
@@ -10,11 +10,13 @@ struct ColumnNotices: View {
 
     var body: some View {
         let out = model.services.google.accounts.filter(\.needsReconnect)
+        let empty = model.services.google.accounts.filter (\.gotNothing)
         let invites = model.openInvitations
         let shown = showsAll ? invites : Array(invites.prefix(Self.few))
-        if !out.isEmpty || !invites.isEmpty {
+        if !out.isEmpty || !empty.isEmpty || !invites.isEmpty {
             VStack(alignment: .leading, spacing: Space.s) {
                 ForEach(out, id: \.email) { SignedOutCard(account: $0) }
+                ForEach(empty, id: \.email) { NothingYetCard(account: $0) }
                 if !invites.isEmpty {
                     ColumnLabel(text: invites.count == 1 ? "Invitation" : "Invitations", note: invites.count == 1 ? nil : "\(invites.count)")
                         .padding(.horizontal, -ColumnDim.pad).padding(.bottom, -Space.s)     // on its cards, as the agenda's labels are
@@ -85,6 +87,37 @@ struct InvitationAnswers: View {
     }
 }
 
+/// The first sync did not work: an empty calendar alone would look as if there were no events.
+private struct NothingYetCard: View {
+    @Environment(AppModel.self) private var model
+    let account: GoogleAccountInfo
+    @State private var trying = false
+    var body: some View {
+        let g = model.services.google
+        NoticeCard {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your calendars are not here yet").font(.textMedium).foregroundStyle(Theme.fg)
+                Text(account.email).font(.small).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle)
+                Text(account.statusLine).font(.small).foregroundStyle(Theme.fg2).fixedSize(horizontal: false, vertical: true)
+            }
+            // blocked: trying again changes nothing
+            if account.isBlocked {
+                HButton(title: g.connecting ? "Open the page again" : "Use another account", fullWidth: true) { g.connect() }
+                if !model.usesMacCalendars { HButton(title: "Use the calendars of this Mac", kind: .ghost, fullWidth: true) { model.setMacCalendars(true) } }
+            } else {
+                HButton(title: trying ? "Trying\u{2026}" : "Try again", fullWidth: true, disabled: trying) {
+                    trying = true
+                    model.store.refresh()
+                    Task {
+                        repeat { try? await Task.sleep(for: .milliseconds(400)) } while g.stores.contains { $0.email == account.email && $0.isSyncing }
+                        trying = false
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Google refused the saved sign-in: the calendars stand still until the account connects again.
 private struct SignedOutCard: View {
     @Environment(AppModel.self) private var model
@@ -98,7 +131,8 @@ private struct SignedOutCard: View {
             }
             if g.connecting {
                 HStack(spacing: Space.xs) {
-                    HButton(title: "Open the page again", fullWidth: true) { g.reconnect(account.email) }
+                    if g.finishing { Text(g.connectingLine).font(.small).foregroundStyle(Theme.fg2).frame(maxWidth: .infinity, alignment: .leading) }
+                    else { HButton(title: "Open the page again", fullWidth: true) { g.reconnect(account.email) } }
                     HButton(title: "Cancel", kind: .ghost) { g.cancelConnect() }
                 }
             } else {

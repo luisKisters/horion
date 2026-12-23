@@ -159,7 +159,7 @@ final class GoogleStore: CalendarStore {
                 // a series whose occurrences changed may have a new rule (changed elsewhere): its main event is read again
                 for key in changedSeries where s.seriesRules[key] != nil { s.readRule(key) }
                 s.lastSync = Date(); s.needsReconnect = false
-                s.lastError = res.errors.isEmpty ? nil : res.offline ? Self.syncReason(URLError(.notConnectedToInternet)) : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
+                s.lastError = res.errors.isEmpty ? nil : res.offline ? s.syncReason(URLError(.notConnectedToInternet)) : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
                 // most rounds bring nothing: then nothing is mapped, written or drawn again
                 if news { s.rebuild() }
                 if news || full { s.saveCache() }
@@ -169,7 +169,7 @@ final class GoogleStore: CalendarStore {
                 Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
                 s.writesDuringSync = []
                 if case GoogleCalendarAPI.APIError.needsReconnect = e { s.needsReconnect = true }
-                s.lastError = Self.syncReason(e)
+                s.lastError = s.syncReason(e)
                 s.onChange?()
             }
             if s.syncAgain { s.syncAgain = false; s.sync() }

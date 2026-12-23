@@ -8,6 +8,8 @@ import HorionKit
 final class Onboarding {
     /// A sign-in was started here: the ready card follows it.
     var welcomes = false
+    /// Google was chosen on the screen that asks for the calendars of this Mac. Their setting stays as it is.
+    var prefersGoogle = false
     /// The Google accounts macOS knows (`lookForAccounts`: looking asks for the Calendar permission).
     var found: [String] = []
     /// Why nothing was found and what to do now.
@@ -26,13 +28,19 @@ extension AppModel {
     var onboarding: OnboardingStep? {
         guard composite != nil, !options.demo || options.onboarding else { return nil }
         // with the calendars of this Mac on, a missing permission is `AccessEmptyState`'s business
-        if services.google.accounts.isEmpty { return usesMacCalendars ? nil : .signIn }
+        if services.google.accounts.isEmpty { return usesMacCalendars && !services.onboarding.prefersGoogle ? nil : .signIn }
         return services.onboarding.welcomes ? .ready : nil
     }
 
     func onboardingSignIn(as address: String? = nil) {
         services.onboarding.welcomes = true
         services.google.connect(loginHint: address)
+    }
+
+    /// Horion may not see the calendars of this Mac: Google is the other way in.
+    func continueWithGoogle() {
+        services.onboarding.prefersGoogle = true
+        onboardingSignIn()
     }
 
     /// "Look for accounts on this Mac": macOS asks for the Calendar permission once. Only the addresses are read.
@@ -54,7 +62,7 @@ extension AppModel {
 
     func finishOnboarding() {
         if !options.demo { LoginItem.set(services.onboarding.opensAtLogin) }
-        services.onboarding.welcomes = false
+        services.onboarding.welcomes = false; services.onboarding.prefersGoogle = false
     }
 
     /// Every key while onboarding shows. True: used, or kept from the calendar underneath. ⌘ keys go to the menus, Tab and Space

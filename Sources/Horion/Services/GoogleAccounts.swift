@@ -14,6 +14,9 @@ struct GoogleAccountInfo: Equatable {
     var needsReconnect = false
     /// The Keychain did not give the account's sign-in back (a new build of the app, or a denied prompt).
     var tokenUnreadable = false
+    /// The first sync did not work: no calendar's events are here.
+    var gotNothing = false
+    var isBlocked: Bool { error == GoogleStore.blockedText }
     var statusLine: String {
         if tokenUnreadable { return "Horion could not open the saved sign-in. Connect it again to keep syncing." }
         if needsReconnect { return "Google signed this account out. Connect it again to keep syncing." }
@@ -35,6 +38,9 @@ final class GoogleAccounts {
     var showsClientIDNote = false
     private(set) var accounts: [GoogleAccountInfo] = []
     private(set) var connecting = false
+    /// The browser is done, Google's answer is on the way.
+    private(set) var finishing = false
+    var connectingLine: String { finishing ? "Signing you in\u{2026}" : "Finish in your browser" }
     /// Why the last sign-in did not work and what to do, until the next one starts. Cancel is no problem.
     var connectProblem: String?
     @ObservationIgnored var onError: ((String) -> Void)?
@@ -154,9 +160,9 @@ final class GoogleAccounts {
         connectProblem = nil
         let auth = GoogleAuth(config: config, http: http, openURL: openURL)
         connectTask = Task { @MainActor in
-            defer { connecting = false }
+            defer { connecting = false; finishing = false }
             do {
-                let (email, t) = try await auth.signIn(loginHint: loginHint)
+                let (email, t) = try await auth.signIn(loginHint: loginHint) { finishing = true }
                 guard !Task.isCancelled else { return }
                 guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); fail(GoogleAuth.problem(GoogleAuth.AuthError.noCode)); return }
                 // the consent page lets the user untick a permission: without the calendars the account cannot work
@@ -167,9 +173,11 @@ final class GoogleAccounts {
                     fail("Your Mac did not save the sign-in. Unlock your login keychain in Keychain Access, then try again."); return
                 }
                 Log.notice(.auth, "sign-in ok", .id(email))
+                let said = missing?.text ?? note(signedIn: email, asked: loginHint)
                 unreadable.remove(email)
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: cacheURL(email)))
-                if let missing { Log.notice(.auth, "sign-in: contacts not granted"); onError?(missing.text) }
+                if let missing { Log.notice(.auth, "sign-in: contacts not granted") }
+                if let said { onError?(said) }
             } catch {
                 if error as? GoogleAuth.AuthError == .cancelled || Task.isCancelled { Log.notice(.auth, "sign-in cancelled"); return }
                 Log.error(.auth, "sign-in failed", .error(error)); fail(GoogleAuth.problem(error))
@@ -177,6 +185,13 @@ final class GoogleAccounts {
         }
     }
     @ObservationIgnored private var connectTask: Task<Void, Never>?
+
+    /// The sign-in worked, but not as asked: an account that is here already, or another one than the one to connect again.
+    private func note(signedIn email: String, asked: String?) -> String? {
+        func known(_ m: String) -> GoogleAccountInfo? { accounts.first { $0.email.lowercased() == m.lowercased() } }
+        if let asked, asked.lowercased() != email.lowercased(), known(asked)?.needsReconnect == true { return "You signed in as \(email). \(asked) is still signed out." }
+        return known(email)?.needsReconnect == false ? "\(email) was connected already." : nil
+    }
 
     private func fail(_ why: String) { connectProblem = why; onError?(why) }
 
@@ -223,7 +238,8 @@ final class GoogleAccounts {
         let a = (composite?.google ?? []).filter { !$0.isClosed }.map {
             GoogleAccountInfo(email: $0.email, accountID: $0.accountID, calendarCount: $0.accounts.first?.calendars.count ?? 0,
                               peopleCount: peopleCounts[$0.email] ?? 0, lastSync: $0.lastSync, error: $0.lastError,
-                              needsReconnect: $0.needsReconnect || unreadable.contains($0.email), tokenUnreadable: unreadable.contains($0.email))
+                              needsReconnect: $0.needsReconnect || unreadable.contains($0.email), tokenUnreadable: unreadable.contains($0.email),
+                              gotNothing: $0.syncs.isEmpty && $0.lastError != nil && !$0.needsReconnect)
         }
         if a != accounts { accounts = a }
     }

@@ -23,8 +23,8 @@ final class CompositeStore: CalendarStore {
     }
 
     func add(_ g: GoogleStore) {
-        google.removeAll { $0.email.lowercased() == g.email.lowercased() }
-        google.append(g)
+        // "Connect again" keeps the account's place: the first one gives the default calendar
+        if let i = google.firstIndex(where: { $0.email.lowercased() == g.email.lowercased() }) { google[i] = g } else { google.append(g) }
         if let shown { g.shows(shown) }
         wire()
         onChange?()

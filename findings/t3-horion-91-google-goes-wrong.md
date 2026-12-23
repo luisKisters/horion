@@ -1,0 +1,13 @@
+- 2026-12-23 | review | high | onboarding | without a working Google account there was no way past the first card | fixed: yes, "Use the calendars of this Mac"
+- 2026-12-23 | review | high | calendar access | who then did not allow the calendars could not go back to Google | fixed: yes, "Continue with Google instead"
+- 2026-12-23 | review | medium | sign-in | an account blocked by its organization ended as "Try again"; Google often says it only on its own page | fixed: yes, a line on the waiting card and an own sentence
+- 2026-12-23 | review | medium | sign-in | while Google was slow the card still said "Finish in your browser", with a button that did nothing | fixed: yes, "Signing you in…" with Cancel, 20 seconds at most
+- 2026-12-23 | review | medium | first sync | a failed first sync spoke of "the events of the last sync" and showed an empty week as if there were no events | fixed: yes, a card with the reason and "Try again"
+- 2026-12-23 | review | low | sign-in | the same account again, or another one than asked for, gave no word | fixed: yes
+- 2026-12-23 | review | low | sign-in | "Connect again" moved the account to the end, so new events could go to another account's calendar | fixed: yes
+- 2026-12-23 | review | low | sync | "asked too often" (403) counted as a calendar that Google refuses for good | fixed: yes
+- 2026-12-23 | second agent | medium | first sync | an account that its organization blocks had only "Try again" | fixed: yes, "Use another account" and the calendars of this Mac
+- 2026-12-23 | second agent | medium | first sync | when only the list of calendars came, the empty week looked right | fixed: yes, with a test
+- 2026-12-23 | second agent | medium | calendar access | "Continue with Google instead" switched the calendars of this Mac off for good | fixed: yes
+- 2026-12-23 | second agent | low | first sync | "Try again" did not react | fixed: yes
+- 2026-12-23 | second agent | low | agenda, week | "Nothing else today" and "Nothing this week" stand under the card of a failed first sync | fixed: yes
