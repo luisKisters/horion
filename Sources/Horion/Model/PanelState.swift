@@ -194,6 +194,7 @@ extension AppModel {
 
     /// Opens an event from the Today column; the grid follows when it shows another period.
     func panelOpen(_ e: CalendarEvent) {
+        showWeekend(of: e.start)
         if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
         select(eventID: e.id)
         scrollToHourTick += 1
@@ -228,6 +229,7 @@ extension AppModel {
         guard let e = selectedEvent else { return }
         let delta = math.daysBetween(e.start, d)
         if delta != 0 { updateSelected { $0.start = math.addDays($0.start, delta); $0.end = math.addDays($0.end, delta) } }
+        showWeekend(of: d)
         if !visibleDays.contains(where: { math.isSameDay($0, d) }) { go(to: d, settling: false) }
     }
 

@@ -27,6 +27,8 @@ struct AppSettings: Codable, Equatable {
     var showWeekNumbers = false
     /// 1 = Sunday, 2 = Monday; nil follows Language and Region.
     var firstWeekday: Int?
+    /// Week view and every number of days but one leave Saturday and Sunday out.
+    var hideWeekends = false
     var menuBarDisplay: MenuBarDisplay = .titleAndCountdown
     /// Points per hour set by zooming the hour gutter; nil fits the period's events into the grid.
     var hourHeight: Double?
@@ -59,6 +61,7 @@ struct AppSettings: Codable, Equatable {
         defaultCalendarID = try c.decodeIfPresent(String.self, forKey: .defaultCalendarID)
         showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? d.showWeekNumbers
         firstWeekday = try? c.decodeIfPresent(Int.self, forKey: .firstWeekday)
+        hideWeekends = try c.decodeIfPresent(Bool.self, forKey: .hideWeekends) ?? d.hideWeekends
         menuBarDisplay = (try? c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay)) ?? d.menuBarDisplay
         hourHeight = try c.decodeIfPresent(Double.self, forKey: .hourHeight)
         (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),

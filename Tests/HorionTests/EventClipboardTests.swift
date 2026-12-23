@@ -104,7 +104,7 @@ struct EventClipboardTests {
         let from = CGPoint(x: r.midX, y: r.minY + 10), to = CGPoint(x: r.midX, y: r.minY + 10 - m.gridGeometry.hourHeight)
         m.gridMouseDown(from)
         m.gridMouseDragged(to, option: true)
-        #expect(m.gridPreviewLayout().events.contains { $0.event.id == p.event.id }, "the original stays on the grid during the drag")
+        #expect(m.gridDay(m.visibleDays[p.dayIndex]).events.contains { $0.event.id == p.event.id }, "the original stays on the grid during the drag")
         m.gridMouseUp(to, option: true)
         #expect(all(m, "Cinema").map(\.start) == [p.event.start.addingTimeInterval(-3600), p.event.start])
     }

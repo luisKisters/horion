@@ -188,7 +188,7 @@ struct KeyTableTests {
         let start = m.visibleStart
         m.placeCursor(day: m.visibleDays[6], minute: 600)
         m.press(.right)
-        #expect(m.visibleStart == m.math.addDays(start, 7) && m.visibleCursor?.day == m.visibleDays[0])
+        #expect(m.visibleStart == m.math.addDays(start, 1) && m.visibleCursor?.day == m.visibleDays[6])      // only as far as needed
         m.next()
         #expect(m.keyState() == .rest)
         m.previous()

@@ -104,11 +104,11 @@ struct ChromeFixTests {
         m.select(eventID: sunday.id)
         m.press(.right)
         #expect(m.selectedEventID == monday.id)
-        #expect(m.visibleStart == m.math.addDays(start, 7))
+        #expect(m.visibleStart == m.math.addDays(start, 1))      // only as far as needed
         #expect(m.visibleDays.contains { m.math.isSameDay($0, monday.start) })
         m.press(.left)
         #expect(m.selectedEventID == sunday.id)
-        #expect(m.visibleStart == start)
+        #expect(m.visibleStart == m.math.addDays(start, 1))      // Sunday is on screen: nothing moves
     }
 
     @Test func optionArrowsMoveWithUndo() {

@@ -31,9 +31,7 @@ struct CenterView: View {
             } else if model.viewMode == .month {
                 MonthView()
             } else {
-                DayHeaderView().frame(height: Dim.dayHeaderHeight)
-                AllDayView()
-                TimeGridView()
+                WeekView()
             }
         }
         .background(Theme.sheet)

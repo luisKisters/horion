@@ -1,0 +1,218 @@
+import Testing
+import Foundation
+import HorionKit
+@testable import Horion
+
+@MainActor
+@Suite("Sideways scrolling")
+struct GridScrollTests {
+    /// The demo week (Mon 28 Sep to Sun 4 Oct 2026) with a clock that the test turns by hand.
+    func model() -> AppModel {
+        let m = makeModel()
+        m.gridGeometry = GridGeometry(dayWidth: 150, hourHeight: 46, dayCount: 7)
+        m.gridScroll.startClock = {}
+        return m
+    }
+    func settle(_ m: AppModel) {
+        var t = 0.0
+        while m.gridScroll.step(at: t) { t += 1.0 / 120; if t > 5 { Issue.record("never comes to rest"); return } }
+    }
+    func date(_ m: AppModel, _ month: Int, _ day: Int) -> Date { m.math.date(year: 2026, month: month, day: day) }
+
+    @Test func thePeriodFollowsTheFingersADayAtATimeWithoutAReload() {
+        let m = model()
+        let reloads = m.reloadCount
+        m.gridScroll.drag(by: -0.4)
+        #expect(m.visibleStart == date(m, 9, 28))
+        m.gridScroll.drag(by: -0.2)
+        #expect(m.visibleStart == date(m, 9, 29) && m.visibleDays.count == 7 && m.gridScroll.moving)
+        m.gridScroll.release(v: 0)
+        settle(m)
+        #expect(m.gridScroll.x == Double(m.strip.index(of: date(m, 9, 29))) && !m.gridScroll.moving && m.reloadCount == reloads)
+        // What is put together from single days is what a reload lays out.
+        let scrolled = m.layout
+        m.reload()
+        #expect(m.visibleStart == date(m, 9, 29) && scrolled.timed == m.layout.timed && scrolled.allDay == m.layout.allDay)
+    }
+
+    @Test func theTitleChangesWhenMostDaysAreInTheNextMonth() {
+        let m = model()
+        #expect(m.chromeTitle.main == "October")                 // 3 days of September, 4 of October
+        m.gridScroll.drag(by: 1)
+        #expect(m.chromeTitle.main == "September")
+        m.gridScroll.drag(by: -1)
+        #expect(m.chromeTitle.main == "October")
+    }
+
+    @Test func aPointFindsItsDayWhileTheStripIsBetweenTwoDays() {
+        let m = model()
+        let y = m.gridGeometry.yPos(3 * 60)
+        #expect(m.hitTest(CGPoint(x: 140, y: y))?.day == date(m, 9, 28))
+        m.gridScroll.drag(by: -0.25)
+        #expect(m.hitTest(CGPoint(x: 100, y: y))?.day == date(m, 9, 28) && m.hitTest(CGPoint(x: 140, y: y))?.day == date(m, 9, 29))
+        #expect(m.hitTest(CGPoint(x: 7 * 150 - 10, y: y))?.day == date(m, 10, 5))      // the day that comes in on the right
+    }
+
+    @Test func stepsMoveTheSameStrip() {
+        let m = model()
+        m.gridScroll.drag(by: -2); m.gridScroll.release(v: 0); settle(m)
+        m.next()
+        #expect(m.visibleStart == date(m, 10, 7) && m.gridScroll.springing)      // the period is there at once, the strip on its way
+        m.next()
+        settle(m)
+        #expect(m.visibleStart == date(m, 10, 14) && m.gridScroll.lead == m.strip.index(of: date(m, 10, 14)))
+        let far = m.gridScroll.epoch
+        m.goToToday()
+        settle(m)
+        #expect(m.visibleStart == date(m, 9, 28) && m.gridScroll.epoch == far + 1)      // 16 days: it fades instead of racing past
+        #expect(m.gridScroll.x == Double(m.strip.index(of: m.visibleStart)))
+    }
+
+    @Test func fingersTakeOverAStep() {
+        let m = model()
+        m.next()
+        _ = m.gridScroll.step(at: 0); _ = m.gridScroll.step(at: 0.05)
+        let x = m.gridScroll.x
+        m.gridScroll.grab()
+        m.gridScroll.drag(by: 0)
+        #expect(m.gridScroll.x == x && m.visibleStart == m.strip.day(at: m.gridScroll.lead))
+        m.gridScroll.release(v: 0); settle(m)
+        #expect(m.visibleStart == m.strip.day(at: m.gridScroll.lead))
+    }
+
+    @Test func aSyncDuringASwipeLeavesTheStripAlone() {
+        let m = model()
+        m.gridScroll.drag(by: -1.3)
+        let x = m.gridScroll.x
+        m.storeChanged()
+        #expect(m.gridScroll.x == x && m.gridScroll.moving && m.visibleStart == date(m, 9, 29))
+    }
+
+    @Test func aDayKeepsItsPictureUntilItChanges() {
+        let m = model()
+        let mon = date(m, 9, 28), tue = date(m, 9, 29)
+        let a = m.dayLayout(mon).generation, b = m.dayLayout(tue).generation
+        var e = m.layout.timed[1].first { $0.event.title == "Standup" }!.event
+        e.title = "Standup, moved"
+        _ = try? m.store.update(e, span: .this)
+        m.reload()
+        #expect(m.dayLayout(mon).generation == a && m.dayLayout(tue).generation != b)
+    }
+
+    @Test func anEventHeldAtTheEdgeTravelsWithTheStrip() {
+        let m = model()
+        let pe = m.layout.timed[2].first { $0.event.title == "Lunch with Theo" }!
+        let r = m.gridGeometry.rect(for: pe)
+        m.gridMouseDown(CGPoint(x: r.midX, y: r.midY))
+        m.gridMouseDragged(CGPoint(x: 7 * 150 - 5, y: r.midY))
+        #expect(m.dragPreview?.day == date(m, 10, 4))
+        for _ in 0..<3 { m.edgeTick(); settle(m) }
+        #expect(m.dragPreview?.day == date(m, 10, 7) && m.visibleStart == date(m, 10, 1))      // worked out again under the resting pointer
+        m.gridMouseUp(CGPoint(x: 7 * 150 - 5, y: r.midY))
+        let e = m.event(id: pe.event.id)!
+        #expect(m.math.isSameDay(e.start, date(m, 10, 7)) && m.math.minutesSinceMidnight(e.start) == pe.startMinute)
+    }
+
+    @Test func draggedIntoTheAllDayLaneAndBackOut() {
+        let m = model()
+        let pe = m.layout.timed[2].first { $0.event.title == "Reading" }!
+        let r = m.gridGeometry.rect(for: pe)
+        m.gridMouseDown(CGPoint(x: r.midX, y: r.midY))
+        m.gridMouseDragged(CGPoint(x: r.midX + 150, y: -20))
+        #expect(m.dragPreview?.allDay == true && m.gridDay(date(m, 9, 30)).events.allSatisfy { $0.event.id != pe.event.id })
+        m.gridMouseUp(.zero)
+        var e = m.event(id: pe.event.id)!
+        #expect(e.isAllDay && e.start == date(m, 10, 1) && e.end == date(m, 10, 2))
+        #expect(m.layout.allDay.placements.contains { $0.id == e.id && $0.firstDay == 3 && $0.span == 1 })
+        m.laneDragBegan(id: e.id, at: CGPoint(x: 3.5 * 150, y: -20))
+        m.gridMouseDragged(CGPoint(x: 1.5 * 150, y: m.gridGeometry.yPos(9 * 60)))
+        m.gridMouseUp(.zero)
+        e = m.event(id: pe.event.id)!
+        #expect(!e.isAllDay && e.start == m.math.date(on: date(m, 9, 29), minutes: 540) && e.end.timeIntervalSince(e.start) == 75 * 60)
+        m.undo()
+        #expect(m.event(id: e.id)?.isAllDay == true && m.event(id: e.id)?.start == date(m, 10, 1))
+        m.undo()
+        #expect(m.event(id: e.id)?.isAllDay == false && m.event(id: e.id)?.start == pe.event.start)
+    }
+
+    /// Review: Esc after the strip moved under a drag left a second copy in the lane, or took an all-day event out of it.
+    @Test func escAfterAnEdgeScrollLeavesEverythingWhereItWas() {
+        let m = model()
+        let pe = m.layout.timed[2].first { $0.event.title == "Reading" }!, lane = m.stripAllDay.events[m.layout.allDay.placements[0].id]!
+        let r = m.gridGeometry.rect(for: pe)
+        m.gridMouseDown(CGPoint(x: r.midX, y: r.midY))
+        m.gridMouseDragged(CGPoint(x: 5, y: -20))
+        m.edgeTick(); settle(m)
+        #expect(m.dragPreview?.allDay == true && m.press(.escape) && !m.layout.allDay.placements.contains { $0.id == pe.event.id })
+        m.laneDragBegan(id: lane.id, at: CGPoint(x: 300, y: -20))
+        m.gridMouseDragged(CGPoint(x: 5, y: 300))
+        m.edgeTick(); settle(m)
+        #expect(m.press(.escape) && m.stripAllDay.events[lane.id] == lane)
+    }
+
+    @Test func anEventTakenAtTheEdgeAndDraggedDownStaysOnItsDay() {
+        let m = model()
+        let y = m.gridGeometry.rect(for: m.layout.timed[0].first { $0.event.title == "Deep work" }!).midY
+        m.gridMouseDown(CGPoint(x: 10, y: y))
+        m.gridMouseDragged(CGPoint(x: 8, y: y + 60))
+        m.edgeTick()
+        #expect(!m.gridScroll.moving && m.dragPreview?.day == date(m, 9, 28))
+        m.setMode(.month)
+        #expect(m.press == nil && m.dragPreview == nil)
+    }
+
+    @Test func aStepRightAfterAFlickWins() {
+        let m = model()
+        m.gridScroll.drag(by: -0.3)
+        m.gridScroll.release(v: 12)
+        m.goToToday()
+        settle(m)
+        #expect(m.visibleStart == date(m, 9, 28))
+    }
+
+    @Test func arrowsSkipAHiddenWeekend() {
+        let m = model()
+        m.settings.hideWeekends = true
+        m.select(eventID: m.layout.timed[4].last!.event.id)
+        for _ in 0..<4 { m.walkSelection(dx: 1, dy: 0) }
+        #expect(m.settings.hideWeekends && !m.math.isWeekend(m.selectedEvent!.start))
+    }
+
+    @Test func optionDragsACopyIntoTheLane() {
+        let m = model()
+        let pe = m.layout.timed[2].first { $0.event.title == "Reading" }!, r = m.gridGeometry.rect(for: pe)
+        m.gridMouseDown(CGPoint(x: r.midX, y: r.midY))
+        m.gridMouseDragged(CGPoint(x: r.midX + 150, y: -20), option: true)
+        #expect(m.gridDay(date(m, 9, 30)).events.contains { $0.event.id == pe.event.id })
+        m.gridMouseUp(.zero, option: true)
+        #expect(m.event(id: pe.event.id)?.start == pe.event.start)
+        #expect(m.layout.allDay.placements.contains { $0.firstDay == 3 && m.layout.allDayEvents[$0.id]?.title == "Reading" })
+    }
+
+    @Test func anyNumberOfDaysAndNoWeekends() {
+        let m = model()
+        m.settings.hideWeekends = true
+        #expect(m.visibleDays.count == 5 && m.visibleDays.last == date(m, 10, 2))
+        m.next()
+        #expect(m.visibleStart == date(m, 10, 5))
+        m.setMode(.custom(9))
+        #expect(m.visibleDays.count == 9 && !m.visibleDays.contains { m.math.isWeekend($0) } && m.visibleStart == date(m, 10, 5))
+        m.previous()
+        #expect(m.visibleStart == date(m, 9, 22))
+        let sunday = m.store.events(in: DateInterval(start: date(m, 10, 4), end: date(m, 10, 5))).first { m.math.isSameDay($0.start, date(m, 10, 4)) }!
+        m.openSearchResult(sunday)
+        #expect(!m.settings.hideWeekends && m.visibleDays.contains(date(m, 10, 4)))
+        m.setMode(.day)
+        #expect(m.visibleDays == [date(m, 10, 4)])
+    }
+
+    @Test func arrowsPastTheEdgeScrollOnlyAsFarAsNeeded() {
+        let m = model()
+        m.reveal(date(m, 10, 6))
+        #expect(m.visibleStart == date(m, 9, 30))
+        m.reveal(date(m, 9, 29))
+        #expect(m.visibleStart == date(m, 9, 29))
+        m.reveal(date(m, 10, 1))
+        #expect(m.visibleStart == date(m, 9, 29))
+    }
+}

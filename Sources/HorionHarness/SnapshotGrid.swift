@@ -6,7 +6,7 @@ import HorionKit
 /// through to this for names it does not know.
 @MainActor
 enum SnapshotGrid {
-    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed"]
+    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed", "scrolled"]
     /// States drawn in Paper: `HeadlessRunner` switches the window to light for them.
     static let paper: Set<String> = ["light-week", "month-light", "v11-week-paper"]
 
@@ -31,6 +31,8 @@ enum SnapshotGrid {
             m.gridMouseDragged(CGPoint(x: x, y: g.yPos(15 * 60 + 35)))
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "week-numbers": m.settings.showWeekNumbers = true; SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        // Swiped to the days around 1 October, between two days: the month line and an all-day title held at the edge.
+        case "scrolled": m.gridScroll.drag(by: -2.4)
         case "week-zoomed": m.settings.hourHeight = 96; SnapshotV4.scroll(m, to: 12 * 96)
         default: return false
         }
