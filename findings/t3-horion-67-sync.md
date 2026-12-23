@@ -6,3 +6,4 @@
 - 2026-12-23 | health check | low | loading | Reading a week looked at every Google event of three years, and collected every iCalUID when calendars of this Mac show too | fixed: yes, with a test for long events
 - 2026-12-23 | review | low | Google sync | With calendars read side by side, a late "401" for an old access token threw the new one away | fixed: yes, with a test
 - 2026-12-23 | health check | medium | time zones | After a trip to another time zone the grid keeps the old zone until Horion starts again: only the clock follows the change | fixed: no: part of HORION-50
+- 2026-12-23 | missed by check | high | tests | On GitHub all tests stood still: a fake server answer that a test holds back blocked one of the three worker threads, and several did so at once. This Mac has more threads, so it passed here | fixed: yes, fake answers no longer run on those threads; shown with one worker thread
