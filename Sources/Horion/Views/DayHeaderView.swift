@@ -178,6 +178,11 @@ struct AllDayView: View {
                 }
                 .frame(width: geo.size.width, height: max(content, geo.size.height))
                 .contentShape(Rectangle())
+                .overlay(RightClickMenu { p in
+                    if let c = chips.last(where: { Self.chipRect($0, dw).contains(p) }) { return model.layout.allDayEvents[c.id].map(model.clickMenu) ?? [] }
+                    let d = Int(p.x / dw)
+                    return model.visibleDays.indices.contains(d) ? model.emptyMenu(at: model.visibleDays[d], allDay: true) : []
+                })
                 .onContinuousHover { phase in
                     var over: Int?
                     if case .active(let p) = phase, let f = fold {

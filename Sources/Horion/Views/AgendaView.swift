@@ -127,6 +127,7 @@ struct AgendaRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(RightClickMenu { _ in model.eventMenu(event) })
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .padding(.horizontal, ColumnDim.pad)

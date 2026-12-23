@@ -57,6 +57,7 @@ extension CommandID {
         case .searchEvents: .search
         case .meetWith: .users
         case .undo: .ret
+        case .duplicate, .copy, .cut, .paste: .cal
         case .deleteSelected: .trash
         case .settings: .gear
         case .fitWeek: .clock
@@ -213,6 +214,10 @@ extension AppModel {
         case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
         case .undo: undo()
+        case .duplicate: duplicateEvent()
+        case .copy: copyEvent()
+        case .cut: cutEvent()
+        case .paste: pasteEvent()
         case .deleteSelected: requestDeleteSelected()
         case .fitWeek: fitHourScale()
         case .goToDate, .searchEvents, .meetWith, .settings, .shortcuts: break
@@ -246,6 +251,10 @@ extension AppModel {
         case .mainWindow: NSApp.activate(ignoringOtherApps: true)
         case .undo: undo()
         case .refresh: store.refresh(); showToast("Refreshed")
+        case .duplicate: return duplicateEvent()
+        case .copy: return copyEvent()
+        case .cut: return cutEvent()
+        case .paste: return pasteEvent()
         case .joinCall: return joinLeadCall()
         case .deleteSelection: requestDeleteSelected()
         }

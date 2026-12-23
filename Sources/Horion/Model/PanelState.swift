@@ -14,6 +14,9 @@ struct PanelState: Equatable {
     var newMeet: Set<String> = []
     /// Times an event had before it was made all-day, so switching back restores them.
     var timedBefore: [String: DateInterval] = [:]
+    /// The copied event (⌘C) and the pasteboard's change count then; nil in runs without a pasteboard.
+    struct Copied: Equatable { var event: CalendarEvent; var change: Int? }
+    var copied: Copied?
     /// The title was edited since the last focus request: later focus nudges must not select what was typed.
     var titleTyped = false
 }
@@ -167,8 +170,10 @@ extension AppModel {
     /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
     /// `tempID`: the id the saved event had until it was refused; text typed into it in the last 0.6 s comes along.
     func restoreDraft(_ e: CalendarEvent, was tempID: String) {
+        // a copy's guests were held, not saved: the draft comes back without them, because a draft invites its guests when it is saved
+        let held = panelState.unsent.removeValue(forKey: tempID).map { u in var x = u.edited; x.attendees = u.base.attendees; return x }
         guard draft == nil else { return }
-        var d = takePendingEdit(tempID) ?? e; d.id = e.id
+        var d = takePendingEdit(tempID) ?? held ?? e; d.id = e.id
         if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
         draft = d
         if column == .agenda || selectedEventID == tempID { select(eventID: d.id) }

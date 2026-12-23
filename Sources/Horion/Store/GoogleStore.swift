@@ -353,7 +353,7 @@ final class GoogleStore: CalendarStore {
                 if let w = self.waiting.removeValue(forKey: tempID), let now = self.byID[tempID] {
                     do {
                         if let n = w.deleteNotify { try self.delete(now, span: .this, notify: n) }
-                        else if let edit = w.edit { var e = edit.event; e.id = tempID; _ = try self.write(e, span: .this, notify: edit.notify, base: nil, report: edit.report) }
+                        else if let edit = w.edit { var e = edit.event; e.id = tempID; if e.conferencing == GoogleMapping.newMeetLink { e.conferencing = now.conferencing }; _ = try self.write(e, span: .this, notify: edit.notify, base: nil, report: edit.report) }
                     } catch {
                         // a held send waits for this answer (else it stays "sending")
                         Log.error(.store, "google held write failed", .id(tempID), .error(error)); w.edit?.report?((error as? LocalizedError)?.errorDescription ?? Self.reason(error))

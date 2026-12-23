@@ -176,6 +176,8 @@ final class AppModel {
         var dayIndex: Int
         var startMinute: Int
         var endMinute: Int
+        /// ⌥ is down while moving: the event stays and a copy goes to the new place.
+        var copies = false
     }
 
     init(store: CalendarStore, options: LaunchOptions, persist: Bool = true, services: Services? = nil) {
@@ -368,9 +370,13 @@ final class AppModel {
         index.show(q)
         // the stored rule changed while other edits are held (read later, or changed elsewhere): the held copies follow it,
         // so Send update does not write the old rule back. A held rule change stays.
-        for (id, var u) in panelState.unsent where u.base.recurrence == u.edited.recurrence {
-            guard let r = index.event(id: id)?.recurrence, r != u.base.recurrence else { continue }
-            u.base.recurrence = r; u.edited.recurrence = r; panelState.unsent[id] = u
+        for (id, var u) in panelState.unsent {
+            let stored = index.event(id: id)
+            var follows = u.followMeetLink(stored)
+            if u.base.recurrence == u.edited.recurrence, let r = stored?.recurrence, r != u.base.recurrence {
+                u.base.recurrence = r; u.edited.recurrence = r; follows = true
+            }
+            if follows { panelState.unsent[id] = u }
         }
         let events = shownEvents(in: q)
 
@@ -622,9 +628,7 @@ final class AppModel {
     func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
         settleDraft()
         if let d = draft { select(eventID: d.id); return nil }      // its save failed: it stays, the new one waits
-        let cal = settings.defaultCalendarID.flatMap { store.calendar($0) }?.id ?? store.defaultCalendarID
-            ?? store.allCalendars.first(where: { $0.isWritable })?.id ?? ""
-        let e = CalendarEvent(calendarID: cal, title: "", start: start, end: end, isAllDay: allDay, reminderMinutes: 10, timeZoneID: math.timeZone.identifier)
+        let e = CalendarEvent(calendarID: newEventCalendarID ?? "", title: "", start: start, end: end, isAllDay: allDay, reminderMinutes: 10, timeZoneID: math.timeZone.identifier)
         draft = e
         select(eventID: e.id, focusTitle: true)
         reload()
@@ -714,12 +718,15 @@ final class AppModel {
     @discardableResult
     func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = true) -> Bool {
         flushPendingEdit()
+        // undo brings back what was saved, without a change that was never sent
+        let saved = panelState.unsent[e.id]?.base ?? e
         do {
             try store.delete(e, span: span, notify: notify)
+            panelState.unsent[e.id] = nil; panelState.sending.remove(e.id)
             selectedEventID = nil
             wrote()
             overlay = nil
-            undoStack.push(span == .this ? .deleted(e) : .deletedSeries(e))
+            undoStack.push(span == .this ? .deleted(saved) : .deletedSeries(e))
             showToast("Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}", undo: true)
             return true
         } catch { Log.error(.ui, "delete event failed", .id(e.id), .span(span), .error(error)); showToast("Could not delete event"); return false }
@@ -737,7 +744,7 @@ final class AppModel {
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
             let cur = event(id: e.id) ?? e
             do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { Log.error(.ui, "undo create failed", .id(cur.id), .error(error)); showToast("Could not undo") }
-            if selectedEventID == e.id { selectedEventID = nil }
+            panelState.unsent[e.id] = nil; if selectedEventID == e.id { selectedEventID = nil }
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .deletedSeries(let e): store.restoreDeletedSeries(e); back = e; selectedEventID = e.id
         case .deleted(let e):
