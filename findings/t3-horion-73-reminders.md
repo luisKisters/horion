@@ -1,0 +1,8 @@
+- 2026-12-23 | review | high | notifications | a new choice in Settings worked only after the next minute: reminders stayed on screen after "Calls only" | fixed: yes
+- 2026-12-23 | review | medium | notifications | a closed reminder came back after a second short absence from the Mac | fixed: yes
+- 2026-12-23 | review | medium | notifications | the same meeting in two Google accounts, with the link in one of them, could lose Join | fixed: yes
+- 2026-12-23 | review | medium | notifications | an all-day reminder could come in the night when the Mac was opened then | fixed: yes
+- 2026-12-23 | review | medium | notifications | an all-day event takes the calendar's default for timed events (10 min before midnight), and would have reminded at 8:00 | fixed: yes, an hour or less before a whole day does not count; not checked with a real account
+- 2026-12-23 | review | low | notifications | call links were searched in 29 days of events at each refresh | fixed: yes, only events with a reminder within a day
+- 2026-12-23 | review | low | onboarding | the switch off and on turns "Calls only" into "All events" | fixed: no, that choice cannot exist yet when onboarding shows
+- 2026-12-23 | review | low | notifications | "3 more" and the memory of what macOS announces could go, for less code | fixed: no, six reminders at once would fill the screen, and macOS would be asked at each refresh

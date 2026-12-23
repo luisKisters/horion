@@ -171,7 +171,7 @@ private struct ReadyCard: View {
             }
         }
         VStack(spacing: Space.xs) {
-            row("Remind me of calls", isOn: model.settings.meetingNotifications) { model.settings.meetingNotifications.toggle() }
+            row("Remind me of events", isOn: model.settings.remindsOf != .nothing) { model.settings.remindsOf = model.settings.remindsOf == .nothing ? .all : .nothing }
             row("Open at login", isOn: o.opensAtLogin) { o.opensAtLogin.toggle() }
         }
         WideButton(title: "Open calendar", kind: .primary, keys: ["\u{21A9}"]) { model.finishOnboarding() }
