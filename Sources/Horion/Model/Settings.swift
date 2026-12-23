@@ -37,8 +37,8 @@ struct AppSettings: Codable, Equatable {
     var appShortcut = GlobalShortcut.appDefault
     /// From any app, while a Join notification shows: join the top one's call.
     var joinShortcut = GlobalShortcut.joinDefault
-    /// A notification for each reminder on an event with a call (design/mockup-v23).
-    var meetingNotifications = true
+    /// The events whose reminders show a notification.
+    var remindsOf = RemindsOf.all
     /// Also a Join notification 1 min before a call when no reminder is that close.
     var notifyOneMinuteBefore = true
     /// Calendars shown or hidden by hand, by calendar id. A calendar without an entry follows its default (Google: hidden when unticked).
@@ -48,6 +48,9 @@ struct AppSettings: Codable, Equatable {
     var macCalendars: Bool?
 
     static let durationChoices = [30, 45, 60]
+
+    enum RemindsOf: String, Codable { case all, calls, nothing }
+    private enum OldKeys: String, CodingKey { case meetingNotifications }
 
     init() {}
 
@@ -69,7 +72,9 @@ struct AppSettings: Codable, Equatable {
         joinShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .joinShortcut)) ?? d.joinShortcut
         // A menu or app key saved as ⌃⌘J before Join existed keeps it: Join starts off, so Settings shows it and it can be re-recorded.
         if [menuShortcut, appShortcut].contains(where: { $0.on && $0.sameKeys(joinShortcut) }) { joinShortcut.on = false }
-        meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
+        // before, one switch for calls only: off stays off
+        let old = try? decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Bool.self, forKey: .meetingNotifications)
+        remindsOf = (try? c.decodeIfPresent(RemindsOf.self, forKey: .remindsOf)) ?? (old == false ? .nothing : d.remindsOf)
         notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
         calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
         macCalendars = try? c.decodeIfPresent(Bool.self, forKey: .macCalendars)
