@@ -32,3 +32,6 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 
 ## Menu bar menu
 A system menu with our rows: the calendar's dot (a ring when tentative, two halves for two calendars), start, title, Join on today's calls.
+
+## Settings (`AppModel.settingsForm`, `SettingsSheet`)
+A dialog of 600 with three pages behind one segmented control: General, Calendars, Shortcuts. Rows are 40 high (calendars 32) in groups on `groupFill`: the name on the left, the control on the right, an explanation only where the name is not enough. Tab and the arrows reach every control; the focus ring shows where the keyboard is.

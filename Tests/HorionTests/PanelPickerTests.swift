@@ -436,6 +436,6 @@ struct PanelPickerTests {
         #expect(stops[i - 1] == .repeats && PanelTabOrder.jump("p", in: stops) == .guestsCard)
         m.focusPanelStop(.guestsCard)
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
-        #expect(m.overlay == .settings && m.services.settingsPage == .accounts)
+        #expect(m.overlay == .settings && m.services.settingsPage == .calendars)
     }
 }

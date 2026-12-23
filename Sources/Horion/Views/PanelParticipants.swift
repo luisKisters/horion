@@ -173,7 +173,7 @@ struct ReplyMark: View {
 }
 
 /// The calendar is a macOS Calendar one (EventKit): Apple's API reads guests but cannot add them. A card takes the field's place
-/// (mockup-v22 `guestOff: card`): what fails, why, and Settings → Accounts, where a Google account (or the demo one) connects.
+/// (mockup-v22 `guestOff: card`): what fails, why, and Settings → Calendars, where a Google account (or the demo one) connects.
 struct NoGuestsCard: View {
     @Environment(AppModel.self) private var model
     var body: some View {
@@ -182,7 +182,7 @@ struct NoGuestsCard: View {
             Text("Apple\u{2019}s calendar API can\u{2019}t send invitations. Move the event to a Google calendar to invite people.")
                 .font(.small).foregroundStyle(Theme.fg3).fixedSize(horizontal: false, vertical: true)
             Button { model.openAccountsForGuests() } label: {
-                Text("Open Accounts").font(.smallMedium).foregroundStyle(Theme.fg)
+                Text("Open Settings").font(.smallMedium).foregroundStyle(Theme.fg)
                     .padding(.horizontal, 8).frame(height: 24)
                     .background(HoverFill(on: true, fill: Theme.bg3, radius: Radius.small))
                     .contentShape(Rectangle())

@@ -359,9 +359,9 @@ extension AppModel {
         return true
     }
 
-    /// The hint under an EventKit event's guests: Settings → Accounts, where a Google account (or the demo one) can be connected.
+    /// The hint under an EventKit event's guests: Settings → Calendars, where a Google account (or the demo one) can be connected.
     func openAccountsForGuests() {
-        services.settingsPage = .accounts
+        services.settingsPage = .calendars
         overlay = .settings
     }
 }

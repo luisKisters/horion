@@ -18,10 +18,16 @@ struct CrossFixTests {
         #expect(m.math.calendar.firstWeekday == Calendar.autoupdatingCurrent.firstWeekday)
         #expect(m.math.timeZone == TimeZone.current)
     }
-    @Test func savedSystemAppearanceOpensInInk() throws {
-        let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"appearance":"System"}"#.utf8))
-        #expect(s.appearance == .dark)
-        #expect(AppearanceSetting.allCases == [.dark, .light])
+    @Test func theLookFollowsMacOSUnlessItIsChosen() throws {
+        func look(_ v: String) throws -> AppearanceSetting { try JSONDecoder().decode(AppSettings.self, from: Data(#"{"appearance":"\#(v)"}"#.utf8)).appearance }
+        #expect(try look("System") == .auto && look("Dark") == .dark && look("Light") == .light && look("?") == .auto && AppSettings().appearance == .auto)
+        let m = makeModel()
+        m.settings.appearance = .auto
+        #expect(!m.isPaper)
+        m.systemIsLight = true
+        #expect(m.isPaper)
+        m.settings.appearance = .dark
+        #expect(!m.isPaper)
     }
     @Test func droppedLocaleSettingsAreNotSaved() throws {
         let json = String(decoding: try JSONEncoder().encode(AppSettings()), as: UTF8.self)

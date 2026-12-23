@@ -71,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Watches the look of macOS, for "Follow the system".
+    private var look: NSKeyValueObservation?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             KeyRouter.shared.install(model: AppContext.model)
@@ -79,6 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MenuBarHotKey.register(AppContext.model.settings)
             MeetingAlertPanel.shared = MeetingAlertPanel(model: AppContext.model)
             if launchOptions.demo { NSApp.activate(ignoringOtherApps: true) }
+            look = NSApp.observe(\.effectiveAppearance, options: .initial) { _, _ in
+                MainActor.assumeIsolated { AppContext.model.systemIsLight = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
+            }
         }
     }
     /// Changes to events with guests that were not sent yet are never dropped silently: send them, save them without sending,

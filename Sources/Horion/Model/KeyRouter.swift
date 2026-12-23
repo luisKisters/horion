@@ -58,6 +58,8 @@ final class KeyRouter {
     /// is the one it went to (unit tests drive this without an application object).
     func handle(_ input: KeyInput, typing: Bool, window: NSWindow?, model: AppModel) -> Bool {
         if model.onboarding != nil, model.overlay == nil { return model.onboardingKey(input) }
+        // A shortcut is being recorded: its own monitor takes every key, Esc too.
+        if model.settingsFocus.recording != nil { return false }
         if model.overlay == .command, !input.command {
             switch input.keyCode {
             case ShortcutResolver.keyDown: model.movePaletteSelection(1); return true
@@ -94,6 +96,8 @@ final class KeyRouter {
                 if !input.shift && ch == "d" { model.moveSpanChoice(id, by: 1, wrap: false); return true }
             }
         }
+
+        if model.overlay == .settings, !typing, model.settingsKey(input) { return true }
 
         // The event panel: Tab through its stops, keys on a switch, button or menu, Option + letter jumps (`handlePanelKey`).
         if model.handlePanelKey(input, typing: typing) { return true }

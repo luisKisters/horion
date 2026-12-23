@@ -137,7 +137,7 @@ private struct WideButton: View {
         Button(action: action) {
             HStack(spacing: Space.s) {
                 if google { GoogleMark(size: 16) }
-                Text(title).font(kind == .primary || kind == .danger ? .textSemibold : .textMedium)
+                Text(title).font((kind == .primary || kind == .danger) ? .textSemibold : .textMedium)
                 if !keys.isEmpty { Keycaps(keys: keys, onAct: kind == .primary) }
             }
             .buttonFace(kind, hot: hover, fullWidth: true, height: OnboardingDim.button)

@@ -19,8 +19,8 @@ final class Services {
     /// Series answered from the column whose other occurrences are still on the way back from Google.
     var answeredSeries: Set<String> = []
 
-    /// Settings sheet page (General, Accounts, Contacts).
     var settingsPage: SettingsPage = .general
+    let settingsFocus = SettingsFocus()
 
     init(contacts: ContactsBackend, google: GoogleAccounts? = nil) {
         self.contacts = ContactsResolver(backend: contacts)
@@ -71,16 +71,6 @@ final class Services {
     }
 }
 
-enum SettingsPage: String, CaseIterable { case general, appearance, calendars, accounts, contacts, menuBar, shortcuts
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .calendars: "Calendars"
-        case .accounts: "Accounts"
-        case .contacts: "Contacts"
-        case .menuBar: "Menu bar"
-        case .shortcuts: "Shortcuts"
-        }
-    }
+enum SettingsPage: String, CaseIterable {
+    case general = "General", calendars = "Calendars", shortcuts = "Shortcuts"
 }

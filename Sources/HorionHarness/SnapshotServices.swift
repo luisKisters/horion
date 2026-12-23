@@ -13,13 +13,13 @@ enum SnapshotServices {
     static func apply(_ state: String, _ m: AppModel) -> Bool {
         switch state {
         case "v4-contacts":
-            m.services.settingsPage = .contacts
+            m.services.settingsPage = .calendars
             m.overlay = .settings
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "v4-settings-accounts":
             // a demo-connected Google account (fake server): it lists its calendars, and macOS Calendar's copy of it is hidden
             m.connectDemoGoogle()
-            m.services.settingsPage = .accounts
+            m.services.settingsPage = .calendars
             m.overlay = .settings
             SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "settings-shortcuts":

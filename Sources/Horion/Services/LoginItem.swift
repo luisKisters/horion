@@ -9,5 +9,7 @@ enum LoginItem {
         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch {
             Log.error(.settings, "login item not changed", .flag("on", on), .error(error))
         }
+        // Turned off in System Settings before: only there it can be allowed again.
+        if on && SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
 }

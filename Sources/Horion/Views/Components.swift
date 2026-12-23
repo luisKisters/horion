@@ -215,27 +215,10 @@ struct HButton: View {
     }
 }
 
-/// The old name of `HButton` (settings): plain is a Ghost, line a Secondary, fill a Primary. `quiet` is a disabled-looking Ghost.
-struct TextButton: View {
-    enum Kind { case plain, line, fill }
-    let title: String
-    var kind = Kind.line
-    var icon: String?
-    var keys: [String] = []
-    var small = false
-    var quiet = false
-    var disabled = false
-    let action: () -> Void
-    var body: some View {
-        HButton(title: title, kind: kind == .fill ? .primary : kind == .plain || quiet ? .ghost : .secondary, icon: icon, keys: keys, disabled: disabled, action: action)
-    }
-}
-
 /// A Primary `HButton`.
 struct PrimaryButton: View {
     let title: String
     var keys: [String] = []
-    var small = false
     let action: () -> Void
     var body: some View { HButton(title: title, kind: .primary, keys: keys, action: action) }
 }
@@ -244,7 +227,6 @@ struct PrimaryButton: View {
 struct SecondaryButton: View {
     let title: String
     var keys: [String] = []
-    var small = false
     let action: () -> Void
     var body: some View { HButton(title: title, kind: .secondary, keys: keys, action: action) }
 }

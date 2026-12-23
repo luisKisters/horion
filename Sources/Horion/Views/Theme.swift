@@ -53,7 +53,7 @@ struct InkRGB: Equatable {
     let keyTop, keyBottom, keyEdgeTop, keyEdgeBottom, keyHover, onKey: RGB
 
     static let dark = InkRGB(
-        window: RGB(hex: "#141416"), sheet: RGB(hex: "#1C1C1E"), raised: RGB(hex: "#262629"), group: RGB(hex: "#2B2B2F"),
+        window: RGB(hex: "#141416"), sheet: RGB(hex: "#1C1C1E"), raised: RGB(hex: "#262629"), group: RGB(hex: "#1F1F22"),
         fg: RGB(hex: "#EDEDED"), fg2: RGB(hex: "#B8B8B8"), fg3: RGB(hex: "#9A9A9A"), fg4: RGB(hex: "#5C5C60"),
         hover: RGB(hex: "#262629"), hoverWindow: RGB(hex: "#232326"), hoverRaised: RGB(hex: "#313135"),
         selected: RGB(hex: "#2D2D31"), selectedRaised: RGB(hex: "#313135"), selectedHover: RGB(hex: "#232326"), thumb: RGB(hex: "#434348"),
@@ -163,7 +163,7 @@ enum Theme {
 
     // Older names of the same tokens, for the views that still use them. New code uses the names above.
     static let bg = sheet, rail = window, bg1 = track, bg2 = raised, pop = raised, bg3 = chip
-    static let searchEdge = raisedEdge, eyeHover = selectedHover
+    static let searchEdge = raisedEdge
 
     static let gutterWidth: CGFloat = Dim.hourGutter
 }
@@ -181,6 +181,8 @@ enum Dim {
     static let field: CGFloat = 32
     /// Every other text button, the segmented control.
     static let button: CGFloat = 28
+    /// A row of Settings.
+    static let settingsRow: CGFloat = 40
     /// One segment inside the 2 pt padding of its track.
     static let segment: CGFloat = 24
     /// Icon buttons in a header or a panel (16 pt glyph).
@@ -241,14 +243,12 @@ extension View {
 
 // MARK: Motion
 
-/// One curve: 120 ms for hover and fills, 200 ms for something that opens or changes. Everything is instant under Reduce Motion (system or the Settings override).
+/// One curve: 120 ms for hover and fills, 200 ms for something that opens or changes. Everything is instant under Reduce Motion.
 @MainActor
 enum Motion {
-    /// Set by the model from the Settings override.
-    static var override = false
     /// Snapshots and perf runs render settled frames.
     static var forcedInstant = false
-    static var reduced: Bool { forcedInstant || override || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var reduced: Bool { forcedInstant || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     static func curve(_ d: Double) -> Animation? { reduced ? nil : Animation.timingCurve(0.22, 0.61, 0.36, 1, duration: d) }
     static var fast: Animation? { curve(0.12) }
