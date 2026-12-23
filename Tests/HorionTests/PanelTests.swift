@@ -44,10 +44,11 @@ struct PanelTests {
         let m = makeModel()
         let e = newDraft(m)
         m.updateSelected { $0.title = "Lunch" }
-        m.handle(.escape)
+        m.press(.escape)
         #expect(m.draftEventID == nil && m.selectedEventID == nil)
         #expect(m.event(id: e.id) == nil)
-        #expect(m.undoStack.isEmpty)
+        m.undo()
+        #expect(m.draft?.title == "Lunch", "what was typed can come back")
     }
 
     @Test func clickingElsewhereKeepsTitledDropsUntitled() {

@@ -106,3 +106,12 @@ not a test: `scripts/verify.sh` verifies the app.
 - Calendars opens a list with a tick for each calendar and a Settings row.
 - A closed column opens for an event or the search and closes again with it. Under 980 pt window width the column lies over the sheet. The smallest window is 900 x 600.
 - This replaces the Sidebar rows and "The right column: one width" above.
+
+## Column modes, keys and the grid cursor: HORION-70 (23 Dec 2026)
+- The column shows one thing: the agenda, the search or one event. Esc closes it in one press, and nothing older comes back.
+- Esc, Return, Tab and the arrows follow one table (`HorionKit/KeyStates.swift`). ← and → no longer page; J and K do.
+- The cursor is a 1.5 pt outline (text 1 at 60 %, radius 6) around half an hour, with its time in the gutter. A click on empty grid or an arrow key places it, Shift with ↑ ↓ makes it longer, Return makes an event there. In month view it is around a day.
+- In the search ↑ ↓ move the highlight and the calendar goes along; Return stays there, Esc goes back to where the calendar was. The next event that is not over is highlighted first.
+- Return in a one-line field of an event leaves the field; it used to go to the next field (Tab does that).
+- A saved new event stays open. A discarded one can come back: "Discarded · Undo".
+- The Calendars row says "Syncing…" only for a new account and "Not up to date" when a sync failed; the list says why and has "Try again".

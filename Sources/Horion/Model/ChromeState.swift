@@ -15,6 +15,9 @@ struct ChromeState: Equatable {
     var columnQuery = ""
     var searchFocused = false
     var searchFocusTick = 0
+    /// The result ↑↓ chose, and where the grid was before it followed.
+    var searchMoved: String?
+    var searchReturn: GridPlace?
     /// The keyboard's row in the calendars popover.
     var calendarsRow: CalendarsPopoverRow?
     /// The window is in full screen: no traffic lights in the header.
@@ -31,7 +34,7 @@ struct ChromeState: Equatable {
     static func == (a: ChromeState, b: ChromeState) -> Bool {
         a.paletteMode == b.paletteMode && a.paletteQuery == b.paletteQuery && a.paletteIndex == b.paletteIndex
             && a.columnQuery == b.columnQuery && a.searchFocused == b.searchFocused && a.searchFocusTick == b.searchFocusTick
-            && a.calendarsRow == b.calendarsRow && a.fullScreen == b.fullScreen && a.narrow == b.narrow
+            && a.searchMoved == b.searchMoved && a.searchReturn == b.searchReturn && a.calendarsRow == b.calendarsRow && a.fullScreen == b.fullScreen && a.narrow == b.narrow
             && a.columnBeforeNarrow == b.columnBeforeNarrow && a.columnBorrowed == b.columnBorrowed
     }
 }

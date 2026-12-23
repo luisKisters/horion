@@ -65,12 +65,12 @@ struct ChromeFixTests {
 
     @Test func tabFromNothingStartsAtTheNextEvent() {
         let m = makeModel()
-        m.handle(.selectNext)
+        m.press(.tab)
         let e = m.selectedEvent
         #expect(e != nil && e!.end > m.now)
-        m.handle(.selectPrevious)
+        m.press(.backTab)
         #expect(m.selectedEventID != e?.id)
-        m.handle(.selectNext)
+        m.press(.tab)
         #expect(m.selectedEventID == e?.id)
     }
 
@@ -79,16 +79,15 @@ struct ChromeFixTests {
         let start = m.visibleStart
         let club = pick(m, "Club committee", day: 3)
         m.select(eventID: club.id)
-        m.handle(.arrow(dx: 1, dy: 0))
+        m.press(.right)
         #expect(m.visibleStart == start)
         #expect(m.selectedEvent.map { m.math.daysBetween(club.start, $0.start) } == 1)
-        m.handle(.arrow(dx: -1, dy: 0))
-        m.handle(.arrow(dx: 0, dy: -1))
+        m.press(.left)
+        m.press(.up)
         #expect(m.selectedEvent.map { $0.start <= club.start && m.math.isSameDay($0.start, club.start) } == true)
         m.deselect()
-        m.handle(.arrow(dx: 1, dy: 0))
-        #expect(m.visibleStart == m.math.addDays(start, 7))
-        #expect(m.handle(.arrow(dx: 0, dy: 1)) == false)   // up and down without a selection scroll the grid
+        m.press(.right)
+        #expect(m.visibleStart == start && m.gridCursor != nil, "without an event the arrows move the cursor, they do not page")
     }
 
     /// An arrow that walks the selection out of the week takes the week along, both ways (the old version of this test picked a
@@ -103,11 +102,11 @@ struct ChromeFixTests {
         try m.store.create(monday)
         #expect(!m.visibleDays.contains { m.math.isSameDay($0, monday.start) })
         m.select(eventID: sunday.id)
-        m.handle(.arrow(dx: 1, dy: 0))
+        m.press(.right)
         #expect(m.selectedEventID == monday.id)
         #expect(m.visibleStart == m.math.addDays(start, 7))
         #expect(m.visibleDays.contains { m.math.isSameDay($0, monday.start) })
-        m.handle(.arrow(dx: -1, dy: 0))
+        m.press(.left)
         #expect(m.selectedEventID == sunday.id)
         #expect(m.visibleStart == start)
     }
@@ -116,10 +115,10 @@ struct ChromeFixTests {
         let m = makeModel()
         let club = pick(m, "Club committee", day: 3)
         m.select(eventID: club.id)
-        m.handle(.nudge(dx: 0, dy: 1))
+        m.press(.optionDown)
         #expect(m.selectedEvent?.start == club.start.addingTimeInterval(15 * 60))
         #expect(m.toast?.undo == true)
-        m.handle(.nudge(dx: 1, dy: 0))
+        m.press(.optionRight)
         #expect(m.selectedEventID == club.id)
         #expect(m.selectedEvent.map { m.math.daysBetween(club.start, $0.start) } == 1)
         m.undo(); m.undo()
@@ -130,17 +129,16 @@ struct ChromeFixTests {
         let m = AppModel(store: TweakedCalendarStore(), options: LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"]), persist: false)
         let e = m.layout.timed[3].first { $0.event.title == "Lunch" }!.event
         m.select(eventID: e.id)
-        m.handle(.nudge(dx: 1, dy: 0))
+        m.press(.optionRight)
         #expect(m.event(id: e.id)?.start == e.start)
         #expect(m.toast?.text == "This calendar is read-only")
     }
 
     @Test func returnEditsTheTitle() {
         let m = makeModel()
-        #expect(m.handle(.editTitle) == false)
         m.select(eventID: pick(m, "Club committee", day: 3).id)
         let tick = m.focusTitleTick
-        #expect(m.handle(.editTitle))
+        m.press(.enter)
         #expect(m.titleFocusPending && m.focusTitleTick > tick)
     }
 

@@ -26,7 +26,7 @@ struct PanelDetailView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .onAppear { if model.titleFocusPending { focus = .title } }
         .onChange(of: model.focusTitleTick) { _, _ in if model.titleFocusPending { focus = .title } }
-        // Esc itself is KeyRouter's: it leaves the field and peels one layer (`escapeOneLayer`).
+        // Esc itself is KeyRouter's: it leaves the field and peels one layer (`KeyStates`).
         .onChange(of: model.blurTick) { _, _ in focus = nil }
         .onChange(of: model.panelMenus.focusTick) { _, _ in focus = model.panelMenus.focusRequest }
         .onChange(of: focus) { old, new in
@@ -284,7 +284,7 @@ struct PanelDetailView: View {
 
     /// Return in a single-line field: saves the new event, or saves the field and moves on to the next stop (mockup-v20).
     private func submit() {
-        if model.isDraftOpen { model.saveDraft() } else { model.movePanelStop(1) }
+        model.returnInField()
     }
 }
 

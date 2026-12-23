@@ -24,7 +24,11 @@ struct CalendarsRow: View {
                 }
                 Text("Calendars").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg)
                 Spacer(minLength: 0)
-                if shown.count < all.count { Text("\(all.count - shown.count) hidden").font(.smallTab).foregroundStyle(Theme.fg3) }
+                if let note = model.syncNote {
+                    if note == .behind { SFIcon(name: "exclamationmark.triangle", size: 10.5, color: Theme.fg2) }
+                    Text(note.text).font(.small).foregroundStyle(Theme.fg2)
+                } else if shown.count < all.count { Text("\(all.count - shown.count) hidden").font(.smallTab).foregroundStyle(Theme.fg3)
+                }
                 ChromeIcon(name: .down, size: 12, color: Theme.fg3).rotationEffect(.degrees(180))
             }
             .padding(.horizontal, Space.s).frame(height: Dim.row)
@@ -55,6 +59,7 @@ struct CalendarsPopover: View {
                             Text(a.name).font(.textMedium).tracking(TypeTrack.text).foregroundStyle(Theme.fg3).lineLimit(1).truncationMode(.middle)
                                 .padding(.horizontal, Space.s).frame(height: Dim.row)
                                 .padding(.top, a.id == model.store.accounts.first?.id ? 0 : Space.xs)
+                            if let g = model.accountsBehind.first(where: { $0.accountID == a.id }) { AccountBehindRow(account: g) }
                             ForEach(a.calendars) { c in
                                 CalendarCheckRow(cal: c, current: row == .calendar(c.id)) { model.toggleCalendar(c.id) }.id(c.id)
                             }
@@ -62,7 +67,7 @@ struct CalendarsPopover: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: Self.listHeight(model.store.accounts))
+                .frame(height: Self.listHeight(model.store.accounts, notes: model.accountsBehind.count))
                 .onChange(of: row) { _, r in if case .calendar(let id)? = r { proxy.scrollTo(id) } }
             }
             if !model.store.accounts.isEmpty { Hairline().padding(.vertical, Self.padding) }
@@ -78,8 +83,28 @@ struct CalendarsPopover: View {
     }
 
     /// The list's own height; a long one scrolls.
-    static func listHeight(_ accounts: [CalendarAccount]) -> CGFloat {
-        min(420, accounts.isEmpty ? 0 : accounts.reduce(-Space.xs) { $0 + Dim.row * CGFloat($1.calendars.count + 1) + Space.xs })
+    static func listHeight(_ accounts: [CalendarAccount], notes: Int = 0) -> CGFloat {
+        min(420, accounts.isEmpty ? 0 : CGFloat(notes) * AccountBehindRow.height + accounts.reduce(-Space.xs) { $0 + Dim.row * CGFloat($1.calendars.count + 1) + Space.xs })
+    }
+}
+
+/// Why an account is not up to date, and the way out, under its name.
+private struct AccountBehindRow: View {
+    @Environment(AppModel.self) private var model
+    static let height: CGFloat = 40
+    let account: GoogleAccountInfo
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            Text(account.statusLine).font(.small).foregroundStyle(Theme.fg2).lineLimit(2).help(account.statusLine)
+            Spacer(minLength: 0)
+            if account.needsReconnect {
+                HButton(title: "Connect") { model.services.google.reconnect(account.email) }
+            } else {
+                HButton(title: "Try again") { model.store.refresh() }
+            }
+        }
+        .padding(.horizontal, Space.s).frame(height: Self.height)
     }
 }
 
@@ -129,6 +154,23 @@ private struct PopoverRow<C: View>: View {
 }
 
 // MARK: Model
+
+/// What the Calendars row says about the sync. Quiet while everything works.
+enum SyncNote {
+    case syncing, behind
+    var text: String { self == .syncing ? "Syncing\u{2026}" : "Not up to date" }
+}
+
+extension AppModel {
+    /// The accounts whose events may be old: the last sync failed, or Google wants a new sign-in.
+    var accountsBehind: [GoogleAccountInfo] { services.google.accounts.filter { $0.error != nil || $0.needsReconnect } }
+
+    /// "Syncing…" only until an account's calendars came for the first time; the sync each minute says nothing.
+    var syncNote: SyncNote? {
+        if !accountsBehind.isEmpty { return .behind }
+        return services.google.accounts.contains { $0.lastSync == nil && $0.calendarCount == 0 } ? .syncing : nil
+    }
+}
 
 /// The keyboard's row in the calendars popover.
 enum CalendarsPopoverRow: Equatable { case calendar(String), settings }

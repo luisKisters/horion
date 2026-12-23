@@ -57,6 +57,12 @@ struct ToolbarView: View {
             ViewTabs()
             PeriodButtons()
             HStack(spacing: 2) {
+                if !open && model.syncNote == .behind {
+                    Button { model.rightColumnVisible = true; model.openCalendars() } label: {
+                        SFIcon(name: "exclamationmark.triangle", size: 12, color: Theme.fg2).frame(width: Dim.iconButton, height: Dim.iconButton).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("A calendar account is not up to date")
+                }
                 if !open { ChromeIconButton(icon: .search, help: "Search events  /") { model.focusColumnSearch() } }
                 ChromeIconButton(icon: .sideRight, help: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
             }

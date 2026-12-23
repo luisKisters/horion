@@ -42,25 +42,15 @@ struct ChromeKeyboardFixTests {
         return CalendarEvent(id: id, calendarID: "c", title: id, start: s, end: allDay ? berlin.addDays(s, 1) : s.addingTimeInterval(Double(mins) * 60), isAllDay: allDay)
     }
 
-    @Test func shortcutsResolve() {
-        func r(_ code: UInt16, opt: Bool = false, shift: Bool = false, text: Bool = false) -> ShortcutAction? {
-            ShortcutResolver.resolve(KeyInput(characters: "", keyCode: code, option: opt, shift: shift), textFocused: text)
-        }
-        #expect(r(126) == .arrow(dx: 0, dy: -1)); #expect(r(125) == .arrow(dx: 0, dy: 1))
-        #expect(r(123, opt: true) == .nudge(dx: -1, dy: 0)); #expect(r(125, opt: true) == .nudge(dx: 0, dy: 1))
-        #expect(r(48) == .selectNext); #expect(r(48, shift: true) == .selectPrevious)
-        #expect(r(36) == .editTitle)
-        #expect(r(48, text: true) == nil); #expect(r(36, text: true) == nil); #expect(r(124, opt: true, text: true) == nil)
-    }
-
-    @Test func tabStartsAtTheNextEventAndWraps() {
+    @Test func tabStartsAtTheNextEventAndStopsAtTheEnds() {
         let list = [ev("b", 29, 9), ev("a", 28, 10), ev("all", 29, 0, allDay: true), ev("c", 30, 8)]
         let at = d(2026, 9, 29, 8)
+        func tab(_ id: String?, _ dir: Int, at time: Date? = nil) -> String? { KeyboardSelection.tab(from: id, at: time ?? at, in: list, direction: dir, math: berlin)?.id }
         #expect(KeyboardSelection.tabOrder(list, math: berlin).map(\.id) == ["a", "all", "b", "c"])
-        #expect(KeyboardSelection.tab(from: nil, in: list, now: at, direction: 1, math: berlin)?.id == "all")
-        #expect(KeyboardSelection.tab(from: nil, in: list, now: at, direction: -1, math: berlin)?.id == "a")
-        #expect(KeyboardSelection.tab(from: "c", in: list, now: at, direction: 1, math: berlin)?.id == "a")
-        #expect(KeyboardSelection.tab(from: "a", in: list, now: at, direction: -1, math: berlin)?.id == "c")
+        #expect(tab(nil, 1) == "all" && tab(nil, -1) == "a")
+        #expect(tab("b", 1) == "c" && tab("b", -1) == "all")
+        #expect(tab("c", 1) == nil && tab("a", -1) == nil)
+        #expect(tab(nil, 1, at: d(2026, 9, 30, 12)) == nil && tab(nil, -1, at: d(2026, 9, 30, 12)) == "c")
     }
 
     @Test func arrowsWalkNeighbours() {

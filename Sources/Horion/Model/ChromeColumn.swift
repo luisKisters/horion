@@ -1,45 +1,122 @@
 import AppKit
 import HorionKit
 
-// MARK: The right column's search (v4 Phase 6)
+/// What the column shows: exactly one of these, so closing it always ends at the agenda. A new event is an event too (`draft`).
+enum ColumnMode: Equatable { case agenda, search, event(String) }
+
+/// What the grid showed before the search moved it.
+struct GridPlace: Equatable {
+    var anchor: Date
+    var leftAligned: Bool
+    var scrollY: Double
+}
 
 extension AppModel {
-    /// `/`, Command-F and the command menu's Search events: the right column's field takes the keyboard.
+    /// Everything that belongs to the old mode goes; a closed column opens for an event or the search, and closes with it.
+    func columnChanged(from old: ColumnMode) {
+        if let d = draft, selectedEventID != d.id { settleDraft() }
+        guard column != old else { return }
+        if old == .search {
+            chromeState.columnQuery = ""
+            chromeState.searchFocused = false
+            chromeState.searchMoved = nil
+            chromeState.searchReturn = nil
+            if overlay != .command { searchText = "" }
+        } else {
+            resetEditorTransients()
+        }
+        if column == .agenda { returnColumn() } else { gridCursor = nil; borrowColumn() }
+    }
+
+    // MARK: Search
+
+    /// `/`, Command-F and the command menu's Search events: the column's field takes the keyboard.
     func focusColumnSearch() {
         if overlay == .command { overlay = nil }
-        borrowColumn()
+        // these fields write what was typed when they lose the keyboard, and the event must still be open then
+        if let s = panelMenus.stop, [.date, .start, .end, .link].contains(s) {
+            leaveField()
+            after(0.05) { [weak self] in self?.focusColumnSearch() }
+            return
+        }
+        guard enterSearch() else { return }
         chromeState.searchFocused = true
         chromeState.searchFocusTick += 1
     }
 
+    /// The open event is settled first (typed text and a new event are saved, unsent changes stay marked on the grid). False: the
+    /// new event could not be saved and stays open.
+    @discardableResult
+    func enterSearch() -> Bool {
+        guard column != .search else { return true }
+        gridState.dayList = nil
+        closePanelMenu()
+        flushPendingEdit()
+        settleDraft()
+        guard draft == nil else { return false }
+        column = .search
+        return true
+    }
+
+    /// The field got or lost the keyboard. Left empty, the search is over; with text the results stay.
+    func searchFieldFocused(_ on: Bool) {
+        if on, !enterSearch() { resignTextFocus(); return }
+        if chromeState.searchFocused != on { chromeState.searchFocused = on }
+        if !on, overlay == nil, column == .search, !columnSearching { column = .agenda }
+    }
+
     /// The field's text. Events are searched through `searchText` (the same corpus as the command menu).
-    /// Typing a new query closes the open event so the results show (the detail view takes the column over them otherwise).
     func setColumnQuery(_ q: String) {
-        let t = q.trimmingCharacters(in: .whitespaces), new = t != chromeState.columnQuery.trimmingCharacters(in: .whitespaces)
-        // before the event closes: a column that opened for it stays open for the search
+        guard q != chromeState.columnQuery, enterSearch() else { return }
         chromeState.columnQuery = q
-        searchText = t
-        if !t.isEmpty, new, selectedEventID != nil { deselect() }
+        chromeState.searchMoved = nil
+        searchText = q.trimmingCharacters(in: .whitespaces)
     }
 
     /// While the field has text, its results replace the agenda.
-    var columnSearching: Bool { !chromeState.columnQuery.trimmingCharacters(in: .whitespaces).isEmpty }
+    var columnSearching: Bool { column == .search && !chromeState.columnQuery.trimmingCharacters(in: .whitespaces).isEmpty }
 
     /// The results grouped by day (empty while the query is empty).
     var columnResults: [SearchGroup] { columnSearching ? searchGroups : [] }
 
-    /// Return in the field: opens the first result and gives the keyboard back to the calendar. The query stays.
-    func openFirstColumnResult() {
-        guard let e = columnResults.first?.events.first else { return }
-        openColumnResult(e)
+    /// The result Return opens: the one ↑↓ chose, else the first that is not over, else the last one.
+    var highlightedResult: CalendarEvent? {
+        let hits = columnResults.flatMap(\.events)
+        return hits.first { $0.id == chromeState.searchMoved } ?? hits.first { $0.end > now } ?? hits.last
     }
 
-    func openColumnResult(_ e: CalendarEvent) {
-        chromeState.searchFocused = false
+    /// The result ↑↓ moved to: the grid shows it with its hover fill.
+    var searchPreviewID: String? { column == .search ? chromeState.searchMoved : nil }
+
+    /// ↑↓: the highlight moves and the grid follows. Typing alone does not move the grid.
+    func moveResult(_ d: Int) {
+        let hits = columnResults.flatMap(\.events)
+        guard let at = hits.firstIndex(where: { $0.id == highlightedResult?.id }) else { return }
+        let e = hits[min(max(at + d, 0), hits.count - 1)]
+        if chromeState.searchReturn == nil {
+            chromeState.searchReturn = GridPlace(anchor: anchor, leftAligned: leftAligned, scrollY: Double(gridScrollY))
+        }
+        chromeState.searchMoved = e.id
+        keepVisible(e)
+    }
+
+    /// Esc or ✕: one press ends the search and puts the grid back where it was.
+    func endSearch() {
+        let place = chromeState.searchReturn
+        if column == .search { column = .agenda }
+        resignTextFocus()
+        guard let place else { return }
+        go(to: place.anchor)
+        if leftAligned != place.leftAligned { leftAligned = place.leftAligned; reload() }
+        gridState.scrollTarget = place.scrollY
+        gridState.scrollTick += 1
+    }
+
+    /// Menu bar: open main window at that event.
+    func open(event e: CalendarEvent) {
         openSearchResult(e)
+        NSApp.activate(ignoringOtherApps: true)
     }
-
-    func clearColumnSearch() { setColumnQuery(""); returnColumn() }
 
     /// The label of a day in the results.
     func columnDay(_ d: Date) -> String {
@@ -76,9 +153,9 @@ extension AppModel {
         settleDraft()
         guard draft == nil else { return }      // it could not be saved: it stays open
         chromeState.columnBorrowed = false
-        deselect()
-        setColumnQuery("")
-        chromeState.searchFocused = false
+        let cursor = gridCursor
+        if column == .search { endSearch() } else { deselect() }
+        gridCursor = cursor
         rightColumnVisible = false
     }
 
@@ -86,14 +163,14 @@ extension AppModel {
     /// day, a click beside its button): the column opens or closes when it is up.
     func borrowColumn() {
         guard !rightColumnVisible else { return }
-        if mouseIsDown { after(0.05) { [weak self] in if self?.selectedEventID != nil { self?.borrowColumn() } }; return }
+        if mouseIsDown { after(0.05) { [weak self] in if self?.column != .agenda { self?.borrowColumn() } }; return }
         rightColumnVisible = true
         chromeState.columnBorrowed = true
     }
 
     /// The event or the search is done: a column that opened only for it closes again.
     func returnColumn() {
-        guard chromeState.columnBorrowed, selectedEventID == nil, !columnSearching else { return }
+        guard chromeState.columnBorrowed, column == .agenda else { return }
         // longer than a double-click: its second click must find the grid where the first one did
         if mouseIsDown { after(NSEvent.doubleClickInterval) { [weak self] in self?.returnColumn() }; return }
         chromeState.columnBorrowed = false

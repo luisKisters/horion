@@ -1,0 +1,8 @@
+- 2026-12-23 | review | high | search | ⌘F from a time, date or link field closed the event before the field had written its text | fixed: yes, the field is left first
+- 2026-12-23 | review | medium | search | A new event that Google refused opened itself and threw away the search being typed | fixed: yes, it waits as a block
+- 2026-12-23 | review | medium | search | With the list of "n more" open, the search field took text but not the arrows or Return | fixed: yes
+- 2026-12-23 | review | medium | search | Closing the command menu took the keyboard away from the search field a moment later | fixed: yes, in the code; not seen in the running app
+- 2026-12-23 | review | medium | month view | The cursor did not show on the days before the 1st | fixed: yes
+- 2026-12-23 | review | low | event panel | Tab did nothing in a new event when no field had the keyboard | fixed: yes, it goes to the first field
+- 2026-12-23 | review | low | event panel | ⌥← and ⌥→ did not move the event while a switch had the keyboard | fixed: yes
+- 2026-12-23 | review | low | keys | The two click columns of the key table are only read by tests; the grid does its clicks itself | no: the ticket asks for every cell, and a test compares the grid's clicks with them

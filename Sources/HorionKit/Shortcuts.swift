@@ -15,14 +15,9 @@ public enum ShortcutAction: Equatable, Sendable {
     case createEvent, meetWith, goToDate, searchEvents, showShortcuts
     case viewDay, viewWeek, viewMonth
     case toggleRightColumn, settings, menuBarCalendar, mainWindow
-    case undo, refresh, deleteSelection, escape
+    case undo, refresh, deleteSelection
     /// ⌘J: joins the call of the right column's lead card (Now, or Up next).
     case joinCall
-    /// An arrow key: walks the selection with one, pages the period (left, right) without.
-    case arrow(dx: Int, dy: Int)
-    /// Option-arrow: moves the selected event by a day (dx) or 15 minutes (dy).
-    case nudge(dx: Int, dy: Int)
-    case selectNext, selectPrevious, editTitle
 }
 
 public enum ShortcutResolver {
@@ -37,17 +32,7 @@ public enum ShortcutResolver {
     public static let keyEnter: UInt16 = 76
     public static let keyTab: UInt16 = 48
 
-    static func arrow(_ code: UInt16) -> (dx: Int, dy: Int)? {
-        switch code {
-        case keyLeft: (-1, 0)
-        case keyRight: (1, 0)
-        case keyUp: (0, -1)
-        case keyDown: (0, 1)
-        default: nil
-        }
-    }
-
-    /// Maps a key press to an action. Command-modified shortcuts always fire; bare keys never fire while a text field is focused.
+    /// Maps a key press to an action. Esc, Return, Tab and the arrows are not here: they depend on the state (`KeyStates`). Command-modified shortcuts always fire; bare keys never fire while a text field is focused.
     public static func resolve(_ k: KeyInput, textFocused: Bool) -> ShortcutAction? {
         let c = k.characters.lowercased()
         if k.command {
@@ -66,16 +51,8 @@ public enum ShortcutResolver {
             default: return nil
             }
         }
-        if k.keyCode == keyEscape { return .escape }
-        if textFocused || k.control { return nil }
-        if k.option { return arrow(k.keyCode).map { .nudge(dx: $0.dx, dy: $0.dy) } }
-        if let a = arrow(k.keyCode) { return .arrow(dx: a.dx, dy: a.dy) }
-        switch k.keyCode {
-        case keyDelete, keyForwardDelete: return .deleteSelection
-        case keyTab: return k.shift ? .selectPrevious : .selectNext
-        case keyReturn, keyEnter: return .editTitle
-        default: break
-        }
+        if textFocused || k.control || k.option { return nil }
+        if k.keyCode == keyDelete || k.keyCode == keyForwardDelete { return .deleteSelection }
         switch c {
         case "t": return .today
         case "j": return .nextPeriod

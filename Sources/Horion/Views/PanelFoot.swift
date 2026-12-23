@@ -14,7 +14,7 @@ struct PanelFoot: View {
         HStack(spacing: 8) {
             if model.draft?.id == e.id {
                 Spacer(minLength: 0)
-                GhostButton(title: "Discard", key: "esc") { model.discardDraft() }
+                GhostButton(title: "Discard", key: "esc") { model.throwAwayDraft() }
                 if model.store.canSendUpdates(calendarID: e.calendarID) && e.attendees.contains(where: { !$0.isMe }) {
                     SplitButton(title: "Send invite", menu: .inviteSend, help: "Send invite  \u{2318}\u{21A9}") { model.saveDraft() }
                 } else {

@@ -278,7 +278,6 @@ struct ShortcutTests {
         #expect(r("t") == .today); #expect(r("j") == .nextPeriod); #expect(r("k") == .previousPeriod)
         #expect(r("c") == .createEvent); #expect(r("w") == .viewWeek); #expect(r(".") == .goToDate)
         #expect(r("?", shift: true) == .showShortcuts); #expect(r("`") == .toggleRightColumn); #expect(r("f") == .meetWith); #expect(r("/") == .searchEvents); #expect(r("p") == nil)
-        #expect(r("", code: 124) == .arrow(dx: 1, dy: 0)); #expect(r("", code: 123) == .arrow(dx: -1, dy: 0))
     }
     @Test func bareKeysAreSwallowedByTextFields() {
         #expect(r("t", text: true) == nil)
@@ -288,7 +287,6 @@ struct ShortcutTests {
     @Test func commandKeysWorkWhileTyping() {
         #expect(r("k", cmd: true, text: true) == .commandMenu)
         #expect(r(",", cmd: true, text: true) == .settings)
-        #expect(r("", code: 53, text: true) == .escape)
     }
     @Test func modifiedVariants() {
         #expect(r("t", opt: true) == nil)

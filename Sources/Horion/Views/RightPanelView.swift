@@ -21,12 +21,15 @@ struct RightPanelView: View {
             .padding(.horizontal, ColumnDim.pad).padding(.bottom, ColumnDim.pad)
             // On the header's middle line.
             .padding(.top, model.chromeState.narrow ? ColumnDim.pad : ChromeDim.lightsY - Dim.field / 2)
-            ScrollView(.vertical, showsIndicators: false) {
-                Group {
-                    if let e { PanelDetailView(e: e) } else if searching { ColumnSearchResults() } else { AgendaView() }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    Group {
+                        if let e { PanelDetailView(e: e) } else if searching { ColumnSearchResults() } else { AgendaView() }
+                    }
+                    .id(key)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
                 }
-                .id(key)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
+                .onChange(of: model.highlightedResult?.id) { _, id in if let id { proxy.scrollTo(id) } }
             }
             // Rows fade out at the foot instead of being cut by the small month.
             .mask {

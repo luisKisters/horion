@@ -140,7 +140,8 @@ struct MonthCanvas: View {
         let today = math.startOfDay(model.now)
         let month = model.visibleStart
         let selected = model.selectedEventID, draft = model.draftEventID
-        let hovered = hover
+        let preview = model.searchPreviewID
+        let hovered = hover ?? preview.flatMap { id in lay.items.firstIndex { $0.event?.id == id } }
         let m = model
         let now = model.now
         return Canvas { ctx, _ in
@@ -150,6 +151,7 @@ struct MonthCanvas: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topLeading) { MonthCursorView(cell: CGSize(width: lay.cellWidth, height: lay.cellHeight)) }
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             if case .active(let p) = phase { hover = lay.items.lastIndex { $0.rect.contains(p) } } else { hover = nil }
@@ -160,7 +162,7 @@ struct MonthCanvas: View {
     private func tap(_ p: CGPoint, _ lay: MonthLayout, double: Bool) {
         if let it = lay.items.last(where: { $0.rect.contains(p) }) {
             switch it.kind {
-            case .number: model.go(to: it.day); model.setMode(.day); return
+            case .number: model.setMode(.day, day: it.day); return
             case .more: model.openDayList(it.day); return
             case .bar, .timed:
                 if let e = it.event { model.select(eventID: e.id, focusTitle: double) }
@@ -168,8 +170,9 @@ struct MonthCanvas: View {
             }
         }
         guard let c = lay.cell(p) else { return }
-        // The second click of a double-click makes an all-day event; a click alone only dismisses.
-        if double && model.selectedEventID == nil && model.draftEventID == nil { model.createAllDay(on: model.monthGrid[c.week][c.col]) } else { model.gridDismiss() }
+        let day = model.monthGrid[c.week][c.col]
+        // A click puts the cursor on the day; the second click of a double-click makes an all-day event.
+        if double && model.column == .agenda { model.createAllDay(on: day) } else { model.gridDismiss(); model.placeCursor(day: day, minute: 0) }
     }
 }
 
