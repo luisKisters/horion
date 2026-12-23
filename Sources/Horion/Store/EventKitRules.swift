@@ -10,13 +10,13 @@ extension EventKitStore {
         // what the fields cannot hold (a count, "first Monday", days of the month ...): kept as text, so the rule is read-only
         var parts: [String] = []
         if let n = r.recurrenceEnd?.occurrenceCount, n > 0 { parts.append("COUNT=\(n)") }
-        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && (f != .weekly || !parts.isEmpty)) {
-            let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
-            parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
-        }
         for (k, v) in [("BYMONTHDAY", r.daysOfTheMonth), ("BYMONTH", r.monthsOfTheYear), ("BYWEEKNO", r.weeksOfTheYear),
                        ("BYYEARDAY", r.daysOfTheYear), ("BYSETPOS", r.setPositions)] {
             if let v, !v.isEmpty { parts.append(k + "=" + v.map { "\($0)" }.joined(separator: ",")) }
+        }
+        if let d = r.daysOfTheWeek, d.contains(where: { $0.weekNumber != 0 }) || (!d.isEmpty && (f != .weekly || !parts.isEmpty)) {
+            let names = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+            parts.append("BYDAY=" + d.map { ($0.weekNumber == 0 ? "" : "\($0.weekNumber)") + names[$0.dayOfTheWeek.rawValue - 1] }.joined(separator: ","))
         }
         if !parts.isEmpty, r.interval > 1 { parts.append("INTERVAL=\(r.interval)") }
         if !parts.isEmpty, let u = x.until { parts.append("UNTIL=" + RRule.stamp(u)) }

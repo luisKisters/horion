@@ -37,8 +37,10 @@ struct SeriesShiftTests {
         // the first event is the other day now, or a day before the old first one
         #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-12", "10-16") == "WEEKLY;BYDAY=WE,FR 10-7")
         #expect(move("WEEKLY;BYDAY=WE,FR", first: "10-7", "10-16", "10-13") == "WEEKLY;BYDAY=TU,WE 10-6")
-        // onto a day the series has already
-        #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-14", "10-12") == "WEEKLY;BYDAY=MO 10-5")
+        // onto a day the series has already, or by whole weeks: no rule says that
+        #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-14", "10-12") == "refused")
+        #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-14", "10-21") == "refused")
+        #expect(move("MONTHLY;BYMONTHDAY=1,15", first: "10-1", "10-15", "11-15") == "refused")
         // this and following: the Wednesday before the new Thursday stays
         #expect(move("WEEKLY;BYDAY=MO,WE", first: "10-5", "10-12", "10-15", following: true) == "WEEKLY;BYDAY=WE,TH 10-14")
     }
@@ -80,7 +82,7 @@ struct SeriesShiftTests {
     @Test func theEndGoesAlongWhenTheLastEventWould() {
         #expect(move("WEEKLY;BYDAY=TU;UNTIL=20261020T080000Z", first: "10-6", "10-13", "10-14") == "WEEKLY;BYDAY=WE;UNTIL=20261021T080000Z 10-7")
         #expect(move("WEEKLY;BYDAY=TU;UNTIL=20261020", first: "10-6", "10-13", "10-14", allDay: true) == "WEEKLY;BYDAY=WE;UNTIL=20261021 10-7")
-        #expect(move("WEEKLY;BYDAY=TU;UNTIL=20261020T080000Z", first: "10-6", "10-13", "10-12") == "WEEKLY;BYDAY=MO;UNTIL=20261020T080000Z 10-5")
+        #expect(move("WEEKLY;BYDAY=TU;UNTIL=20261020T080000Z", first: "10-6", "10-13", "10-12") == "WEEKLY;BYDAY=MO;UNTIL=20261019T080000Z 10-5")
         #expect(move("WEEKLY;BYDAY=MO,WE;UNTIL=20261021T080000Z", first: "10-5", "10-14", "10-15") == "WEEKLY;BYDAY=MO,TH;UNTIL=20261022T080000Z 10-5")
     }
 
@@ -94,13 +96,12 @@ struct SeriesShiftTests {
             let from = berlin.addDays(base, pick + 7 * interval), to = berlin.addDays(from, by)
             func ev(_ d: Date) -> CalendarEvent { CalendarEvent(id: "a", calendarID: "c", title: "", start: d, end: d.addingTimeInterval(3600)) }
             guard let r = try? SeriesShift(old: ev(from), new: ev(to), math: berlin).moved(first: was[0], allDay: false, zone: berlin.timeZone, rules: RRule.lines(rule, zone: berlin.timeZone)) else {
-                #expect(interval == 2 && a != b); continue
+                #expect(a != b && (interval == 2 || [wd(a), wd(b)].contains(berlin.calendar.component(.weekday, from: to)))); continue
             }
             let day = berlin.calendar.component(.weekday, from: from)
             let want = Set(was.map { berlin.calendar.component(.weekday, from: $0) == day ? berlin.addDays($0, by) : $0 }).filter { $0 < berlin.addDays(base, 40) }
             let got = RepeatRules.starts(try #require(RRule.recurrence(r.rules)), first: r.start, through: far, math: berlin).filter { $0 < berlin.addDays(base, 40) && !r.skip.contains($0) }
-            // onto the series' own other day there is one event, and it may begin a week earlier or later than before
-            if a == b || !Set([wd(a), wd(b)]).contains(berlin.calendar.component(.weekday, from: to)) { #expect(Set(got) == want && r.skip.count < 2, "\(interval) \(a) \(b) \(pick) \(by)") }
+            #expect(Set(got) == want && r.skip.count < 2, "\(interval) \(a) \(b) \(pick) \(by)")
         } } } } }
     }
 
@@ -109,7 +110,17 @@ struct SeriesShiftTests {
         let ny = TimeZone(identifier: "America/New_York")!, m = CalendarMath(timeZone: ny)
         func ev(_ d: Int) -> CalendarEvent { let s = m.date(year: 2026, month: 10, day: d, hour: 23); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600), timeZoneID: ny.identifier) }
         let r = try SeriesShift(old: ev(13), new: ev(14), math: berlin).moved(first: ev(6).start, allDay: false, zone: ny, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE:20261021T030000Z"])
-        #expect(r.rules == ["RRULE:FREQ=WEEKLY;BYDAY=WE", "EXDATE:20261021T030000Z"] && r.start == ev(7).start)
+        #expect(r.rules == ["RRULE:FREQ=WEEKLY;BYDAY=WE", "EXDATE:20261022T030000Z"] && r.start == ev(7).start, "a skipped week stays skipped")
+    }
+
+    @Test func skippedDaysFollowTheTimeToo() throws {
+        func ev(_ d: Int, _ h: Int, allDay: Bool = false) -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(allDay ? 86400 : 3600), isAllDay: allDay) }
+        func rules(_ old: CalendarEvent, _ new: CalendarEvent) throws -> [String] {
+            try SeriesShift(old: old, new: new, math: berlin).moved(first: ev(6, 10).start, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE;TZID=Europe/Berlin:20261020T100000"]).rules
+        }
+        #expect(try rules(ev(13, 10), ev(13, 12)) == ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE:20261020T100000Z"])
+        #expect(try rules(ev(13, 10), ev(12, 0, allDay: true)) == ["RRULE:FREQ=WEEKLY;BYDAY=MO", "EXDATE;VALUE=DATE:20261019"])
+        #expect(try rules(ev(13, 10), ev(13, 10)) == ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE;TZID=Europe/Berlin:20261020T100000"])
     }
 
     @Test func placesBeforeTheMovedOne() {

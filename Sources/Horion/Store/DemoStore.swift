@@ -159,7 +159,7 @@ final class DemoStore: CalendarStore {
         let dayDelta = math.daysBetween(old.start, event.start)
         let startMin = math.minutesSinceMidnight(event.start), weekday = { [math] (d: Date) in math.calendar.component(.weekday, from: d) }
         // the rule names the day: it moves along, and of several weekdays only this one
-        if targets.count > 1 || span != .this, let r = old.recurrence {
+        if span != .this, let r = old.recurrence {
             let lines = RRule.lines(r, zone: math.timeZone)
             let new = try SeriesShift(old: old, new: event, math: math).moved(first: old.start, allDay: old.isAllDay, zone: math.timeZone, rules: lines).rules
             if new != lines { event.recurrence = RRule.recurrence(new) }

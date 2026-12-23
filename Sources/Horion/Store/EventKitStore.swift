@@ -317,8 +317,11 @@ final class EventKitStore: CalendarStore {
         let old = convert(one), allDay = ek.isAllDay, zone = ek.timeZone ?? TimeZone(identifier: e.timeZoneID) ?? math.timeZone
         let place = one.occurrenceDate.map { allDay ? math.startOfDay($0) : $0 }
         let shift = SeriesShift(old: old, new: e, place: place, math: math)
-        let rules = old.recurrence == e.recurrence ? old.recurrence.map { RRule.lines($0, zone: zone) } ?? [] : []
         var e = e
+        // the series' own rule: an occurrence that was moved alone may have none
+        let rule = convert(ek).recurrence, same = old.recurrence == e.recurrence
+        if same { e.recurrence = rule }
+        let rules = same ? rule.map { RRule.lines($0, zone: zone) } ?? [] : []
         let r = try shift.moved(first: first, allDay: allDay, zone: zone, rules: rules)
         (e.start, e.end) = (r.start, r.end)
         var new = r.rules == rules ? nil : r.rules.first
