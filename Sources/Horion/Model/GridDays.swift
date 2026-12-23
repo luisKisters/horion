@@ -87,7 +87,7 @@ extension AppModel {
         return gridDays.layout(day, key: dayGeneration) {
             let range = DateInterval(start: day, end: math.addDays(day, 1))
             var shown = shownEvents(in: range)
-            if let d = draft { shown.append(d) }
+            if let d = draft, d.touches(range) { shown.append(d) }
             let l = RangeLayoutBuilder.build(events: shown, days: [day], math: math, columnWidth: gridGeometry.blockWidth)
             var out = DayLayout(day: day, timed: l.timed[0], allDay: shown.filter { l.allDayEvents[$0.id] != nil })
             let mates = teammateEvents(in: range)

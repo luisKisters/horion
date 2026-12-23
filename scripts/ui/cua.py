@@ -60,7 +60,7 @@ class Spaces:
     def px(self, *points):
         return [round(p * self.scale) for p in points]
 
-    def click(self, x, y, count=1, button="left"):
+    def click(self, x, y, count=1, button="left", behind=False):
         self.do("dclick" if count == 2 else "click", *self.px(x, y), *([button] if button != "left" else []))
 
     def drag(self, x1, y1, x2, y2, hold=None):
@@ -90,6 +90,7 @@ class Spaces:
 
 class Driver:
     holds_keys, loses_keys = True, False
+    SESSION = "horion-check"
 
     def __init__(self):
         if run("cua-driver", "permissions", "status").count("✅ on") < 2:
@@ -104,6 +105,8 @@ class Driver:
         if self.call("get_recording_state")["enabled"]:
             raise NotSetUp("cua-driver is recording: run cua-driver recording stop first")
         self.scale = self.call("get_screen_size")["scale_factor"]
+        # Cua's own drawn pointer glides to every action: 0.6 s for a key, 0.08 s without it. Only for this session; the real mouse still moves.
+        self.call("set_agent_cursor_enabled", enabled=False, session=self.SESSION)
 
     def ready(self, x, y, pointer):
         pass
@@ -111,27 +114,32 @@ class Driver:
     def call(self, tool, **args):
         return json.loads(run("cua-driver", "call", tool, json.dumps(args)))
 
+    def act(self, tool, **args):
+        self.call(tool, scope="desktop", session=self.SESSION, **args)
+
     def at(self, x, y, prefix=""):
         return {prefix + "x": round(x * self.scale), prefix + "y": round(y * self.scale)}
 
-    def click(self, x, y, count=1, button="left"):
-        self.call("click", scope="desktop", count=count, button=button, **self.at(x, y))      # its double_click knows no desktop points
+    def click(self, x, y, count=1, button="left", behind=False):
+        """behind: Horion is not the app in front (its menu is open while it is hidden). cua-driver refuses such a click unless told."""
+        # its double_click knows no desktop points
+        self.act("click", count=count, button=button, **({"delivery_mode": "foreground"} if behind else {}), **self.at(x, y))
 
     def drag(self, x1, y1, x2, y2, hold=None):
-        self.call("drag", scope="desktop", **({"modifier": [hold]} if hold else {}), **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
+        self.act("drag", **({"modifier": [hold]} if hold else {}), **self.at(x1, y1, "from_"), **self.at(x2, y2, "to_"))
 
     def scroll(self, x, y, direction, amount):
-        self.call("scroll", scope="desktop", direction=direction, amount=amount, **self.at(x, y))
+        self.act("scroll", direction=direction, amount=amount, **self.at(x, y))
 
     def keys(self, combo):
         parts = combo.replace("backspace", "delete").split("+")      # its name for the key above Return
         if len(parts) > 1:
-            self.call("hotkey", keys=parts, scope="desktop")
+            self.act("hotkey", keys=parts)
         else:
-            self.call("press_key", key=combo, scope="desktop")
+            self.act("press_key", key=combo)
 
     def type(self, text):
-        self.call("type_text", text=text, scope="desktop")
+        self.act("type_text", text=text)
 
     def tree(self, pid, window):
         d = self.call("get_window_state", pid=pid, window_id=window, include_screenshot=False, tree_format="elements", max_elements=2000, timeout_ms=3000)

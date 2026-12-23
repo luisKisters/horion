@@ -184,6 +184,11 @@ final class DemoStore: CalendarStore {
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "create", notify))
+        // As Google answers: who makes an event with guests is its organizer.
+        var event = event
+        if !event.attendees.isEmpty, !event.attendees.contains(where: \.isMe), let mine = accounts.first(where: { $0.calendars.contains { $0.id == event.calendarID } }) {
+            event.attendees.insert(Attendee(email: mine.name, isOrganizer: true, isMe: true, status: .confirmed), at: 0)
+        }
         // a new repeating event (the draft saved): its occurrences. Undo and tests put single events back through `create(_:)`.
         if event.recurrence != nil && event.seriesID == nil {
             reseries(old: event, new: event, insertingOld: false)
