@@ -19,6 +19,7 @@ extension AppModel {
     func keepDays(from old: CalendarMath, in m: CalendarMath) {
         func same(_ e: CalendarEvent) -> CalendarEvent { m.keepingDay(e, from: old) }
         anchor = m.keepingDay(anchor, from: old)
+        if let p = chromeState.searchReturn { chromeState.searchReturn?.anchor = m.keepingDay(p.anchor, from: old) }      // Esc in the search goes back there
         miniMonth = m.keepingDay(miniMonth, from: old)
         if let c = gridCursor { gridCursor?.day = m.keepingDay(c.day, from: old) }
         panelMenus.pickDay = panelMenus.pickDay.map { m.keepingDay($0, from: old) }
