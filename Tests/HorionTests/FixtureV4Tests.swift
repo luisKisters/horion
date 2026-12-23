@@ -9,15 +9,15 @@ func makeModelV4() -> AppModel {
     return AppModel(store: DemoStore(), options: o, persist: false)
 }
 
-/// design/mockup-v4/index.html, read from the source tree.
+/// design/current/index.html (the live mockup, which keeps the demo week of mockup-v4), read from the source tree.
 func mockupV4HTML() throws -> String {
     let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("design/mockup-v4/index.html")
+        .appendingPathComponent("design/current/index.html")
     return try String(contentsOf: url, encoding: .utf8)
 }
 
 @MainActor
-@Suite("v4 fixture matches design/mockup-v4")
+@Suite("v4 fixture matches the demo week of design/current")
 struct FixtureV4Tests {
 
     @Test func weekHasTheMockupCountsOfTimedAndAllDayEvents() throws {

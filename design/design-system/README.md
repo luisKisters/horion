@@ -6,7 +6,7 @@ The look of Horion since 23 December 2026 (HORION-69): soft graphite in Dark, a 
 
 The values live in the code and nowhere else twice: `Sources/Horion/Views/Theme.swift` (colours, sizes, corners, motion), `Typeface.swift` (type), `Sources/HorionKit/BlockText.swift` (text in an event block). `Tests/HorionTests/LookTests.swift` checks every text and background pair for 4.5:1 in both looks and every hue. When a file here and the code disagree, the code wins: fix the file.
 
-The older rounds (`design/mockup-*`, `design/LOCKED.md`, `design/DESIGN.md`) are history.
+The older rounds (the `DECISIONS.md` in `design/mockup-*`, and `design/history/`) are history; their pictures and pages are in git history.
 
 ## Principles
 1. The calendar is the app: one sheet on a quiet window. No second card, no pane lines, no day dividers.

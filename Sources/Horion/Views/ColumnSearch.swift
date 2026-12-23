@@ -19,7 +19,7 @@ struct ColumnSearchField: View {
                 Button { model.endSearch() } label: {
                     SFIcon(name: "xmark.circle.fill", size: 11, color: Theme.fg3).frame(width: 16, height: 16).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Clear  esc")
+                .buttonStyle(.plain).named("Clear  esc")
             } else {
                 Keycap(text: "/")
             }

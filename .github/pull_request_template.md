@@ -4,7 +4,7 @@
 <!-- What Luis will see or notice. -->
 
 ## Before and after
-<!-- A screenshot for a change Luis can see. A video when motion matters. -->
+<!-- A screenshot for a change Luis can see. A video when motion matters: scripts/ui-check.sh --video <check> <out.mp4>. -->
 
 ## How it was checked
 <!-- The result of verify.sh, what the reviewing agent found, and what was not tested. -->
@@ -15,6 +15,6 @@
 ## How it works
 <!-- Only for a feature or a change of structure: which parts of the app changed and how they talk to each other. -->
 
-- [ ] If this changes a locked design value, `design/LOCKED.md` is updated.
+- [ ] If this changes how the app looks, `design/current/` is updated.
 
 Ticket: HORION-
