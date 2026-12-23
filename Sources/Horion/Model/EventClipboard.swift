@@ -108,6 +108,21 @@ extension UnsentEdit {
     }
 }
 
+extension AppModel {
+    /// The stored event changed while edits of it are held (a rule read later or changed elsewhere, a Meet link that Google made):
+    /// the held copy follows, so Send update does not write the old value back. What the user changed stays.
+    func heldEditsFollowTheStore() {
+        for (id, var u) in panelState.unsent {
+            let stored = index.event(id: id)
+            var follows = u.followMeetLink(stored)
+            if u.base.recurrence == u.edited.recurrence, let r = stored?.recurrence, r != u.base.recurrence {
+                u.base.recurrence = r; u.edited.recurrence = r; follows = true
+            }
+            if follows { panelState.unsent[id] = u }
+        }
+    }
+}
+
 // MARK: The right-click menu
 
 /// One row of a right-click menu. `key`: the shortcut it shows, with ⌘ when it is a letter.

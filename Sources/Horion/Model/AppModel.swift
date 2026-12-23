@@ -368,16 +368,7 @@ final class AppModel {
         visibleStart = start
         let q = math.queryRange(mode: viewMode, start: start)
         index.show(q)
-        // the stored rule changed while other edits are held (read later, or changed elsewhere): the held copies follow it,
-        // so Send update does not write the old rule back. A held rule change stays.
-        for (id, var u) in panelState.unsent {
-            let stored = index.event(id: id)
-            var follows = u.followMeetLink(stored)
-            if u.base.recurrence == u.edited.recurrence, let r = stored?.recurrence, r != u.base.recurrence {
-                u.base.recurrence = r; u.edited.recurrence = r; follows = true
-            }
-            if follows { panelState.unsent[id] = u }
-        }
+        heldEditsFollowTheStore()
         let events = shownEvents(in: q)
 
         visibleDays = viewMode == .month ? math.days(from: q.start, count: 42) : math.days(from: start, count: viewMode.dayCount)
