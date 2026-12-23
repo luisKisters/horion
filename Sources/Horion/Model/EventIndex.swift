@@ -99,6 +99,7 @@ final class EventIndex {
         let range = DateInterval(start: math.addDays(day, -365), end: math.addDays(day, 365))
         searched = range
         isSearching = true
+        searchIsLoaded = !store.readsInBackground || runs(range).isEmpty
         fill()
         if let c = corpus, c.stamp == stamp { return c.events }
         let list = events(in: range)
@@ -106,6 +107,9 @@ final class EventIndex {
         return list
     }
     @ObservationIgnored private var corpus: (stamp: Int, events: [CalendarEvent])?
+
+    /// The search has looked through everything: what is not found is not there.
+    private(set) var searchIsLoaded = false
 
     /// The search is closed. Its days stay, but a store change no longer reads them again until the next search.
     func endSearch() { isSearching = false }
@@ -174,7 +178,9 @@ final class EventIndex {
                 if zone != self.math.timeZone { continue }      // days of the old zone
                 if self.apply(list, to: r, changes: changes, writes: writes) { self.version += 1; self.onChange?() }
             }
-            self?.isReading = false
+            guard let self else { return }
+            self.isReading = false
+            if self.isSearching && !self.searchIsLoaded { self.searchIsLoaded = true; self.onChange?() }
         }
     }
 

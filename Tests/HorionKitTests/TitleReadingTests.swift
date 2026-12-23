@@ -105,13 +105,13 @@ struct TitleReadingTests {
         "Dinner tomorrow evening", "Remember 1 May demo", "All-day breakfast", "Rain or shine",
         // two readings, or half of one
         "Monday or Tuesday", "Office Monday to Friday", "Mon-Fri office", "Move 9:00 to 11:00 or 14:00", "Call 13:00 or 14:00", "Trip Friday for 2 days",
-        "Standup every other Monday 9:00", "Sync alle 2 Wochen 9:00", "Party next weekend 14:00", "Lunch 10/12 13:00", "Yoga Mondays 18:00", "Conference tomorrow all day 9:00",
+        "Standup every other Monday 9:00", "Sync alle 2 Wochen 9:00", "Party next weekend 14:00", "Lunch 10/12 13:00", "Conference tomorrow all day 9:00",
         "Tomorrow 10-20 pages", "Friday 5-10 min break", "Heute 5-10 Seiten lesen", "Sunday 3-5 km run", "Tomorrow 2-3 people", "Tonight 8 friends",
         "Party tonight at 12", "Demo 9:00-8:00", "Demo 17:00-12:00", "Meet midnight Friday", "Meet tomorrow 5pm-ish",
         "13:00 - 10 May", "9:00 - 5 Nov", "14:00 - 10 May lunch tomorrow", "Meet tomorrow 13h", "Essen morgen um 8 abends", "Essen morgen um 8 Uhr 30",
         "Call tomorrow 3pm PST", "Call tomorrow 15:00 GMT+2", "Lunch Friday in two weeks 13:00", "Lunch not tomorrow 13:00", "Meet on the 12th at 3pm",
         "Treffen am 12. um 15 Uhr", "Meet Fri & Sat 8pm", "Meet Fri/Sat 8pm", "Meet Friday 3pm and Saturday", "Lunch Friday week 13:00", "Lunch Monday, 2 October 13:00",
-        "Lunch Mon 2 Oct 13:00", "Lunch 1:30 Friday", "Yoga daily 9:00", "Yoga weekly Monday 9:00", "Yoga Monday 18:00 monthly", "Yoga immer Montag 18 Uhr",
+        "Lunch Mon 2 Oct 13:00", "Lunch 1:30 Friday", "Yoga weekly Monday 9:00", "Yoga Monday 18:00 monthly", "Yoga immer Montag 18 Uhr",
         "His Girl Friday", "TGI Friday", "Joe's Friday", "USA Today", "Never on Sunday", "Blauer Montag", "Von heute auf morgen", "Besser heute als morgen", "Schönen Sonntag",
         "", " ", "tomorrow", "13", "um 25 Uhr", "Lunch 25:00", "Lunch 31.02.2026",
     ]
@@ -130,6 +130,18 @@ struct TitleReadingTests {
             let e = Self.read(s)?.event
             #expect(e?.title == "Standup" && e?.start == d(2026, 10, 5, 9) && e?.recurrence == Recurrence(frequency: .weekly, weekdays: [2]), "\(s)")
         }
+        for s in ["Team meeting every Monday 9", "Team meeting Mondays 9:00", "Team meeting jeden Montag 9", "Team meeting montags 9 Uhr"] {
+            let e = Self.read(s)?.event
+            #expect(e?.title == "Team meeting" && e?.start == d(2026, 10, 5, 9) && e?.recurrence == Recurrence(frequency: .weekly, weekdays: [2]), "\(s)")
+        }
+        for s in ["Standup weekdays 9:30", "Standup werktags 9:30", "Standup every weekday 9:30", "Standup jeden Werktag 9:30"] {
+            #expect(Self.read(s)?.event.recurrence == Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6]) && Self.read(s)?.title == "Standup", "\(s)")
+        }
+        #expect(Self.read("Gym täglich 7 Uhr")?.event.recurrence == Recurrence(frequency: .daily))
+        // a name, or half of what was meant
+        for s in ["Daily Planet tour", "Read every Monday 9 pages", "Yoga except Fridays 9:00", "Dinner at Fridays 8pm", "Pushups every day 20", "Pushups daily 20", "Meeting 9 to 10 tomorrow", "Mondays with Morrie"] { #expect(Self.read(s) == nil, "\(s)") }
+        #expect(Self.read("1 to 1 with Sam Friday 14:00")?.title == "1 to 1 with Sam" && Self.read("Upgrade 10 to 11 tomorrow 9am")?.title == "Upgrade 10 to 11")
+        #expect(Self.read("Daily standup 9:30")?.title == "Daily standup")
         #expect(Self.read("Vitamins every day 8:00")?.event.recurrence == Recurrence(frequency: .daily))
     }
 

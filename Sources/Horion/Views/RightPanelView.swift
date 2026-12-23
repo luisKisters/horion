@@ -23,6 +23,7 @@ struct RightPanelView: View {
             .padding(.horizontal, ColumnDim.pad).padding(.bottom, ColumnDim.pad)
             // On the header's middle line.
             .padding(.top, model.chromeState.narrow ? ColumnDim.pad : ChromeDim.lightsY - Dim.field / 2)
+            if searching && e == nil { ColumnSearchNote() }
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     Group {
@@ -31,7 +32,10 @@ struct RightPanelView: View {
                     .id(key)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 6)), removal: .identity))
                 }
-                .onChange(of: model.highlightedResult?.id) { _, id in if let id { proxy.scrollTo(id) } }
+                // also when older results come in above it; what ran before it stays in sight
+                .onChange(of: [model.highlightedResult?.id, model.columnResults.first?.events.first?.id]) { _, ids in
+                    if let id = ids[0] { proxy.scrollTo(id, anchor: model.chromeState.searchMoved == nil ? UnitPoint(x: 0.5, y: 0.3) : nil) }
+                }
             }
             // Rows fade out at the foot instead of being cut by the small month.
             .mask {

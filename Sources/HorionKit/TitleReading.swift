@@ -72,6 +72,8 @@ public struct TitleReading: Equatable, Sendable {
             }
         }
         if w.end != nil && w.length != nil { return nil }
+        // "Meeting 9 to 10 tomorrow"; a "1 to 1" is a meeting
+        if w.start == nil && has(#"\b(?!1 to 1\b)\d{1,2}\s+(?:to|bis)\s+\d{1,2}\b"#, s as String) { return nil }
         if w.allDay && (w.start != nil || w.length != nil) { return nil }
 
         var title = s as String
@@ -103,6 +105,7 @@ public struct TitleReading: Equatable, Sendable {
         /// "12-16": only the day before it says it is a time.
         var number = false
         var isClock: Bool { if case .clock = kind { true } else { false } }
+        var isWeekly: Bool { if case .day(_, let r?, _) = kind { r.weekdays.count == 1 } else { false } }
         var isDay: Bool { if case .day = kind { true } else { false } }
     }
 
@@ -129,8 +132,16 @@ public struct TitleReading: Equatable, Sendable {
         }
         if let every = text(m, "every", s) {
             if ["day", "tag"].contains(every) { return piece(nil, Recurrence(frequency: .daily)) }
+            if ["weekday", "werktag"].contains(every) { return piece(nextWorkday(now, math), workdays) }
             guard let d = GoToDateParser.parse(shortGerman[every] ?? every, now: now, math: math) else { return nil }
             return piece(d, Recurrence(frequency: .weekly, weekdays: [math.calendar.component(.weekday, from: d)]))
+        }
+        // "Standup daily 9:30", "Chor dienstags 19 Uhr"
+        if let often = text(m, "often", s) {
+            if ["daily", "täglich"].contains(often) { return piece(nil, Recurrence(frequency: .daily), needsTime: true) }
+            if ["weekdays", "werktags"].contains(often) { return piece(nextWorkday(now, math), workdays, needsTime: true) }
+            guard let d = GoToDateParser.parse(String(often.dropLast()), now: now, math: math) else { return nil }
+            return piece(d, Recurrence(frequency: .weekly, weekdays: [math.calendar.component(.weekday, from: d)]), needsTime: true)
         }
         if text(m, "tonight", s) != nil { return Piece(range: m.range, kind: .day(math.startOfDay(now), nil, needsTime: true), part: "night") }
         let word = text(m, "word", s) ?? text(m, "named", s), date = text(m, "date", s), short = text(m, "short", s)
@@ -141,6 +152,11 @@ public struct TitleReading: Equatable, Sendable {
         // "5.11." can be a version: a weekday or "am" makes it a date
         let numbers = date?.wholeMatch(of: /\d{1,2}\.\s?\d{1,2}\./) != nil && text(m, "on", s) == nil && text(m, "weekday", s) == nil
         return piece(d, needsTime: numbers || short != nil || word?.hasPrefix("in ") == true)
+    }
+
+    private static let workdays = Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6])
+    private static func nextWorkday(_ now: Date, _ math: CalendarMath) -> Date? {
+        (0..<3).map { math.addDays(math.startOfDay(now), $0) }.first { (2...6).contains(math.calendar.component(.weekday, from: $0)) }
     }
 
     private static func clockPiece(_ m: NSTextCheckingResult, _ s: NSString, beside day: Piece?) -> Piece? {
@@ -154,7 +170,9 @@ public struct TitleReading: Equatable, Sendable {
         if !led && !at && !hour && !colon && part.isEmpty {
             guard bp != nil && dash.allSatisfy({ !$0.isWhitespace }) else { return nil }
         }
-        if !at && !hour && !colon && b == nil && part.isEmpty { return nil }
+        // "every Monday 9"
+        let weekly = led && day?.isWeekly == true
+        if !at && !hour && !colon && b == nil && part.isEmpty && !weekly { return nil }
         // "3:10 to Yuma", "John 3:16", "Scale 1:50"
         if !led && !at && !hour && a.count < 5 && (first < 7 * 60 || first % 5 != 0) { return nil }
 
@@ -199,7 +217,8 @@ public struct TitleReading: Equatable, Sendable {
     private static let months = "(?:jan(?:uary|uar)?|feb(?:ruary|ruar)?|mar(?:ch)?|märz?|apr(?:il)?|may|mai|june?|juni|july?|juli|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?)"
 
     private static let dayPattern = regex(open + #"(?:"#
-        + #"(?:every|each|jeden)\s+(?<every>day|tag|\#(fullDays)|\#(shortDays))"#
+        + #"(?:every|each|jeden)\s+(?<every>day|tag|weekday|werktag|\#(fullDays)|\#(shortDays))"#
+        + #"|(?:(?<=\S\s)(?:on\s+)?(?<often>daily|täglich|weekdays|werktags|\#(fullDays)s))"#
         + #"|(?<tonight>tonight)"#
         + #"|(?<on>(?:on|am)\s+)?(?<weekday>(?:\#(fullDays)|\#(shortDays)\.?),?\s+(?:den\s+|the\s+)?)?(?<date>\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.(?:\s?\d{4})?"#
         + #"|\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:of\s+)?\#(months)\b\.?(?:\s+\d{4})?|\#(months)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)"#
@@ -211,7 +230,7 @@ public struct TitleReading: Equatable, Sendable {
     private static let lengthPattern = regex(open + #"(?<for>(?:for|für)\s+)?(?:(?<h>\d{1,2}(?:[.,]\d{1,2})?)\s?(?:hours?|hrs?|h|stunden?|std\.?)(?:(?<hm>\d{2})|\s?(?<hmin>\d{1,2})\s?(?:minuten|minutes|mins?|m))?|(?<m>\d{1,3})\s?(?:minuten|minutes?|mins?))"# + close)
     private static let allDayPattern = regex(open + #"(?:all[ -]day|ganztägig|ganztags|den ganzen tag)"# + close)
     /// The word before a group that makes it a name or the subject of the event.
-    private static let namePattern = #"(?:[&/+]\s*|['’]s\s+|(?:^|\s)(?:for|from|about|of|by|to|until|till|before|after|since|than|the|a|an|last|first|second|third|fourth|every|each|other|not|never|nicht|or|and|oder|und|it['’]?s|under|below|pace|sub|"#
+    private static let namePattern = #"(?:[&/+]\s*|['’]s\s+|(?:^|\s)(?:for|from|about|of|by|at|bei|except|without|außer|ohne|to|until|till|before|after|since|than|the|a|an|last|first|second|third|fourth|every|each|other|not|never|nicht|or|and|oder|und|it['’]?s|under|below|pace|sub|"#
         + #"für|von|vom|zum|zur|bis|vor|nach|seit|über|unter|der|die|das|den|am|jeden|letzten?r?|ersten?r?|guten|schönen?r?|"#
         + #"good|black|schwarzer|blauer|girl|man|tgi|usa|casual|freaky|manic|bloody|ruby|taco|blue|happy|holy|cyber|super|easter|palm|ash|maundy|shrove)\s+)$"#
     /// Words about time that must not stay behind in the title beside a day or time that was read. "Daily standup" may.

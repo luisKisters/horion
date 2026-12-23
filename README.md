@@ -66,8 +66,8 @@ Change these in Settings → Shortcuts.
 | Key | Action |
 |---|---|
 | `T` | Today |
-| `J` | Next period |
-| `K` | Previous period |
+| `J` | Next day, week or month |
+| `K` | Previous day, week or month |
 | `D` `W` `M` | Day, week, month |
 | `2` `9` | 2 to 9 days |
 | `.` | Go to date ("oct 12", "12.10.", "next friday", "w10") |
@@ -82,6 +82,7 @@ Change these in Settings → Shortcuts.
 | `↑` `↓` `←` `→` | Move the cursor (with an event open: to the event beside it) |
 | `⇧↑` `⇧↓` | Longer, shorter cursor |
 | `↩` | New event, edit title (a new event at the cursor; the title of the open event) |
+| `⌘↩` | Save, send to guests |
 | `⌥↑` `⌥↓` | Move by 15 minutes |
 | `⌥←` `⌥→` | Move by a day |
 | `⌘D` | Duplicate |
@@ -94,9 +95,11 @@ Change these in Settings → Shortcuts.
 | Key | Action |
 |---|---|
 | `⌘K` | Command menu |
-| `/` | Search events |
+| `/` `⌘F` | Search events |
+| `⌘J` | Join the call |
 | `F` | Meet with (demo data only) |
 | `⌘,` | Settings |
+| `⌘R` | Refresh |
 | `?` | This sheet (every shortcut) |
 | `esc` | Close what is open (one press, also in the search) |
 
@@ -104,10 +107,7 @@ Change these in Settings → Shortcuts.
 
 | Key | Action |
 |---|---|
-| `⌘F` | Search events |
 | `⌥⌘I` | Show or hide the column, second key |
-| `⌘J` | Join the call of the right column's lead card |
-| `⌘R` | Refresh calendars |
 | `⌘1` | Bring Horion to the front |
 
 In the event editor, ⌘↩ sends the held update or saves a new event.

@@ -146,7 +146,8 @@ private struct GridDayListRow: View {
                 Text(e.isAllDay ? "all day" : model.fmt.time(e.start)).font(.smallTab).foregroundStyle(Theme.fg2)
                     .frame(width: 40, alignment: .leading)
                 Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
-                Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past ? Theme.fg3 : Theme.fg)
+                Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past || e.myReply == .declined ? Theme.fg3 : Theme.fg)
+                    .strikethrough(e.myReply == .declined, color: Theme.fg3)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }

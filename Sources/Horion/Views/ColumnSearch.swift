@@ -55,6 +55,21 @@ struct ColumnSearchField: View {
     }
 }
 
+/// What a search did not find. It stays above the results that only come close.
+struct ColumnSearchNote: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let none = "\u{201C}\(model.chromeState.columnQuery.trimmingCharacters(in: .whitespaces))\u{201D}", empty = model.columnResults.isEmpty
+        if model.searchIsLoose || empty {
+            // a search looks a year back and a year ahead
+            Text(!model.searchIsLoose ? "Searching\u{2026}" : empty ? "Nothing for \(none), a year back or ahead" : "Nothing for \(none). Similar:")
+                .font(.text).foregroundStyle(Theme.fg3)
+                .padding(.horizontal, ColumnDim.content).padding(.vertical, Space.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// The results grouped by day, in the agenda's rows. They take the agenda's place. ↑↓ move the highlight (`moveResult`), Return opens it.
 struct ColumnSearchResults: View {
     @Environment(AppModel.self) private var model
@@ -63,11 +78,6 @@ struct ColumnSearchResults: View {
         let groups = model.columnResults
         let current = model.highlightedResult?.id
         VStack(alignment: .leading, spacing: 0) {
-            if groups.isEmpty {
-                Text("No events for \u{201C}\(model.chromeState.columnQuery.trimmingCharacters(in: .whitespaces))\u{201D}")
-                    .font(.text).foregroundStyle(Theme.fg3)
-                    .padding(.horizontal, ColumnDim.content).padding(.vertical, Space.s)
-            }
             ForEach(groups) { g in
                 ColumnLabel(text: model.columnDay(g.day)).padding(.top, g.id == groups.first?.id ? Space.xs : Space.m)
                 ForEach(g.events) { e in
