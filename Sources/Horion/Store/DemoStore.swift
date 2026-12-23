@@ -29,15 +29,16 @@ final class DemoStore: CalendarStore {
     private let math = DemoDataV4.math
     private(set) var refreshCount = 0
 
-    /// `dense`: 300 more events a week for 120 weeks (the perf run).
-    init(dense: Bool = false, authorization: StoreAuthorization = .authorized, fixture: LaunchOptions.Fixture = .v4) {
+    /// `dense`: 300 more events a week for 120 weeks (the perf run). `around`: everyday events in the weeks before and after the
+    /// showcase week (the app with `--demo` and the pictures; the tests keep one week with events).
+    init(dense: Bool = false, around: Bool = false, authorization: StoreAuthorization = .authorized, fixture: LaunchOptions.Fixture = .v4) {
         self.authorization = authorization
         let v11 = fixture == .v11
         accounts = v11 ? DemoDataV11.accounts : DemoDataV4.accounts
         teammates = v11 ? DemoDataV11.teammates : DemoDataV4.teammates
         defaultCalendarID = v11 ? DemoDataV11.cal("personal") : DemoDataV4.personal
         let t0 = CFAbsoluteTimeGetCurrent()
-        events = ((v11 ? DemoDataV11.buildEvents() : DemoDataV4.buildEvents()) + (dense ? DemoDataV4.denseEvents() : [])).sorted { $0.start < $1.start }
+        events = ((v11 ? DemoDataV11.buildEvents() : DemoDataV4.buildEvents()) + (dense ? DemoDataV4.denseEvents() : []) + (around && !v11 ? DemoDataAround.events() : [])).sorted { $0.start < $1.start }
         if ProcessInfo.processInfo.environment["HORION_PROF"] != nil { print(String(format: "buildEvents %.0f ms (%d events)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, events.count)) }
         let t1 = CFAbsoluteTimeGetCurrent()
         var byMail: [String: [CalendarEvent]] = [:]
@@ -167,8 +168,8 @@ final class DemoStore: CalendarStore {
                     e.start = math.date(on: day, minutes: startMin)
                     e.end = e.start.addingTimeInterval(dur)
                 } else {
-                    e.start = math.addDays(events[t].start, dayDelta)
-                    e.end = e.start.addingTimeInterval(dur)
+                    e.start = math.addDays(math.startOfDay(events[t].start), dayDelta)
+                    e.end = math.addDays(e.start, math.daysBetween(event.start, event.end))
                 }
             }
             events[t] = e

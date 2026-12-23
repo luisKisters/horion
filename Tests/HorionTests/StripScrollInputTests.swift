@@ -5,7 +5,8 @@ import HorionKit
 
 /// A trackpad event as AppKit delivers it.
 private final class Scroll: NSEvent {
-    var p: NSEvent.Phase = [], m: NSEvent.Phase = [], dx = 0.0, dy = 0.0, t = 0.0, precise = true
+    var p: NSEvent.Phase = [], m: NSEvent.Phase = [], dx = 0.0, dy = 0.0, t = 0.0, precise = true, flags: NSEvent.ModifierFlags = []
+    override var modifierFlags: NSEvent.ModifierFlags { flags }
     override var type: NSEvent.EventType { .scrollWheel }
     override var window: NSWindow? { nil }
     override var locationInWindow: NSPoint { NSPoint(x: 600, y: 300) }
@@ -30,9 +31,9 @@ struct StripScrollInputTests {
     }
     /// True: the hours below never see the event.
     @discardableResult
-    func send(_ p: NSEvent.Phase = [], momentum: NSEvent.Phase = [], dx: Double = 0, dy: Double = 0, t: Double = 0, precise: Bool = true) -> Bool {
+    func send(_ p: NSEvent.Phase = [], momentum: NSEvent.Phase = [], dx: Double = 0, dy: Double = 0, t: Double = 0, precise: Bool = true, shift: Bool = false) -> Bool {
         let e = Scroll()
-        e.p = p; e.m = momentum; e.dx = dx; e.dy = dy; e.t = t; e.precise = precise
+        e.p = p; e.m = momentum; e.dx = dx; e.dy = dy; e.t = t; e.precise = precise; e.flags = shift ? .shift : []
         return v.handle(e)
     }
     func settle() { var t = 0.0; while m.gridScroll.step(at: t), t < 5 { t += 1.0 / 120 } }
@@ -86,6 +87,42 @@ struct StripScrollInputTests {
         settle()
         #expect(moved == 2)
         #expect(!send(dy: 1, precise: false))
+    }
+
+    @Test func shiftTurnsTheWheelSideways() {
+        #expect(send(dy: -1, precise: false, shift: true) && send(dy: -12, precise: false, shift: true))
+        settle()
+        #expect(moved == 2)
+    }
+
+    @Test(arguments: [-12.0, 12]) func aSmallNotchOfASmoothWheelGoesOneOn(dx: Double) async throws {
+        #expect(send(dx: dx))
+        try await waitOnMainLoop("the wheel came to rest") { m.gridScroll.springing }
+        settle()
+        #expect(moved == (dx < 0 ? 1 : -1))
+        // Turned further: the nearest day.
+        send(dx: dx * 10); send(dx: dx * 10)
+        try await waitOnMainLoop("the wheel came to rest") { m.gridScroll.springing }
+        settle()
+        #expect(moved == (dx < 0 ? 3 : -3))
+    }
+
+    @Test func aSecondNotchWhileTheFirstStillMovesGoesOnToo() async throws {
+        send(dx: -12)
+        try await waitOnMainLoop("the wheel came to rest") { m.gridScroll.springing }
+        _ = m.gridScroll.step(at: 0); _ = m.gridScroll.step(at: 0.04)
+        send(dx: -12)
+        try await waitOnMainLoop("the wheel came to rest") { m.gridScroll.springing }
+        settle()
+        #expect(moved == 2)
+    }
+
+    @Test func aWheelNotchInTheMonthIsOneWeek() {
+        m.setMode(.month)
+        let top = m.gridScroll.x
+        #expect(send(dy: -0.1, precise: false) && send(dy: -5, precise: false))
+        settle()
+        #expect(m.gridScroll.x == top + 2)
     }
 
     @Test func nothingMovesUnderASheet() {

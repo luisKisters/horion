@@ -55,7 +55,7 @@ extension AppModel {
     var stripCount: Int { viewMode == .month ? MonthLayout.rows : dayCount }
 
     /// Columns drawn on each side of the view, ready before they are needed. Wide columns need fewer: each is a picture in memory.
-    var stripMargin: Int { viewMode == .month ? 2 : min(4, (dayCount + 1) / 2) }
+    var stripMargin: Int { viewMode == .month ? 1 : min(4, (dayCount + 1) / 2) }
 
     /// The columns that have a view.
     var stripColumns: Range<Int> { (gridScroll.lead - stripMargin)..<(gridScroll.lead + stripCount + stripMargin) }
@@ -169,7 +169,7 @@ extension AppModel {
             let packed = periodLayout(visibleDays, keepingLanes: false).allDay
             if packed != layout.allDay { layout.allDay = packed }
         }
-        if press?.dragging == true, let p = gridState.pointer.dragPoint { gridMouseDragged(p) }
+        if press?.dragging == true, let p = gridState.pointer.dragPoint { viewMode == .month ? monthDragged(p) : gridMouseDragged(p) }
     }
 
     /// The period starts on `start` now, because the strip got there: what `reload()` does, without laying out again what is known.

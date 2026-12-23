@@ -56,7 +56,7 @@ enum HeadlessRunner {
     }
 
     static func makeModel(_ o: HarnessOptions, dense: Bool = false) -> AppModel {
-        let demo = DemoStore(dense: dense, fixture: o.app.fixture)
+        let demo = DemoStore(dense: dense, around: o.snapshot != nil, fixture: o.app.fixture)
         // the accounts snapshot: the demo store behind a CompositeStore, so a demo Google account can join it
         let google = o.snapshot.map { SnapshotServices.googleStates.contains($0.replacingOccurrences(of: "~paper", with: "")) } == true
         return AppModel(store: google ? CompositeStore(base: o.app.onboarding ? DemoStore(authorization: .notDetermined) : demo) : demo, options: o.app, persist: false)

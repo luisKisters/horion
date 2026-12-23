@@ -33,7 +33,7 @@ struct MonthCursorView: View {
     let cell: CGSize
 
     var body: some View {
-        if let c = model.visibleCursor, case let i = model.math.daysBetween(week, c.day), 0..<7 ~= i {
+        if let c = model.visibleCursor, model.press?.dragging != true, case let i = model.math.daysBetween(week, c.day), 0..<7 ~= i {
             RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Theme.fg.opacity(0.6), lineWidth: GridCursorPill.line)
                 .frame(width: cell.width - 4, height: cell.height - 4)
                 .offset(x: CGFloat(i) * cell.width + 2, y: 2)

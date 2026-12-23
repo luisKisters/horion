@@ -19,6 +19,8 @@ final class StripScrollView: NSView {
     /// The first events of a gesture wait here until its direction is known; an up and down scroll then gets them after all.
     private var held: [NSEvent] = []
     private var restTick = 0
+    /// Where the strip stood when a smooth wheel began to turn, and how far the wheel turned since.
+    private var wheel: (from: Int, turned: Double)?
 
     init(model: AppModel) {
         self.model = model
@@ -62,7 +64,9 @@ final class StripScrollView: NSView {
 
     /// The movement along the strip and across it.
     private func delta(_ e: NSEvent) -> (along: Double, across: Double) {
-        month ? (e.scrollingDeltaY, e.scrollingDeltaX) : (e.scrollingDeltaX, e.scrollingDeltaY)
+        // Shift turns a mouse wheel sideways. The system swaps the two for most mice, not for all.
+        if !month, e.phase.isEmpty, e.momentumPhase.isEmpty, e.modifierFlags.contains(.shift), e.scrollingDeltaX == 0 { return (e.scrollingDeltaY, 0) }
+        return month ? (e.scrollingDeltaY, e.scrollingDeltaX) : (e.scrollingDeltaX, e.scrollingDeltaY)
     }
 
     /// True: the event is ours, nothing else sees it.
@@ -78,7 +82,7 @@ final class StripScrollView: NSView {
             after(0.2) { [weak model] in if let model, model.press != nil, NSEvent.pressedMouseButtons & 1 == 0 { model.endDrag() } }
             return false
         }
-        guard e.hasPreciseScrollingDeltas else { return wheel(e) }
+        guard e.hasPreciseScrollingDeltas else { return notch(e) }
         if !e.momentumPhase.isEmpty {
             // Our own spring takes over from the fingers, so the system's glide is dropped.
             let ours = gesture?.axis == .sideways
@@ -112,7 +116,7 @@ final class StripScrollView: NSView {
             return false
         case .sideways:
             held = []
-            restTick += 1
+            restTick += 1; wheel = nil
             // The points spent on finding the direction count too: the day stays under the fingers.
             scroll.drag(by: (known == .undecided ? g.travel : delta(e).along) / length)
             if ended { scroll.release(v: -g.speed / length) }
@@ -127,18 +131,23 @@ final class StripScrollView: NSView {
         for e in list { window?.sendEvent(e) }
     }
 
-    /// A wheel says no end: once it has been quiet for a moment the strip settles on the nearest day.
+    /// A wheel says no end: once it has been quiet for a moment the strip settles on the nearest day. A single notch can be less than
+    /// half a day: it still goes one on, never back to where it was.
     private func restSoon() {
         restTick += 1
         let tick = restTick
         after(0.4) { [weak self] in
-            guard let self, self.restTick == tick, self.model.gridScroll.moving, !self.model.gridScroll.springing else { return }
-            self.model.gridScroll.release(v: 0)
+            guard let self, self.restTick == tick else { return }
+            let scroll = self.model.gridScroll
+            defer { self.wheel = nil }
+            guard let w = self.wheel, scroll.moving, !scroll.springing else { return }
+            let n = w.turned == 0 ? 0 : abs(w.turned) < 1 ? (w.turned > 0 ? 1 : -1) : Int(w.turned.rounded())
+            scroll.nudge(by: w.from + n - scroll.lead)
         }
     }
 
     /// A mouse wheel, turned sideways with Shift: one notch, one day.
-    private func wheel(_ e: NSEvent) -> Bool {
+    private func notch(_ e: NSEvent) -> Bool {
         guard covers(e), abs(delta(e).along) > abs(delta(e).across) else { return false }
         model.gridScroll.nudge(by: delta(e).along > 0 ? -1 : 1)
         return true
@@ -147,7 +156,9 @@ final class StripScrollView: NSView {
     /// A smooth wheel without begin and end.
     private func smoothWheel(_ e: NSEvent) -> Bool {
         guard covers(e), abs(delta(e).along) > abs(delta(e).across) else { return false }
-        model.gridScroll.drag(by: delta(e).along / length)
+        let scroll = model.gridScroll, by = delta(e).along / length
+        wheel = (wheel?.from ?? (scroll.springing ? scroll.target : scroll.lead), (wheel?.turned ?? 0) - by)
+        scroll.drag(by: by)
         restSoon()
         return true
     }
