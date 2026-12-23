@@ -14,7 +14,9 @@
     "v4-event": {
       "mockup": "event"
     },
-    "v4-cmd": {},
+    "v4-cmd": {
+      "mockup": "command"
+    },
     "v4-settings": {
       "mockup": "settings"
     },
@@ -23,7 +25,9 @@
     },
     "v4-delete": {},
     "v4-allday-expanded": {},
-    "v4-search": {},
+    "v4-search": {
+      "mockup": "search"
+    },
     "v4-invited": {},
     "v4-call": {},
     "v4-location": {},
@@ -36,7 +40,9 @@
     "v4-invite": {},
     "v4-pending": {},
     "v4-contacts": {},
-    "v4-settings-accounts": {},
+    "v4-settings-accounts": {
+      "mockup": "settings-calendars"
+    },
     "month": {
       "mockup": "month"
     },
@@ -51,7 +57,18 @@
     "month-light": {
       "mockup": "month&theme=paper"
     },
-    "calendars": {},
+    "v4-more": {
+      "mockup": "more"
+    },
+    "onboarding": {
+      "mockup": "onboarding"
+    },
+    "meeting-alerts": {
+      "mockup": "meeting-alert"
+    },
+    "calendars": {
+      "mockup": "calendars"
+    },
     "grid-cursor": {},
     "month-cursor": {},
     "search-preview": {},
@@ -65,7 +82,9 @@
     "go-to-date": {},
     "search-empty": {},
     "shortcuts-sheet": {},
-    "settings-shortcuts": {},
+    "settings-shortcuts": {
+      "mockup": "settings-shortcuts"
+    },
     "menubar-rowmenu": {},
     "delete-recurring": {
       "mockup": "delete-recurring"
@@ -73,10 +92,14 @@
     "edit-recurring": {
       "mockup": "edit-recurring"
     },
-    "toast": {},
+    "toast": {
+      "mockup": "toast"
+    },
     "toast-long": {},
     "empty-access": {},
-    "create-event": {},
+    "create-event": {
+      "mockup": "new-event"
+    },
     "call-link": {},
     "call-link-card": {},
     "readonly-event": {},
