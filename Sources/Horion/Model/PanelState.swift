@@ -23,7 +23,10 @@ struct PanelState: Equatable {
 
 /// app-views.js `upNext`: today's timed events that are not declined, by start.
 struct PanelToday: Equatable {
+    /// What runs now: the one that started last on the card, as in the menu bar; the others (also short ones, and those of a day or
+    /// more) as rows under it.
     var live: CalendarEvent?
+    var alsoLive: [CalendarEvent] = []
     var next: CalendarEvent?
     var later: [CalendarEvent] = []
     var tomorrow: [CalendarEvent] = []
@@ -32,13 +35,15 @@ struct PanelToday: Equatable {
         // Today's events, and one that started before today and still runs.
         let list = events.filter { !$0.isAllDay && $0.status != .declined && (math.isSameDay($0.start, now) || $0.start <= now && $0.end > now) }
             .sorted { $0.start != $1.start ? $0.start < $1.start : $0.end < $1.end }
-        // The cards skip short items (15 min or less: reminders, tasks), as the mockup's `todayCol` does; they stay in Later.
-        let short = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) <= 15 * 60 }
+        // The cards skip short items (15 min or less: reminders, tasks); a short meeting has a call or guests.
+        let short = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) <= 15 * 60 && CallLink.parse(e) == nil && !EditorRows.hasGuests(e) }
         let rest = list.filter { $0.start > now }
         let next = rest.first { !short($0) }
         let day = math.addDays(math.startOfDay(now), 1)
         let tomorrow = events.filter { !$0.isAllDay && $0.status != .declined && math.isSameDay($0.start, day) }.sorted { $0.start < $1.start }
-        return PanelToday(live: list.first { !short($0) && $0.start <= now && $0.end > now }, next: next, later: rest.filter { $0 != next }, tomorrow: tomorrow)
+        let running = list.filter { $0.start <= now && $0.end > now }
+        let live = running.last { !short($0) && $0.end.timeIntervalSince($0.start) < 86400 }
+        return PanelToday(live: live, alsoLive: running.filter { $0 != live }, next: next, later: rest.filter { $0 != next }, tomorrow: tomorrow)
     }
 }
 
@@ -238,7 +243,10 @@ extension AppModel {
     /// The event ⌘J joins: the open event in the editor, else the running one, else the next one (the first with a call).
     var leadCallEvent: CalendarEvent? {
         if let e = selectedEvent { return CallLink.parse(e) != nil ? e : nil }
-        return [panelState.today.live, panelState.today.next].compactMap { $0 }.first { CallLink.parse($0) != nil }
+        let t = panelState.today
+        // what runs for a day or more comes last
+        let long = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) >= 86400 }
+        return ([t.live] + t.alsoLive.reversed().filter { !long($0) } + [t.next] + t.alsoLive.filter(long)).compactMap { $0 }.first { CallLink.parse($0) != nil }
     }
 
     /// ⌘J (the hint on the right column's Join buttons): the call of the running event, else of the next one.

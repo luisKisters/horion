@@ -9,8 +9,11 @@ struct AgendaView: View {
         let t = model.panelState.today
         VStack(alignment: .leading, spacing: Space.m) {
             ColumnNotices()
-            if let live = t.live {
-                section("Now") { AgendaCard(event: live, live: true) }
+            if t.live != nil || !t.alsoLive.isEmpty {
+                section("Now") {
+                    if let live = t.live { AgendaCard(event: live, live: true) }
+                    ForEach(t.alsoLive) { AgendaRow(event: $0) }
+                }
             }
             if let next = t.next {
                 let minutes = Countdown.minutes(from: model.now, to: next.start)
@@ -20,7 +23,7 @@ struct AgendaView: View {
                 }
             }
             if !t.later.isEmpty { section("Later") { ForEach(t.later) { AgendaRow(event: $0) } } }
-            if t.live == nil && t.next == nil && t.later.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
+            if t.live == nil && t.alsoLive.isEmpty && t.next == nil && t.later.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
                 Text("Nothing else today").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg3)
                     .padding(.horizontal, ColumnDim.content).padding(.top, Space.xs)
             }
@@ -114,7 +117,9 @@ struct AgendaRow: View {
         let declined = event.myReply == .declined
         Button { if let action { action() } else { model.panelOpen(event) } } label: {
             HStack(spacing: ColumnDim.gap) {
-                Text(event.isAllDay ? "all day" : model.fmt.time(event.start)).font(.smallTab).tracking(TypeTrack.small).foregroundStyle(Theme.fg2)
+                // it began on another day and still runs: that day
+                let since = match == nil && event.start < model.math.startOfDay(model.now) && event.end > model.now
+                Text(event.isAllDay ? "all day" : since ? model.fmt.weekdayShort(event.start) : model.fmt.time(event.start)).font(.smallTab).tracking(TypeTrack.small).foregroundStyle(Theme.fg2)
                     .lineLimit(1).frame(width: ColumnDim.timeColumn, alignment: .leading)
                 AgendaDot(event: event)
                 Self.title(event.title.isEmpty ? "(No title)" : event.title, match: match).tracking(TypeTrack.text)

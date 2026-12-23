@@ -120,6 +120,8 @@ final class AppModel {
     @ObservationIgnored private var stripMode: ViewMode?
     var flatTimed: [PlacedEvent] = []
     private(set) var searchGroups: [SearchGroup] = []
+    /// Nothing has the words that were typed: these come close.
+    private(set) var searchIsLoose = false
     private(set) var layoutGeneration = 0
     /// What the days show changed (not only which days are on screen): the key of `gridDays`.
     private(set) var dayGeneration = 0
@@ -408,7 +410,10 @@ final class AppModel {
         let q = searchText.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { searchGroups = []; index.endSearch(); return }
         // the days around the view answer at once; the rest of the two years arrives in the background and runs this again
-        searchGroups = EventSearch.search(index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }, query: q, math: math, near: now)
+        let events = index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }
+        let found = EventSearch.search(events, query: q, math: math, near: now)
+        searchIsLoose = found.isEmpty && index.searchIsLoaded
+        searchGroups = searchIsLoose ? EventSearch.similar(events, query: q, math: math, near: now) : found
     }
 
     func openSearchResult(_ e: CalendarEvent) {

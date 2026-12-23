@@ -11,7 +11,7 @@ def check(app):
         app.click("Add guests")
         app.type("theo")
         app.keys("enter")
-        app.see("Theo Park")
+        app.see(re.compile("^Theo Park, "))
         app.click("Flat dinner, Sun Oct 4, 19:00–20:00")      # closes the list of people, which waits for the next guest
         app.click("Flat dinner, Sun Oct 4, 19:00–20:00")      # a click elsewhere
         app.see(f"Invite guests to “{title}”?")
