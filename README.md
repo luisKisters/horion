@@ -153,5 +153,5 @@ The rules for agents are in `AGENTS.md`.
 ## Known gaps
 
 - No check runs against a real Google, iCloud or CalDAV account. Tests use fixtures, fakes and the demo data.
-- In the calendars of this Mac, a change to "This and following" cannot be undone. Some changes to "All events" cannot either, for example with guests. The message says so.
+- In the calendars of this Mac, a new time or repeat rule for a whole series cannot be undone, and no change to "This and following". Some deletes of a series cannot either, for example with guests. The message says so.
 - Older git history holds personal demo data from before the fictional week, among it one email address in two old test lines.
