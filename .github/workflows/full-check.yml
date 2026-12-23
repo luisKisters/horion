@@ -32,6 +32,9 @@ jobs:
     env:
       # scripts/queue.sh stops a job after 30 minutes; on a runner the full check alone takes longer than on the Mac.
       HORION_QUEUE_MINUTES: "50"
+      # The speed swings too much on a shared machine (week p95 34 to 49 ms in one run). It is printed here, not judged;
+      # scripts/verify.sh on the MacBook Air judges it, with the full budget.
+      HORION_SPEED_NOT_JUDGED: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

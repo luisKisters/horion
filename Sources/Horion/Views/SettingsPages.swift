@@ -86,7 +86,7 @@ private struct SettingsControlView: View {
         let focused = model.settingsFocus.at == control.id
         Group {
             switch control.kind {
-            case .toggle(let on, let flip): PanelSwitch(label: "", isOn: on, focused: focused, action: flip).accessibilityLabel(name).accessibilityValue(on ? "On" : "Off")
+            case .toggle(let on, let flip): PanelSwitch(label: "", isOn: on, focused: focused, action: flip).accessibilityLabel(name)
             case .choice(let titles, let on, let set): Segmented(options: titles.enumerated().map { ($0.offset, $0.element) }, selection: on ?? -1, enabled: control.enabled, onSelect: set)
             case .button(let title, let kind, let press): HButton(title: title, kind: kind, action: press)
             case .recorder(let s, let others, let fallback, let set):

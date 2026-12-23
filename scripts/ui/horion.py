@@ -81,6 +81,15 @@ class Horion:
         hit = name.search if hasattr(name, "search") else lambda n: n == name
         return [e for e in self.tree() if hit(e.name) and e.w > 0 and e.h > 0 and (role is None or role.lower() in e.role.lower())]
 
+    def switch(self, name):
+        """The switch of this name, not the text beside it."""
+        return self.until(f"the switch “{name}” is on screen", lambda: [e for e in self.named(name) if re.search("toggle|switch|check", e.role.lower())])[0]
+
+    def inside(self, name):
+        """This element lies in the window, not above or below it: the month keeps some weeks more on both sides."""
+        _, top, _, height = map(int, self.mac("frame").split() or (0, 0, 0, 0))
+        return any(top <= e.y and e.y + e.h <= top + height for e in self.named(name))
+
     def fields(self):
         """The texts in the text fields."""
         return [e.value for e in self.tree() if e.role in FIELDS]
@@ -101,6 +110,13 @@ class Horion:
     def gone(self, name):
         self.until(f"“{getattr(name, 'pattern', name)}” is gone", lambda: not self.named(name))
 
+    def middle(self, target):
+        """The point to click for a name, an element or a point."""
+        if type(target) is tuple:
+            return target
+        e = target if hasattr(target, "role") else self.see(target)
+        return e.x + e.w / 2, e.y + e.h / 2
+
     # Input
 
     def guard(self, *points, bar=False):
@@ -120,12 +136,11 @@ class Horion:
         if at and max(abs(a - b) for a, b in zip(at, map(int, self.pointer.split()))) > 2:
             raise Failed(f"the mouse is at {at[0]:.0f} {at[1]:.0f} after the click (it is at {self.pointer})")
 
-    def click(self, target, count=1):
-        """A real click on an element, given by itself or by its name."""
-        e = target if hasattr(target, "x") else self.see(target)
-        p = (e.x + e.w / 2, e.y + e.h / 2)
+    def click(self, target, count=1, button="left"):
+        """A real click on an element, given by itself or by its name, or on a point."""
+        p = self.middle(target)
         self.guard(p)
-        self.cua.click(*p, count)
+        self.cua.click(*p, count, button)
         self.acted(p)
 
     def click_menu_bar(self):
@@ -133,7 +148,7 @@ class Horion:
         if self.state()["window"]:      # a hidden Horion has nothing to read: its item stays where it was
             own = lambda: [e for e in self.tree() if e.y < 12 and re.search("menubaritem|menuextra", e.role.lower().replace("_", ""))]
             e = max(self.until("Horion's item in the menu bar can be found", own), key=lambda e: e.x)      # right of the app's own menus
-            self.bar = (e.x + e.w / 2, e.y + e.h / 2)
+            self.bar = self.middle(e)
         p = self.bar
         if cover := self.mac("cover", round(p[0]), round(p[1])):
             raise Skipped(f"{cover} covers Horion's item in the menu bar on this Mac")
@@ -141,17 +156,38 @@ class Horion:
         self.cua.click(*p)
         self.acted(p)
 
-    def drag(self, a, b):
+    def menu(self, target, row):
+        """A right-click there, then the row of the menu that starts with these letters. macOS draws the menu: it is no part of the window."""
+        self.click(target, button="right")
+        self.until("the right-click opens a menu", lambda: self.state()["menu"])
+        self.type(row)
+        self.keys("enter")
+        self.until("the menu closes", lambda: not self.state()["menu"])
+
+    def drag(self, a, b, hold=None):
+        """hold: a key held all the way, "option"."""
+        if hold and not self.cua.holds_keys:
+            raise Skipped(f"Cua Spaces cannot hold {hold} while it drags: run this on the MacBook Air")
+        a, b = self.middle(a), self.middle(b)
         self.guard(a, b)
-        self.cua.drag(*a, *b)
+        self.cua.drag(*a, *b, hold)
         self.acted(b)
 
     def scroll(self, target, direction, amount=3):
-        e = target if hasattr(target, "x") else self.see(target)
-        p = (e.x + e.w / 2, e.y + e.h / 2)
+        p = self.middle(target)
         self.guard(p)
         self.cua.scroll(*p, direction, amount)
         self.acted()
+
+    def roll(self, target, direction, test):
+        """Turns the wheel over this point, a little at a time, until the test is true: how far one notch goes depends on the Mac."""
+        p = self.middle(target)
+        for _ in range(16):
+            self.scroll(p, direction, 12)
+            time.sleep(0.6)      # it comes to rest on a whole day or week
+            if test():
+                return
+        raise Failed(f"the wheel gets there ({direction})")
 
     def keys(self, *combos):
         """Keys for Horion: "j", "enter", "cmd+f"."""

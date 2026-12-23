@@ -181,7 +181,7 @@ private struct ReadyCard: View {
         HStack {
             Text(title).font(.text).foregroundStyle(Theme.fg)
             Spacer(minLength: Space.m)
-            PanelSwitch(label: "", isOn: isOn, action: toggle).accessibilityLabel(title).accessibilityValue(isOn ? "On" : "Off")
+            PanelSwitch(label: "", isOn: isOn, action: toggle).accessibilityLabel(title)
         }
         .frame(height: Dim.field)
         .contentShape(Rectangle())

@@ -12,12 +12,22 @@ extension View {
     /// Gives every event drawn in a canvas an element of its own, at its place in the canvas. `id`: of the drawn block; an event over
     /// midnight has two.
     func eventElements(_ events: [(id: String, event: CalendarEvent, rect: CGRect)], fmt: Fmt, selected: String?, open: @escaping (String) -> Void) -> some View {
+        elements(events.map { ($0.id, $0.rect, $0.event) }) { EventElement(event: $0, fmt: fmt, selected: $0.id == selected, open: open) }
+    }
+
+    /// The same for a week of the month view: its events, its days and its "n more".
+    func monthElements(_ items: [MonthItem], fmt: Fmt, selected: String?, open: @escaping (MonthItem) -> Void) -> some View {
+        elements(items.map { ("\($0.kind)|\($0.day.timeIntervalSince1970)|\($0.event?.id ?? "")", $0.rect, $0) }) { it in
+            if let e = it.event { EventElement(event: e, fmt: fmt, selected: e.id == selected) { _ in open(it) } }
+            else { Button((it.kind == .more ? it.text + ", " : "") + fmt.inspectorDate(it.day)) { open(it) } }
+        }
+    }
+
+    private func elements<T>(_ list: [(id: String, rect: CGRect, item: T)], @ViewBuilder element: @escaping (T) -> some View) -> some View {
         accessibilityElement(children: .contain).accessibilityChildren {
             ZStack(alignment: .topLeading) {
-                ForEach(events, id: \.id) { e in
-                    EventElement(event: e.event, fmt: fmt, selected: e.event.id == selected, open: open)
-                        .frame(width: e.rect.width, height: e.rect.height)
-                        .offset(x: e.rect.minX, y: e.rect.minY)
+                ForEach(list, id: \.id) { e in
+                    element(e.item).frame(width: e.rect.width, height: e.rect.height).offset(x: e.rect.minX, y: e.rect.minY)
                 }
             }
         }
