@@ -36,8 +36,6 @@ final class AppModel {
     /// macOS shows its light look (the app delegate keeps it up to date).
     var systemIsLight = false
     var settings: AppSettings { didSet { settingsChanged(old: oldValue) } }
-    /// -1 / 0 / +1: direction of the last period change (drives the slide).
-    private(set) var navDirection = 0
     var fmt: Fmt { Fmt(math: math, use24h: use24h) }
     /// From the system locale; demo mode pins 24-hour time (and a Monday week start) so snapshots are deterministic.
     var use24h: Bool
@@ -144,12 +142,11 @@ final class AppModel {
     /// The endless row of days the week and day view stand on (Model/GridScroll.swift, GridDays.swift).
     private(set) var strip: DayStrip
     let gridScroll = GridScroll()
-    let gridDays = GridDayCache()
+    let gridDays = KeptLayouts<DayLayout>()
+    let gridWeeks = KeptLayouts<MonthWeek>()
     var stripAllDay = StripAllDay()
     @ObservationIgnored private var stripMode: ViewMode?
     var flatTimed: [PlacedEvent] = []
-    private(set) var monthGrid: [[Date]] = []
-    private(set) var monthEvents: [[CalendarEvent]] = []      // index = row*7+col
     private(set) var upcoming: UpcomingSummary
     private(set) var searchGroups: [SearchGroup] = []
     private(set) var layoutGeneration = 0
@@ -379,44 +376,19 @@ final class AppModel {
         reloadCount += 1
         layoutGeneration += 1
         if !moved { dayGeneration += 1 }
-        let oldStrip = strip
-        strip = DayStrip(math: math, hidesWeekends: settings.hideWeekends && viewMode != .day)
-        var start = math.visibleStart(mode: viewMode, anchor: anchor, leftAligned: leftAligned)
-        if viewMode != .month { start = strip.day(at: strip.index(of: start)) }      // a hidden Saturday gives way to the Monday
-        visibleStart = start
-        visibleDays = viewMode == .month ? math.days(from: math.startOfWeek(start), count: 42)
-            : strip.days(from: strip.index(of: start), count: viewMode == .week ? strip.week : viewMode.dayCount)
-        if viewMode != .month, dayCount != visibleDays.count { dayCount = visibleDays.count }
-        let q = DateInterval(start: visibleDays[0], end: math.addDays(visibleDays[visibleDays.count - 1], 1))
-        index.show(viewMode == .month ? q : stripRange(from: strip.index(of: start)))
-        heldEditsFollowTheStore()
-        if viewMode == .month {
-            let events = shownEvents(in: q)
-            monthGrid = math.monthGrid(for: start)
-            let starts = visibleDays          // 42 day starts
-            var cells = [[CalendarEvent]](repeating: [], count: 42)
-            // All-day first, then timed; `events` is by start already.
-            for e in events.filter(\.isAllDay) + events.filter({ !$0.isAllDay }) {
-                let first = max(0, RangeLayoutBuilder.dayIndex(e.start, starts: starts))
-                let lastInstant = e.end > e.start ? e.end.addingTimeInterval(-1) : e.end
-                let last = min(41, RangeLayoutBuilder.dayIndex(lastInstant, starts: starts))
-                if last >= first { for d in first...last { cells[d].append(e) } }
-            }
-            if let d = draft {
-                let first = max(0, RangeLayoutBuilder.dayIndex(d.start, starts: starts))
-                let last = min(41, RangeLayoutBuilder.dayIndex(d.end > d.start ? d.end.addingTimeInterval(-1) : d.end, starts: starts))
-                if last >= first {
-                    for i in first...last {
-                        let at = cells[i].firstIndex { d.isAllDay ? !$0.isAllDay : (!$0.isAllDay && $0.start > d.start) } ?? cells[i].count
-                        cells[i].insert(d, at: at)
-                    }
-                }
-            }
-            monthEvents = cells
-            layout = .empty
+        let oldStrip = strip, month = viewMode == .month
+        strip = DayStrip(math: math, hidesWeekends: settings.hideWeekends && viewMode != .day && !month)
+        if month {
+            showMonth(from: math.startOfWeek(leftAligned ? anchor : math.startOfMonth(anchor)))
         } else {
-            layout = gridLayout(periodLayout(visibleDays, keepingLanes: false))
+            // a hidden Saturday gives way to the Monday
+            visibleStart = strip.day(at: strip.index(of: math.visibleStart(mode: viewMode, anchor: anchor, leftAligned: leftAligned)))
+            visibleDays = strip.days(from: strip.index(of: visibleStart), count: viewMode == .week ? strip.week : viewMode.dayCount)
+            if dayCount != visibleDays.count { dayCount = visibleDays.count }
         }
+        index.show(stripRange(from: stripColumn(of: visibleDays[0])))
+        heldEditsFollowTheStore()
+        layout = month ? .empty : gridLayout(periodLayout(visibleDays, keepingLanes: false))
         flatTimed = layout.timed.flatMap { $0 }
         if let p = pendingEdit { patchLayout(p.event) }
         showInMiniMonth()
@@ -431,9 +403,6 @@ final class AppModel {
         }
         if layout.allDayEvents[e.id] != nil { layout.allDayEvents[e.id] = e }
         if stripAllDay.events[e.id] != nil { stripAllDay.events[e.id] = e }
-        for c in monthEvents.indices {
-            for i in monthEvents[c].indices where monthEvents[c][i].id == e.id { monthEvents[c][i] = e }
-        }
         flatTimed = layout.timed.flatMap { $0 }
         dayGeneration += 1
         layoutGeneration += 1
@@ -538,7 +507,6 @@ final class AppModel {
     func go(to date: Date, settling: Bool = true) {
         if settling { settleDraft() }
         let day = math.startOfDay(date)
-        navDirection = day > anchor ? 1 : (day < anchor ? -1 : 0)
         anchor = day
         leftAligned = false
         gridScroll.steer()
@@ -546,8 +514,7 @@ final class AppModel {
     }
     func step(_ direction: Int) {
         settleDraft()
-        navDirection = direction
-        if viewMode == .month { anchor = math.addMonths(math.startOfMonth(anchor), direction) }
+        if viewMode == .month { anchor = math.addMonths(visibleStart, direction); leftAligned = false }
         else { lead(from: strip.day(at: strip.index(of: visibleStart) + direction * dayCount)) }
         gridScroll.steer()
         reload(moved: true)
@@ -560,11 +527,14 @@ final class AppModel {
         guard m != viewMode else { return }
         settleDraft()
         endDrag()
-        navDirection = 0
+        // The new view shows something that was on screen: today, else the first day of the month in the title.
+        if viewMode == .month { anchor = isCurrentPeriodToday ? math.startOfDay(now) : max(visibleStart, visibleDays[0]); leftAligned = false }
+        else if m == .month { anchor = periodMonth }
         if let d = day ?? selectedEvent?.start ?? visibleCursor?.day { anchor = math.startOfDay(d); leftAligned = false }
         viewMode = m
         if m != .week { leftAligned = false }
         reload()
+        if m != .month, let e = selectedEvent { showWeekend(of: e.start) }
     }
     /// Mini calendar month chevrons: moves the anchor by whole months.
     func stepMiniMonth(_ d: Int) { miniMonth = math.addMonths(miniMonth, d) }
@@ -767,9 +737,9 @@ final class AppModel {
     }
 
     func openSearchResult(_ e: CalendarEvent) {
+        if viewMode == .month { viewMode = .week; reload() }
         showWeekend(of: e.start)
         go(to: e.start)
-        if viewMode == .month { viewMode = .week; reload() }
         opened = e
         select(eventID: e.id)
         scrollToHourTick += 1

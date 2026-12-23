@@ -92,4 +92,16 @@ struct StripScrollInputTests {
         m.overlay = .command
         #expect(!send(.began, dx: -20) && !send(.changed, dx: -20) && moved == 0)
     }
+
+    @Test func inMonthViewUpAndDownMovesTheWeeks() {
+        m.setMode(.month)
+        let top = m.gridScroll.x                        // rows of 100 pt
+        #expect(send(.began, dy: -5, t: 0))
+        for i in 1...15 { #expect(send(.changed, dx: 3, dy: -10, t: Double(i) * 0.01)) }
+        #expect(abs(m.gridScroll.x - top - 1.55) < 1e-9)
+        send(.ended, t: 0.6); settle()
+        #expect(m.gridScroll.x == top + 2 && m.visibleDays.first == m.math.addDays(DemoDataV4.weekStart, 14))
+        send(.began, dx: -20); send(.changed, dx: -40); send(.ended)
+        #expect(m.gridScroll.x == top + 2)
+    }
 }

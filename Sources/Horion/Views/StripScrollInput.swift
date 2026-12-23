@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import HorionKit
 
-/// Two fingers on the week: sideways they move the strip of days, up and down they scroll the hours as before. Which of the two it is
+/// Two fingers on the calendar. In month view up and down moves the weeks. In the week sideways moves the days, and up and down
+/// scrolls the hours as before. Which of the two it is
 /// is decided once per gesture, so a slanted swipe never does both. Also the display link that runs the strip's spring.
 struct StripScrollInput: NSViewRepresentable {
     @Environment(AppModel.self) private var model
@@ -30,12 +31,14 @@ final class StripScrollView: NSView {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         link?.invalidate(); link = nil
-        model.gridScroll.startClock = nil
+        // The view of the other mode may be in charge by now: SwiftUI takes the old one away after the new one is in.
+        if model.gridScroll.clockOwner === self { model.gridScroll.startClock = nil }
         guard window != nil, !model.options.isHeadless else { return }
         let l = displayLink(target: self, selector: #selector(frame(_:)))
         l.isPaused = true
         l.add(to: .main, forMode: .common)
         link = l
+        model.gridScroll.clockOwner = self
         model.gridScroll.startClock = { [weak l] in l?.isPaused = false }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDown, .leftMouseUp]) { [weak self] e in
             MainActor.assumeIsolated { self?.handle(e) ?? false } ? nil : e
@@ -47,10 +50,20 @@ final class StripScrollView: NSView {
     }
 
     private func covers(_ e: NSEvent) -> Bool {
-        e.window === window && model.overlay == nil && bounds.contains(convert(e.locationInWindow, from: nil))
+        e.window === window && model.overlay == nil && !(month && model.visibleDayList != nil) && bounds.contains(convert(e.locationInWindow, from: nil))
     }
 
-    private var dayWidth: Double { max(1, Double(bounds.width - Theme.gutterWidth) / Double(model.dayCount)) }
+    private var month: Bool { model.viewMode == .month }
+
+    /// Points per column of the strip: the width of a day, or the height of a week.
+    private var length: Double {
+        month ? max(1, Double(bounds.height) / Double(MonthLayout.rows)) : max(1, Double(bounds.width - Theme.gutterWidth) / Double(model.dayCount))
+    }
+
+    /// The movement along the strip and across it.
+    private func delta(_ e: NSEvent) -> (along: Double, across: Double) {
+        month ? (e.scrollingDeltaY, e.scrollingDeltaX) : (e.scrollingDeltaX, e.scrollingDeltaY)
+    }
 
     /// True: the event is ours, nothing else sees it.
     func handle(_ e: NSEvent) -> Bool {
@@ -76,7 +89,7 @@ final class StripScrollView: NSView {
             if covers(e), scroll.springing { scroll.grab() }
             return false
         }
-        if e.phase.contains(.began) { gesture = covers(e) ? StripGesture() : nil; held = [] }
+        if e.phase.contains(.began) { gesture = covers(e) ? StripGesture(ratio: month ? 0.7 : 1.5) : nil; held = [] }
         if e.phase.isEmpty { return smoothWheel(e) }
         let ended = e.phase.contains(.ended) || e.phase.contains(.cancelled)
         guard var g = gesture else {
@@ -84,7 +97,7 @@ final class StripScrollView: NSView {
             return false
         }
         let known = g.axis
-        g.add(dx: e.scrollingDeltaX, dy: e.scrollingDeltaY, at: e.timestamp)
+        g.add(dx: delta(e).along, dy: delta(e).across, at: e.timestamp)
         gesture = g
         switch g.axis {
         case .undecided:
@@ -101,8 +114,8 @@ final class StripScrollView: NSView {
             held = []
             restTick += 1
             // The points spent on finding the direction count too: the day stays under the fingers.
-            scroll.drag(by: (known == .undecided ? g.travel : e.scrollingDeltaX) / dayWidth)
-            if ended { scroll.release(v: -g.speed / dayWidth) }
+            scroll.drag(by: (known == .undecided ? g.travel : delta(e).along) / length)
+            if ended { scroll.release(v: -g.speed / length) }
             return true
         }
     }
@@ -126,15 +139,15 @@ final class StripScrollView: NSView {
 
     /// A mouse wheel, turned sideways with Shift: one notch, one day.
     private func wheel(_ e: NSEvent) -> Bool {
-        guard covers(e), abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return false }
-        model.gridScroll.nudge(by: e.scrollingDeltaX > 0 ? -1 : 1)
+        guard covers(e), abs(delta(e).along) > abs(delta(e).across) else { return false }
+        model.gridScroll.nudge(by: delta(e).along > 0 ? -1 : 1)
         return true
     }
 
     /// A smooth wheel without begin and end.
     private func smoothWheel(_ e: NSEvent) -> Bool {
-        guard covers(e), abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return false }
-        model.gridScroll.drag(by: e.scrollingDeltaX / dayWidth)
+        guard covers(e), abs(delta(e).along) > abs(delta(e).across) else { return false }
+        model.gridScroll.drag(by: delta(e).along / length)
         restSoon()
         return true
     }

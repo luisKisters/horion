@@ -1,21 +1,6 @@
 import SwiftUI
 import HorionKit
 
-/// The month layout of the period on screen, rebuilt only when the events or the size change (not on hover or selection).
-final class MonthLayoutCache {
-    private var key: (generation: Int, size: CGSize)?
-    private(set) var layout: MonthLayout?
-
-    @MainActor
-    func layout(for m: AppModel, size: CGSize) -> MonthLayout {
-        if let k = key, let l = layout, k.generation == m.layoutGeneration, k.size == size { return l }
-        let l = MonthLayout(size: size, grid: m.monthGrid, cells: m.monthEvents, month: m.visibleStart, math: m.math, fmt: m.fmt)
-        key = (m.layoutGeneration, size)
-        layout = l
-        return l
-    }
-}
-
 extension AppModel {
     /// The row of the all-day lane that turns into "n more", or nil when every row shows (also when the selected or new event sits there).
     /// v4 "mix": two lanes, then "+N more", unless the section is expanded.
@@ -53,17 +38,10 @@ extension AppModel {
 
     /// Every event of `day`: all-day first, then by start.
     func dayListEvents(_ day: Date) -> [CalendarEvent] {
-        guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, day) }) else { return [] }
-        var list: [CalendarEvent] = []
-        if viewMode == .month {
-            if monthEvents.indices.contains(i) { list = monthEvents[i] }
-        } else {
-            list = layout.allDay.placements.filter { $0.firstDay <= i && $0.lastDay >= i }.compactMap { layout.allDayEvents[$0.id] }
-            if layout.timed.indices.contains(i) {
-                var seen = Set<String>()
-                list += layout.timed[i].map(\.event).filter { seen.insert($0.id).inserted }
-            }
-        }
+        let l = dayLayout(day)
+        var list = l.allDay
+        var seen = Set<String>()
+        list += l.timed.map(\.event).filter { seen.insert($0.id).inserted }
         return list.enumerated().sorted { a, b in
             if a.element.isAllDay != b.element.isAllDay { return a.element.isAllDay }
             if a.element.start != b.element.start { return a.element.start < b.element.start }
@@ -74,8 +52,9 @@ extension AppModel {
     /// Window frame of the "n more" the list hangs from.
     func dayListAnchor(_ l: GridDayList) -> CGRect? {
         if viewMode == .month {
-            guard let it = gridState.monthCache.layout?.items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
-            return it.rect.offsetBy(dx: gridState.monthFrame.minX, dy: gridState.monthFrame.minY)
+            let f = gridState.monthFrame, row = f.height / CGFloat(MonthLayout.rows), at = stripColumn(of: l.day)
+            guard let it = monthLayout(stripStart(at), size: CGSize(width: f.width, height: row)).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
+            return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * row)
         }
         guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, l.day) }), let fold = allDayFold else { return nil }
         let f = gridState.allDayFrame

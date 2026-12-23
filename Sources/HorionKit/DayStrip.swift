@@ -78,12 +78,15 @@ public struct StripGesture: Sendable {
     private var dy = 0.0
     private var recent: [(t: Double, dx: Double)] = []
 
-    public init() {}
+    /// How much more along the strip than across it a scroll has to go to move the strip.
+    private let ratio: Double
+
+    public init(ratio: Double = 1.5) { self.ratio = ratio }
 
     @discardableResult
     public mutating func add(dx: Double, dy: Double, at t: Double) -> Axis {
         travel += dx; self.dy += dy
-        if axis == .undecided, abs(travel) + abs(self.dy) >= 4 { axis = abs(travel) > 1.5 * abs(self.dy) ? .sideways : .vertical }
+        if axis == .undecided, abs(travel) + abs(self.dy) >= 4 { axis = abs(travel) > ratio * abs(self.dy) ? .sideways : .vertical }
         recent.append((t, dx))
         recent.removeAll { t - $0.t > 0.08 }
         return axis

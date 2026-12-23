@@ -1,36 +1,40 @@
 import Foundation
 import HorionKit
 
-/// One day of the grid, laid out on its own. `generation` stays the same while nothing in the day changed.
-struct DayLayout: Equatable {
+/// A piece of the calendar, laid out on its own. `generation` stays the same while nothing in it changed.
+protocol KeptLayout {
+    var generation: Int { get set }
+    func shows(theSameAs other: Self) -> Bool
+}
+
+/// One day of the grid.
+struct DayLayout: KeptLayout, Equatable {
     var day: Date
     var timed: [PlacedEvent] = []
     var allDay: [CalendarEvent] = []
     var mates: [PlacedEvent] = []
     var generation = 0
     static func == (a: DayLayout, b: DayLayout) -> Bool { a.day == b.day && a.generation == b.generation }
+    func shows(theSameAs o: DayLayout) -> Bool { timed == o.timed && allDay == o.allDay && mates == o.mates }
 }
 
-/// The days laid out so far. A reload lays a day out again when it is next asked for, and keeps its generation when it comes out the same.
+/// The days (or weeks) laid out so far. A reload lays one out again when it is next asked for; it keeps its generation when it comes
+/// out the same.
 @MainActor
-final class GridDayCache {
-    private var days: [Date: DayLayout] = [:]
-    private var before: [Date: DayLayout] = [:]
+final class KeptLayouts<Layout: KeptLayout> {
+    private var kept: [Date: Layout] = [:]
+    private var before: [Date: Layout] = [:]
     private var key = -1
     private var generation = 0
 
-    func day(_ d: Date, key k: Int, build: () -> DayLayout) -> DayLayout {
-        if k != key { key = k; before.merge(days) { _, new in new }; days.removeAll(keepingCapacity: true) }
-        if let hit = days[d] { return hit }
+    func layout(_ d: Date, key k: Int, build: () -> Layout) -> Layout {
+        if k != key { key = k; before.merge(kept) { _, new in new }; kept.removeAll(keepingCapacity: true) }
+        if let hit = kept[d] { return hit }
         var l = build()
-        if let old = before.removeValue(forKey: d), old.timed == l.timed, old.allDay == l.allDay, old.mates == l.mates {
-            l.generation = old.generation
-        } else {
-            generation += 1; l.generation = generation
-        }
-        if days.count > 200 { days.removeAll() }
+        if let old = before.removeValue(forKey: d), old.shows(theSameAs: l) { l.generation = old.generation } else { generation += 1; l.generation = generation }
+        if kept.count > 200 { kept.removeAll() }
         if before.count > 200 { before.removeAll() }
-        days[d] = l
+        kept[d] = l
         return l
     }
 }
@@ -45,11 +49,20 @@ struct StripAllDay {
 }
 
 extension AppModel {
+    // In week and day view a column of the strip is a day, in month view it is a week: one row.
+
+    /// Columns on screen.
+    var stripCount: Int { viewMode == .month ? MonthLayout.rows : dayCount }
+
     /// Columns drawn on each side of the view, ready before they are needed. Wide columns need fewer: each is a picture in memory.
-    var stripMargin: Int { min(4, (dayCount + 1) / 2) }
+    var stripMargin: Int { viewMode == .month ? 2 : min(4, (dayCount + 1) / 2) }
 
     /// The columns that have a view.
-    var stripColumns: Range<Int> { (gridScroll.lead - stripMargin)..<(gridScroll.lead + dayCount + stripMargin) }
+    var stripColumns: Range<Int> { (gridScroll.lead - stripMargin)..<(gridScroll.lead + stripCount + stripMargin) }
+
+    /// The first day of a column.
+    func stripStart(_ column: Int) -> Date { strip.day(at: viewMode == .month ? column * 7 : column) }
+    func stripColumn(of d: Date) -> Int { viewMode == .month ? strip.index(of: math.startOfWeek(d)) / 7 : strip.index(of: d) }
 
     /// The events a view draws in `range`, by start: no hidden calendars, no declined events unless Settings shows them, and held
     /// edits as the editor holds them. The draft is not in it.
@@ -71,7 +84,7 @@ extension AppModel {
     /// The day with everything on it, the draft too.
     func dayLayout(_ day: Date) -> DayLayout {
         let day = math.startOfDay(day)
-        return gridDays.day(day, key: dayGeneration) {
+        return gridDays.layout(day, key: dayGeneration) {
             let range = DateInterval(start: day, end: math.addDays(day, 1))
             var shown = shownEvents(in: range)
             if let d = draft { shown.append(d) }
@@ -87,12 +100,12 @@ extension AppModel {
     /// step with J passes days that are ready.
     private func stripSpan(from column: Int) -> Range<Int> {
         let near = abs(column - gridScroll.lead) <= StripMotion.farthest ? gridScroll.lead : column
-        return (min(column, near) - stripMargin)..<(max(column, near) + dayCount + stripMargin)
+        return (min(column, near) - stripMargin)..<(max(column, near) + stripCount + stripMargin)
     }
 
     func stripRange(from column: Int) -> DateInterval {
         let s = stripSpan(from: column)
-        return DateInterval(start: strip.day(at: s.lowerBound), end: strip.day(at: s.upperBound))
+        return DateInterval(start: stripStart(s.lowerBound), end: stripStart(s.upperBound))
     }
 
     /// The period on screen, put together from its days. While the strip moves the all-day events keep their lanes and the lane only
@@ -133,8 +146,7 @@ extension AppModel {
 
     /// The end of `reload()`: the strip goes where the period is. A sync in the middle of a swipe does not take it out of the fingers.
     func syncStrip(jump: Bool) {
-        guard viewMode != .month else { return }
-        let column = strip.index(of: visibleStart)
+        let column = stripColumn(of: visibleDays[0])
         if jump { gridScroll.go(to: column, animated: false); return }
         if gridScroll.follows && gridScroll.moving && column == gridScroll.lead { return }
         if column != gridScroll.target || !gridScroll.moving && gridScroll.x != Double(column) { gridScroll.go(to: column, animated: true) }
@@ -150,8 +162,8 @@ extension AppModel {
             }
         }
         if gridScroll.follows {
-            let start = strip.day(at: gridScroll.lead)
-            if start != visibleStart { showPeriod(from: start) }
+            let start = stripStart(gridScroll.lead)
+            if start != visibleDays[0] { showPeriod(from: start) }
         }
         if !gridScroll.moving && layout.allDay.laneCount > 0 {
             let packed = periodLayout(visibleDays, keepingLanes: false).allDay
@@ -163,15 +175,27 @@ extension AppModel {
     /// The period starts on `start` now, because the strip got there: what `reload()` does, without laying out again what is known.
     func showPeriod(from start: Date) {
         lead(from: start)
-        visibleStart = start
-        visibleDays = strip.days(from: gridScroll.lead, count: dayCount)
+        if viewMode == .month { showMonth(from: start) } else {
+            visibleStart = start
+            visibleDays = strip.days(from: gridScroll.lead, count: dayCount)
+        }
         index.show(stripRange(from: gridScroll.lead))
-        layout = periodLayout(visibleDays, keepingLanes: true)
-        flatTimed = layout.timed.flatMap { $0 }
+        if viewMode != .month {
+            layout = periodLayout(visibleDays, keepingLanes: true)
+            flatTimed = layout.timed.flatMap { $0 }
+        }
         // Half of the work of a new day is the mini month: it follows in a frame of its own (its band glides there anyway).
         guard !gridState.pointer.miniWaits else { return }
         gridState.pointer.miniWaits = true
         after(0.08) { [weak self] in self?.gridState.pointer.miniWaits = false; self?.showInMiniMonth() }
+    }
+
+    /// Month view with `top` as its first row. The month in the title is the one of the Thursday in the third row: with the first of a
+    /// month in the top row, that month.
+    func showMonth(from top: Date) {
+        visibleDays = math.days(from: top, count: MonthLayout.rows * 7)
+        let month = math.startOfMonth(math.addDays(top, 14 + (5 - math.calendar.firstWeekday + 7) % 7))
+        if month != visibleStart { visibleStart = month }
     }
 
     /// The mini month turns to the month in the title and marks the days on screen.
@@ -185,12 +209,11 @@ extension AppModel {
 
     /// Scrolls just far enough to show the day of `d`.
     func reveal(_ d: Date) {
-        guard viewMode != .month else { go(to: d); return }
         showWeekend(of: d)
-        let i = strip.index(of: d), first = strip.index(of: visibleStart), n = visibleDays.count
+        let i = stripColumn(of: d), first = stripColumn(of: visibleDays[0]), n = stripCount
         guard i < first || i >= first + n else { return }
         settleDraft()
-        lead(from: strip.day(at: i < first ? i : i - n + 1))
+        lead(from: stripStart(i < first ? i : i - n + 1))
         gridScroll.steer()
         reload(moved: true)
     }
@@ -200,10 +223,10 @@ extension AppModel {
         if strip.isHidden(d) { settings.hideWeekends = false; showToast("Weekends are shown again") }
     }
 
-    /// The period starts on this very day (a week too).
+    /// The period starts on this very day (a week and a month too).
     func lead(from day: Date) {
         anchor = day
-        leftAligned = viewMode == .week
+        leftAligned = viewMode == .week || viewMode == .month
     }
 
     func stripDay(atX x: Double, width: Double) -> Date { strip.day(at: stripColumn(atX: x, width: width)) }

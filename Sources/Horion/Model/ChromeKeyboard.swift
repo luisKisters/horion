@@ -19,15 +19,15 @@ extension AppModel {
         return shownEvents(in: range).filter { $0.id != draftEventID && (viewMode == .month || !strip.isHidden($0.start)) }
     }
 
-    /// The days of the period: the month in month view (not the neighbours' days it shows), otherwise the visible days.
-    private var periodRange: DateInterval {
-        if viewMode == .month { return DateInterval(start: math.startOfMonth(visibleStart), end: math.addMonths(math.startOfMonth(visibleStart), 1)) }
-        return DateInterval(start: visibleStart, end: math.addDays(visibleDays.last ?? visibleStart, 1))
-    }
+    /// The days on screen.
+    private var periodRange: DateInterval { DateInterval(start: visibleDays[0], end: math.addDays(visibleDays[visibleDays.count - 1], 1)) }
+
+    /// Where the keyboard begins when today is not on screen: in month view the first day of the month in the title.
+    private var firstDay: Date { max(visibleStart, visibleDays[0]) }
 
     /// Tab / Shift-Tab: from the open event, else from the cursor, else from now (from the first day on screen when today is not).
     func selectByTab(_ direction: Int) {
-        let from = visibleCursor.map { math.date(on: $0.day, minutes: $0.start) } ?? (chromeShowsToday ? now : periodRange.start)
+        let from = visibleCursor.map { math.date(on: $0.day, minutes: $0.start) } ?? (isCurrentPeriodToday ? now : firstDay)
         guard let e = KeyboardSelection.tab(from: selectedEventID, at: from, in: walkableEvents(padDays: 14), direction: direction, math: math) else { return }
         keyboardSelect(e)
     }
@@ -67,15 +67,9 @@ extension AppModel {
 
     /// The grid follows the keyboard: the event's day, and only as much scrolling as it takes to show it.
     func keepVisible(_ e: CalendarEvent) {
-        showDay(e.start)
+        reveal(e.start)
         guard viewMode != .month, !e.isAllDay, let p = flatTimed.first(where: { $0.event.id == e.id }) else { return }
         showMinutes(p.startMinute, p.endMinute)
-    }
-
-    /// Brings a day into view.
-    func showDay(_ d: Date) {
-        guard viewMode == .month else { return reveal(d) }
-        if !math.isSameMonth(d, visibleStart) { go(to: d) }
     }
 
     private func showMinutes(_ from: Int, _ to: Int) {
@@ -112,8 +106,8 @@ extension AppModel {
     /// The first arrow or Return: at now, or at the first whole slot on screen when today is not.
     func showCursor() {
         let first = gridViewport.height > 0 ? Int(((Double(gridScrollY) - GridGeometry.pad) / gridHourHeight * 60 / 30).rounded(.up)) * 30 : 9 * 60
-        moveTo(chromeShowsToday ? .at(day: math.startOfDay(now), minute: math.minutesSinceMidnight(now))
-                                : .at(day: periodRange.start, minute: max(0, first)))
+        moveTo(isCurrentPeriodToday ? .at(day: math.startOfDay(now), minute: math.minutesSinceMidnight(now))
+                                : .at(day: firstDay, minute: max(0, first)))
     }
 
     /// ←→ a day, ↑↓ half an hour (in month view a week).
@@ -132,7 +126,7 @@ extension AppModel {
 
     private func moveTo(_ c: GridCursor) {
         gridCursor = c
-        showDay(c.day)
+        reveal(c.day)
         if viewMode != .month { showMinutes(c.isGrown ? c.end - GridCursor.slot : c.start, c.end) }
     }
 

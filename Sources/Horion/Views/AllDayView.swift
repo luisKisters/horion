@@ -163,7 +163,7 @@ private struct LaneContent: View {
         let hovered = model.gridState.pointer.hoveredAllDayMore
         let base = model.gridScroll.base
         ZStack(alignment: .topLeading) {
-            DayColumns(dayWidth: dayWidth) { i in
+            StripCells(length: dayWidth) { i in
                 LaneGround(column: i, width: dayWidth, height: height, more: hidden.indices.contains(i - s.first) ? hidden[i - s.first] : 0, fold: fold ?? 0,
                            hot: hovered == i, dark: dark)
             }
@@ -172,7 +172,7 @@ private struct LaneContent: View {
                     if let e = s.events[p.id] { chip(p, e, first: s.first, base: base, held: p.id == held) }
                 }
             }
-            .modifier(StripShift(dayWidth: dayWidth))
+            .modifier(StripShift(length: dayWidth))
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
         .clipped()

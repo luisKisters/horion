@@ -1,32 +1,41 @@
 import SwiftUI
 import HorionKit
 
-/// The cells of the strip that are on screen or about to be, side by side, moved as one. A scroll only moves the finished pictures:
-/// `StripShift` alone reads the offset, and a cell keeps its picture until its day is far away.
-struct DayColumns<Cell: View>: View {
+/// The cells of the strip that are on screen or about to be, side by side (days) or one below the other (weeks), moved as one. A
+/// scroll only moves the finished pictures: `StripShift` alone reads the offset, and a cell keeps its picture until it is far away.
+struct StripCells<Cell: View>: View {
     @Environment(AppModel.self) private var model
-    let dayWidth: CGFloat
     @Environment(\.displayScale) private var scale
+    /// Width of a day, or height of a week.
+    let length: CGFloat
+    var axis = Axis.horizontal
     @ViewBuilder let cell: (Int) -> Cell
 
     var body: some View {
         let columns = model.stripColumns, base = model.gridScroll.base
         ZStack(alignment: .topLeading) {
             // The view of the day that leaves on one side is used again for the day that comes in on the other.
-            ForEach(columns.map { (slot: $0 - columns.count * Int((Double($0) / Double(columns.count)).rounded(.down)), column: $0) }, id: \.slot) { _, i in cell(i).offset(x: (CGFloat(i - base) * dayWidth * scale).rounded() / scale) }
+            ForEach(columns.map { (slot: $0 - columns.count * Int((Double($0) / Double(columns.count)).rounded(.down)), column: $0) }, id: \.slot) { _, i in
+                cell(i).offset(axis.offset((CGFloat(i - base) * length * scale).rounded() / scale))
+            }
         }
-        .modifier(StripShift(dayWidth: dayWidth))
+        .modifier(StripShift(length: length, axis: axis))
     }
+}
+
+extension Axis {
+    func offset(_ v: CGFloat) -> CGSize { self == .horizontal ? CGSize(width: v, height: 0) : CGSize(width: 0, height: v) }
 }
 
 /// Moves its content with the strip. Nothing else may read `GridScroll.x` in a body (but the title of a long all-day event).
 struct StripShift: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.displayScale) private var scale
-    let dayWidth: CGFloat
+    let length: CGFloat
+    var axis = Axis.horizontal
     func body(content: Content) -> some View {
         // On whole pixels: the text stays sharp and the pictures are only moved, not drawn again.
-        content.offset(x: (CGFloat(Double(model.gridScroll.base) - model.gridScroll.x) * dayWidth * scale).rounded() / scale)
+        content.offset(axis.offset((CGFloat(Double(model.gridScroll.base) - model.gridScroll.x) * length * scale).rounded() / scale))
             // Far away: the new days fade in.
             .id(model.gridScroll.epoch)
             .transition(.opacity)
@@ -86,7 +95,7 @@ struct DayTile: View {
     /// What lies under a day in the header, the all-day lane and the grid.
     static func ground(_ cg: CGContext, size: CGSize, today: Bool, firstOfMonth: Bool, ink: EventPainter.Ink) {
         if today { cg.setFillColor(ink.todayTint); cg.fill(CGRect(origin: .zero, size: size)) }
-        if firstOfMonth { cg.setFillColor(ink.fg3.copy(alpha: 0.6) ?? ink.fg3); cg.fill(CGRect(x: 0, y: 0, width: 1, height: size.height)) }
+        if firstOfMonth { cg.setFillColor(ink.monthLine); cg.fill(CGRect(x: 0, y: 0, width: 1, height: size.height)) }
     }
 }
 
@@ -140,9 +149,10 @@ private struct GhostPicture: View {
     }
 }
 
-/// The time now, across today only: 1 pt and a 6 pt dot at its left end. The time itself is in the hour gutter.
+/// The time now, across today only: 2 pt and an 8 pt dot at its left end. The time itself is in the hour gutter.
 private struct NowLine: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.displayScale) private var scale
     let g: GridGeometry
     let dark: Bool
     var body: some View {
@@ -151,12 +161,13 @@ private struct NowLine: View {
             let ink = EventPainter.Ink.of(dark)
             ctx.withCGContext { cg in
                 cg.setFillColor(ink.live)
-                cg.fill(CGRect(x: 0, y: 2.5, width: size.width, height: 1))
-                cg.fillEllipse(in: CGRect(x: 0, y: 0, width: 6, height: 6))
+                cg.fill(CGRect(x: 0, y: 3, width: size.width, height: 2))
+                cg.fillEllipse(in: CGRect(x: 0, y: 0, width: 8, height: 8))
             }
         }
-        .frame(height: 6)
-        .offset(y: y - 3)
+        .frame(height: 8)
+        // On whole pixels: between two of them the red turns grey.
+        .offset(y: ((y - 4) * scale).rounded() / scale)
     }
 }
 
