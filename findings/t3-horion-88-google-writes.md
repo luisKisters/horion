@@ -5,3 +5,9 @@
 - 2026-12-23 | review | medium | Google sync | A guest's later change could be replaced by our older answer and stay that way | fixed: yes, with a test
 - 2026-12-23 | review | medium | recurring events | Moving a repeating Google event to another calendar always failed | fixed: yes, the whole series moves and a message says so, with a test
 - 2026-12-23 | ticket | low | Google sync | A draft whose answer was lost and that is saved again in another calendar can still be two events | fixed: no, Google's ids count per calendar
+- 2026-12-23 | review | high | recurring events | After two lost answers a second Send would have cut off the new series | fixed: yes, with a test
+- 2026-12-23 | review | medium | Google sync | A second try of a new event could reset a guest's yes, or lose what was typed in between | fixed: yes, only what is different is sent, with tests
+- 2026-12-23 | review | medium | Google sync | An edit made while the event was on its way to another calendar was lost | fixed: yes, it waits, with a test
+- 2026-12-23 | review | medium | Google sync | A key held down made one request per step, too many to finish before quitting | fixed: yes, edits that wait become one, with a test
+- 2026-12-23 | review | low | Google sync | Held changes and undo of the other events of a series do not follow it into another calendar | fixed: no, rare
+- 2026-12-23 | review | low | Google sync | Writes that wait still go to Google after "Remove account" while the old access is valid | fixed: no, they were made before

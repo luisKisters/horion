@@ -178,8 +178,10 @@ struct GoogleCalendarAPI: Sendable {
 /// Request summaries, appended from any thread.
 final class RequestLog: @unchecked Sendable {
     private let lock = NSLock()
-    private var _lines: [String] = []
+    private var _lines: [String] = [], dropped = 0
     var lines: [String] { lock.withLock { _lines } }
-    var count: Int { lock.withLock { _lines.count } }
-    func append(_ s: String) { lock.withLock { _lines.append(s) } }
+    /// How many there were in all; the last 50 are kept.
+    var count: Int { lock.withLock { dropped + _lines.count } }
+    func lines(after n: Int) -> [String] { lock.withLock { Array(_lines.dropFirst(max(0, n - dropped))) } }
+    func append(_ s: String) { lock.withLock { _lines.append(s); if _lines.count > 50 { _lines.removeFirst(); dropped += 1 } } }
 }

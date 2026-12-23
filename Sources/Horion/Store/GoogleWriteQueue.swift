@@ -25,6 +25,8 @@ struct GoogleWriteQueue {
         for (id, e) in shows { open[id] = (lastToken, e) }
         return lastToken
     }
+    /// Another copy of an event whose write is on the way.
+    mutating func show(_ e: CalendarEvent) { open[e.id]?.event = e }
     func before(_ key: String?) -> Task<Void, Never>? { key.flatMap { last[$0]?.task } }
     mutating func add(_ task: Task<Void, Never>, _ token: Int, on key: String?) { if let key { last[key] = (token, task) } }
     mutating func end(_ token: Int, _ ids: some Sequence<String>, on key: String?) {
@@ -37,13 +39,19 @@ struct GoogleWriteQueue {
         homeless.contains(e.id) || open[e.id] != nil && span == .this && old.status == e.status
     }
     mutating func hold(_ e: CalendarEvent, old: CalendarEvent, notify: Bool, report: Report?) {
-        open[e.id]?.event = e
+        show(e)
         let w = waiting[e.id]?.edit
         waiting[e.id, default: Waiting()].edit = (e, w?.base ?? old, notify || w?.notify == true, report ?? w?.report)
     }
     mutating func holdDelete(_ id: String, span: EditSpan, notify: Bool) {
         open[id]?.event = nil
         waiting[id, default: Waiting()].delete = (span, notify)
+    }
+    mutating func cancelDelete(_ e: CalendarEvent) -> Bool {
+        guard waiting[e.id]?.delete != nil else { return false }
+        waiting[e.id]?.delete = nil
+        show(e)
+        return true
     }
     mutating func take(_ id: String) -> Waiting? { waiting.removeValue(forKey: id) }
     /// What can go now.

@@ -84,8 +84,8 @@ final class DemoGoogleServer: @unchecked Sendable {
     func handle(_ r: FakeHTTPClient.Sent) -> (Data, Int) {
         lock.lock(); defer { lock.unlock() }
         if r.url.host == GooglePeopleAPI.base.host {
-            if r.path.hasSuffix("/people/me/connections") { return json(GConnectionsPage(connections: Self.connections)) }
-            if r.path.hasSuffix("/otherContacts") { return json(GOtherContactsPage(otherContacts: Self.otherContacts)) }
+            if r.path.hasSuffix("/people/me/connections") { return json(GPeoplePage(connections: Self.connections)) }
+            if r.path.hasSuffix("/otherContacts") { return json(GPeoplePage(otherContacts: Self.otherContacts)) }
             return (Data(), 404)
         }
         let parts = r.path.replacingOccurrences(of: GoogleCalendarAPI.base.path, with: "").split(separator: "/").map(String.init)

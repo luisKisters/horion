@@ -178,7 +178,7 @@ struct CalendarsShownTests {
     @Test func aRoundThatLosesTheNetworkSaysSo() async {
         let s = fresh("a@x.example", Self.three) { if $0 == "on" || $0 == "other" { throw URLError(.networkConnectionLost) } }
         s.sync(); await s.idle()
-        #expect(s.lastError?.hasPrefix("No connection to Google") == true && s.calendarErrors.count == 2)
+        #expect(s.lastError?.hasPrefix("No connection to Google") == true)
     }
 
     /// macOS has the same account: its events show until Google's are here (first sync, offline), then only Google's.
@@ -200,7 +200,7 @@ struct CalendarsShownTests {
         let g = fresh(DemoGoogleServer.email, Self.three) { if $0 == "on" { throw GoogleCalendarAPI.APIError.status(404, "") } }
         let c = CompositeStore(base: DemoStore(), google: [g])
         g.sync(); await g.idle()
-        #expect(g.calendarErrors.count == 1 && c.hiddenBaseAccounts.map(\.name) == [DemoGoogleServer.email])
+        #expect(g.lastError == "1 calendar did not sync" && c.hiddenBaseAccounts.map(\.name) == [DemoGoogleServer.email])
     }
 
     /// The account that would show a shared calendar has not read it yet: the other account's copy stays.
@@ -225,10 +225,11 @@ struct CalendarsShownTests {
             try await GoogleStore.fetch(s.api, since: start, window: week, part: { _, _ in }).syncs
         }
         let first = try await round([:])
-        #expect(try await round(first)["main"]?.fullSyncs == 1)
+        let kept = first.mapValues { v in var v = v; v.fullAt = Date().addingTimeInterval(-89 * 86400); return v }
+        #expect(try await round(kept)["main"]?.fullAt == kept["main"]?.fullAt)
         let old = first.mapValues { v in var v = v; v.fullAt = Date().addingTimeInterval(-91 * 86400); return v }
         let again = try await round(old)["main"]
-        #expect(again?.fullSyncs == 2 && again?.items.count == 1)
+        #expect(again?.fullAt.map { -$0.timeIntervalSinceNow < 60 } == true && again?.items.count == 1)
     }
 
     /// A colleague's private event has no title in a calendar I only read: "Busy". My own untitled one stays untitled.

@@ -21,8 +21,7 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     /// A full sync collects here and replaces `items` only when its last page arrived.
     private var pending: [String: GEvent]?
     private var pageToken: String?
-    /// The token the running round started with (incremental pages all send it).
-    private var roundToken: String?
+    /// How many full syncs began: what one brings cannot be told apart from what was there.
     public private(set) var fullSyncs = 0
     /// When the last full sync ended. Nil: before Horion kept it.
     public var fullAt: Date?
@@ -31,12 +30,9 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
 
     public init(syncToken: String? = nil) { self.syncToken = syncToken }
 
-    public var isRunning: Bool { pageToken != nil || pending != nil }
-
     /// The next `events.list` request: the next page of the running round, else a new round (full when there is no token).
     public mutating func nextRequest() -> Request {
-        if let p = pageToken { return Request(syncToken: roundToken, pageToken: p) }
-        roundToken = syncToken
+        if let p = pageToken { return Request(syncToken: syncToken, pageToken: p) }
         if syncToken == nil { pending = [:]; fullSyncs += 1 }
         return Request(syncToken: syncToken, pageToken: nil)
     }
@@ -61,7 +57,7 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     }
 
     /// The next request is a full sync (410 Gone: the sync token expired). What is kept stays until its last page arrived.
-    public mutating func restart() { syncToken = nil; roundToken = nil; pageToken = nil; pending = nil }
+    public mutating func restart() { syncToken = nil; pageToken = nil; pending = nil }
 
     /// Our writes since the round began win over what it read. Nil: deleted.
     public func applying(_ writes: [(gid: String, event: GEvent?)]) -> GoogleCalendarSync {

@@ -163,6 +163,30 @@ struct GoogleOrderTests {
         #expect(try event(s, "a5").calendarID == family.calendarID && http.sent.filter { $0.path.hasSuffix("/move") }.count == 3)
     }
 
+    /// Moved twice, deleted, and all of it undone while Google is slow: it is there, at its first time.
+    @Test func undoOfADeleteAndAMoveInOneGo() async throws {
+        let gate = Gate(), n = Counter()
+        let (s, _) = await store { r, _ in if r.method == "PATCH", n.next() == 0 { gate.wait() }; return nil }
+        let m = AppModel(store: CompositeStore(base: DemoStore(), google: [s]), options: LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"]), persist: false)
+        let e = try event(s, "a5")
+        var was = e
+        for _ in 0..<2 {
+            var now = was
+            now.start.addTimeInterval(900); now.end.addTimeInterval(900)
+            m.commit(now, base: was, span: .this, old: was)
+            was = now
+        }
+        #expect(m.delete(was, span: .this))
+        m.undo()
+        #expect(try event(s, "a5").start == was.start)
+        m.undo(); m.undo()
+        gate.open()
+        await s.idle(); await s.idle()
+        #expect(try event(s, "a5").start == e.start)
+        s.sync(); await s.idle()
+        #expect(try event(s, "a5").start == e.start, "at Google too")
+    }
+
     /// Three Mondays, 5 to 19 October; the second was moved alone to Wednesday 14.
     func mondays() async -> (GoogleStore, FakeHTTPClient) {
         let berlin = zone.identifier

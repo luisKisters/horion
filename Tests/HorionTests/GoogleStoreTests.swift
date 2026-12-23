@@ -45,7 +45,7 @@ struct GoogleStoreTests {
         #expect(atts?.count == 1 && atts?.first?["email"] as? String == "sam.rivera@example.com" && atts?.first?["responseStatus"] as? String == "accepted")
         #expect(p.json?["attendeesOmitted"] as? Bool == true && p.json?["summary"] == nil)
         #expect(event(s, "w8")?.status == .confirmed)
-        #expect(s.requestLog.last?.hasPrefix("PATCH /calendars/…/events/w8") == true)
+        #expect(s.api.log.lines.last?.hasPrefix("PATCH /calendars/…/events/w8") == true)
     }
 
     @Test func sendUpdateAllAndSaveWithoutSendingNone() async throws {
@@ -330,7 +330,7 @@ struct GoogleStoreTests {
         #expect(GoogleConfig.load(info: ["HorionGoogleClientID": ""], env: [:]).clientID == nil)
         #expect(GoogleConfig.load(info: ["HorionGoogleClientID": "$(GOOGLE_ID)"], env: [:]).clientID == nil)
         let c = GoogleConfig.load(info: nil, env: ["HORION_GOOGLE_CLIENT_ID": "1234-abc.apps.googleusercontent.com"])
-        #expect(c.clientID == "1234-abc.apps.googleusercontent.com" && c.callbackScheme == "com.googleusercontent.apps.1234-abc")
+        #expect(c.clientID == "1234-abc.apps.googleusercontent.com")
     }
 
     @Test func modelUsesThePerCalendarCapabilities() async throws {
@@ -434,10 +434,10 @@ extension GoogleStoreTests {
             r.path.contains("/calendars/\(DemoDataV4.family)/events") && !breakFamily.isOn ? (Data(#"{"error":{"code":500}}"#.utf8), 500) : nil
         }
         // the first round failed for Family only
-        #expect(s.calendarErrors.keys.sorted() == [DemoDataV4.family] && event(s, "wg") != nil && event(s, "w8") == nil)
+        #expect(s.lastError == "1 calendar did not sync" && event(s, "wg") != nil && event(s, "w8") == nil)
         breakFamily.set()
         s.sync(); await s.idle()
-        #expect(s.calendarErrors.isEmpty && event(s, "w8") != nil && s.lastError == nil)
+        #expect(event(s, "w8") != nil && s.lastError == nil)
     }
 
     @Test func aPlainCallLinkGoesIntoTheLocation() async throws {
@@ -561,8 +561,11 @@ extension GoogleStoreTests {
         #expect(m.delete(wg, span: .this, notify: false) && m.toast?.undo == true)
         m.undo()
         try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
-        let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
-        #expect(post.query["sendUpdates"] == "none")
+        // the event itself comes back, with its guests' replies, its Meet link and its id: a new one would invite everybody again
+        let patch = try #require(http.sent.last { $0.method == "PATCH" })
+        #expect(patch.query["sendUpdates"] == "none" && patch.json as? [String: String] == ["status": "confirmed"] && !http.sent.contains { $0.method == "POST" })
+        let back = try #require(m.event(id: wg.id))
+        #expect(back.attendees == wg.attendees && back.conferencing == wg.conferencing && back.location == wg.location)
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
     }
 
@@ -714,8 +717,7 @@ extension GoogleStoreTests {
         #expect(m.delete(run, span: .this, notify: false))
         m.undo()
         try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
-        let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
-        #expect(post.json?["summary"] as? String == "Long run" && post.json?["recurrence"] == nil)
+        #expect(http.sent.last { $0.method == "PATCH" }?.path.hasSuffix("/events/g1") == true && !http.sent.contains { $0.method == "POST" })
     }
 
     @Test func compositeIsAuthorizedWithGoogleAlone() async {

@@ -186,18 +186,21 @@ final class RenamingStore: CalendarStore {
     var onChange: (() -> Void)?
     func requestAccess() async {}
     func refresh() {}
-    private func named(_ e: CalendarEvent) -> CalendarEvent { var e = e; e.id = "\(e.seriesID ?? e.title)@\(Int(e.start.timeIntervalSince1970))"; return e }
-    func add(_ e: CalendarEvent) { events.append(named(e)) }
+    /// Set: the editor holds changes that guests see, as with Google.
+    var canSendUpdates = false
+    private var made = 0
+    private func named(_ e: CalendarEvent, _ base: some StringProtocol) -> CalendarEvent { var e = e; e.id = "\(base)@\(Int(e.start.timeIntervalSince1970))"; return e }
+    func add(_ e: CalendarEvent) { events.append(named(e, e.seriesID ?? e.title)) }
     func events(in range: DateInterval) -> [CalendarEvent] { events.filter { $0.touches(range) } }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { let e = named(event); events.append(e); onChange?(); return e }
+    func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { made += 1; let e = named(event, "\(event.title) \(made)"); events.append(e); onChange?(); return e }      // a deleted event comes back as another one
     func update(_ event: CalendarEvent, base from: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         let old = events.first { $0.id == event.id }!, by = event.start.timeIntervalSince(old.start), length = event.end.timeIntervalSince(event.start)
         var first: CalendarEvent?
         for i in events.indices where span.covers(events[i], of: old) {
             var e = event
             e.start = events[i].start + by; e.end = e.start + length
-            events[i] = named(e)
+            events[i] = named(e, events[i].id.split(separator: "@")[0])
             first = first ?? events[i]
         }
         onChange?()

@@ -14,8 +14,9 @@ protocol TokenStore: AnyObject {
 }
 
 final class KeychainTokenStore: TokenStore {
-    let service = "com.luiskisters.horion.google"
+    let service: String
     private let orderKey = "googleAccounts"
+    init(service: String = "com.luiskisters.horion.google") { self.service = service }
 
     func refreshToken(for email: String) -> String? {
         var out: AnyObject?
@@ -43,9 +44,13 @@ final class KeychainTokenStore: TokenStore {
     }
 
     func remove(_ email: String) {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: email]
-        SecItemDelete(q as CFDictionary)
+        deleteToken(email)
         UserDefaults.standard.set(emails().filter { $0 != email }, forKey: orderKey)
+    }
+
+    /// The Keychain item alone: the account stays in the list.
+    func deleteToken(_ email: String) {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: email] as CFDictionary)
     }
 
     func emails() -> [String] { UserDefaults.standard.stringArray(forKey: orderKey) ?? [] }
