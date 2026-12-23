@@ -40,10 +40,10 @@ struct PeopleTests {
         return AppModel(store: CompositeStore(base: DemoStore()), options: o, persist: false)
     }
 
-    @Test func guestSuggestionsComeFromGoogleToo() {
+    @Test func guestSuggestionsComeFromGoogleToo() async throws {
         let m = model()
-        m.connectDemoGoogle()
-        let flat = m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" }!
+        _ = try await m.connectDemoGoogleAndWait()
+        let flat = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
         m.select(eventID: flat.id)
         let s = m.guestSuggestions("Pia")
         #expect(s.first?.name == "Pia Neumann" && m.peopleSource(s[0]) == .google)

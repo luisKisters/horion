@@ -333,15 +333,15 @@ struct GoogleStoreTests {
         #expect(c.clientID == "1234-abc.apps.googleusercontent.com" && c.callbackScheme == "com.googleusercontent.apps.1234-abc")
     }
 
-    @Test func modelUsesThePerCalendarCapabilities() {
+    @Test func modelUsesThePerCalendarCapabilities() async throws {
         let base = DemoStore()
         base.canSendUpdates = false; base.canRespond = false
         let o = LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"])
         let m = AppModel(store: CompositeStore(base: base), options: o, persist: false)
-        let g = m.connectDemoGoogle()
-        #expect(g != nil && m.services.google.accounts.map(\.email) == ["sam.rivera@example.com"])
-        let flat = m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" }!
-        let hours = m.store.searchCorpus(around: m.now).first { $0.title == "Office hours" }!     // the base store's Side project calendar
+        _ = try await m.connectDemoGoogleAndWait()
+        #expect(m.services.google.accounts.map(\.email) == ["sam.rivera@example.com"])
+        let flat = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
+        let hours = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Office hours" })     // the base store's Side project calendar
         #expect(m.buffersUpdates(flat) && !m.buffersUpdates(hours))
         #expect(m.canRespond(m.store.searchCorpus(around: m.now).first { $0.title == "Family dinner" }!) && !m.canRespond(hours))
     }
@@ -460,11 +460,10 @@ extension GoogleStoreTests {
 
     @Test func removingRevokesAndLeavesNoCache() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         m.disconnectGoogle(DemoGoogleServer.email)
-        let until = Date().addingTimeInterval(2)
-        while !http.sent.contains(where: { $0.url.host == "oauth2.googleapis.com" }) && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        try await waitOnMainLoop("Google was asked to end the access") { http.sent.contains { $0.url.host == "oauth2.googleapis.com" } }
         let rv = try #require(http.sent.first { $0.url.path == "/revoke" })
         #expect(rv.method == "POST" && String(decoding: rv.body ?? Data(), as: UTF8.self) == "token=demo")
         #expect(g.isClosed && m.services.google.accounts.isEmpty)
@@ -556,12 +555,12 @@ extension GoogleStoreTests {
 
     @Test func undoOfADeleteEmailsNobodyAndGoogleSeriesHaveNoUndo() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         let wg = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
         #expect(m.delete(wg, span: .this, notify: false) && m.toast?.undo == true)
         m.undo()
-        while !g.isIdleNow { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        try await waitOnMainLoop("the undo reached Google") { g.isIdleNow }
         let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
         #expect(post.query["sendUpdates"] == "none")
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
@@ -574,14 +573,14 @@ extension GoogleStoreTests {
 
     @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         // an occurrence carries its series' rule (`loadRecurrence`)
         var run = try #require(g.searchCorpus(around: m.now).first { $0.title == "Long run" })
         run.seriesID = run.seriesID ?? "series"; run.recurrence = Recurrence(frequency: .weekly, weekdays: [1])
         #expect(m.delete(run, span: .this, notify: false))
         m.undo()
-        while !g.isIdleNow { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        try await waitOnMainLoop("the undo reached Google") { g.isIdleNow }
         let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
         #expect(post.json?["summary"] as? String == "Long run" && post.json?["recurrence"] == nil)
     }
