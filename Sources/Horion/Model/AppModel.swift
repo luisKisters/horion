@@ -71,8 +71,7 @@ final class AppModel {
         didSet {
             if overlay != oldValue { spanChoicesCache = nil }
             if overlay == .settings { resignTextFocus() }      // its keys must not go into the field under it
-            // The palette fades out over 260 ms; its text field must not keep the keyboard meanwhile.
-            if oldValue == .command && overlay != .command { searchText = chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
+            searchChanged()      // the command menu's words or the column's
             // The recurring-edit dialog closed without a choice (Esc, the scrim): the held change goes, the event is back where it was.
             if case .editRecurring? = oldValue, overlay != oldValue, edits.recurringEdit != nil { edits.recurringEdit = nil; storeChanged() }
             if overlay == nil && panelState.inviteAsked { returnToDraft() }
@@ -85,7 +84,8 @@ final class AppModel {
             }
         }
     }
-    var searchText = "" { didSet { if searchText != oldValue { runSearch() } } }
+    /// The words `searchGroups` was found for (`searchText`).
+    @ObservationIgnored private var searched = ""
     struct ToastState: Equatable { var id = UUID(); var text: String; var undo = false; var series: SeriesChange? }
     var toast: ToastState?
     var scrollToHourTick = 0
@@ -260,7 +260,7 @@ final class AppModel {
         followOpenEvent()
         reload()
         refreshUpcoming()
-        if !searchText.isEmpty { runSearch() }
+        if !searched.isEmpty { runSearch() }
     }
 
     /// Recompute everything derived from (range, mode, hidden calendars, teammates, settings, store).
@@ -410,8 +410,11 @@ final class AppModel {
 
     // MARK: Search
 
+    func searchChanged() { if searched != searchText { runSearch() } }
+
     private func runSearch() {
-        let q = searchText.trimmingCharacters(in: .whitespaces)
+        let q = searchText
+        searched = q
         guard !q.isEmpty else { searchGroups = []; index.endSearch(); return }
         // the days around the view answer at once; the rest of the two years arrives in the background and runs this again
         let events = index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }

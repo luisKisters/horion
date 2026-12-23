@@ -17,9 +17,9 @@ struct GridState: Equatable {
     /// The grid scrolls to `scrollTarget` whenever `scrollTick` changes.
     var scrollTarget: Double = 0
     var scrollTick = 0
-    /// The day list opened from "n more" (all-day lane or month cell).
+    /// The day list opened from "n more" of a month cell.
     var dayList: GridDayList?
-    /// Window frames of the all-day lane and the month grid, published by the views: the day list is anchored to their "n more".
+    /// Window frames of the all-day lane and the month grid, published by the views. The day list is anchored to the month's "n more".
     var allDayFrame = CGRect.zero
     var monthFrame = CGRect.zero
     /// When a double-click last made a draft: a third quick click belongs to that gesture and must not dismiss it.

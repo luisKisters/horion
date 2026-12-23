@@ -58,7 +58,6 @@ struct TimeGridView: View {
                 .onChange(of: geo.size.height) { _, h in model.setGridViewport(height: Double(h)) }
             }
         }
-        .overlay { GridDayListHost() }
         .onChange(of: model.gridState.scrollTick) { _, _ in scroll = ScrollPosition(y: model.gridState.scrollTarget) }
         .onChange(of: model.scrollToHourTick) { _, _ in model.scrollGridToSelectionOrFit() }
         .onChange(of: model.settings.hourHeight) { _, _ in

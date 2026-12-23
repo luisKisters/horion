@@ -6,6 +6,8 @@ import HorionKit
 struct ColumnSearchField: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
+    /// The keyboard was asked for (/ or ⌘F): the caret goes behind the text.
+    @State private var asked = false
 
     var body: some View {
         let q = model.chromeState.columnQuery
@@ -31,23 +33,25 @@ struct ColumnSearchField: View {
         .contentShape(Rectangle())
         .onTapGesture { model.focusColumnSearch() }
         .help("Search events  /")
-        .onChange(of: model.chromeState.searchFocusTick, initial: true) { _, _ in if model.chromeState.searchFocused { focus() } }
-        .onChange(of: focused) { _, f in model.searchFieldFocused(f) }
+        .onChange(of: model.chromeState.searchFocusTick, initial: true) { _, _ in 
+            guard model.chromeState.searchFocused else { return }
+            if focused { caretToEnd() } else { asked = true; focused = true }
+        }
+        // The field did not get it yet: the command menu still held it (`KeyWait`).
+        .onChange(of: model.chromeState.keyWaitTick) { _, _ in if model.chromeState.searchFocused, model.overlay == nil { focused = true } }
+        .onChange(of: focused) { _, f in
+            model.searchFieldFocused(f)
+            guard f, asked else { return }      // a click puts the caret where it was
+            asked = false
+            caretToEnd()
+        }
         .onChange(of: model.chromeState.searchFocused) { _, f in if !f { focused = false } }
         .onChange(of: model.blurTick) { _, _ in focused = false }
         .animation(Motion.fast, value: focused)
     }
 
-    /// Takes the keyboard, again after the command menu has closed (closing it resigns the first responder for 80 ms).
-    private func focus() {
-        focused = true
-        for d in [0.0, 0.05, 0.12] {
-            after(d) {
-                guard model.chromeState.searchFocused else { return }
-                focused = true
-                for w in NSApp.windows { (w.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
-            }
-        }
+    private func caretToEnd() {
+        for d in [0.0, 0.05] { after(d) { for w in NSApp.windows { (w.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) } } }
     }
 }
 

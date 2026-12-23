@@ -17,6 +17,7 @@ struct GridFixTests {
     @Test func moreOpensTheDayListAllDayFirst() {
         let m = model()
         #expect(m.allDayFold == AllDayView.shownLanes)
+        m.setMode(.month)
         let sat = DemoDataV4.day(10, 3)
         m.openDayList(sat)
         #expect(m.visibleDayList?.day == m.math.startOfDay(sat))
@@ -30,6 +31,7 @@ struct GridFixTests {
     @Test func escClosesTheDayListAsOneLayer() {
         let m = model()
         let e = m.layout.timed[1].first { $0.event.title == "Standup" }!.event
+        m.setMode(.month)
         m.select(eventID: e.id)
         m.openDayList(DemoDataV4.day(10, 3))
         #expect(m.selectedEventID == nil)           // opening settles the selection, as in the mockup
@@ -42,13 +44,14 @@ struct GridFixTests {
 
     @Test func dayListClosesOnPickPressAndPeriodChange() {
         let m = model()
+        m.setMode(.month)
         let sat = DemoDataV4.day(10, 3)
         m.openDayList(sat)
         let pick = m.dayListEvents(sat)[0]
         m.pickFromDayList(pick.id)
         #expect(m.visibleDayList == nil && m.selectedEventID == pick.id)
         m.openDayList(sat)
-        m.gridMouseDown(CGPoint(x: 6.5 * m.gridGeometry.dayWidth, y: m.gridGeometry.yPos(3 * 60)))
+        m.gridDismiss()                              // a press on a free day
         #expect(m.gridState.dayList == nil)
         m.openDayList(sat)
         m.next()
@@ -58,10 +61,6 @@ struct GridFixTests {
     }
 
     @Test func dayListHangsBelowItsMoreAndStaysInside() {
-        let m = model()
-        m.gridState.allDayFrame = CGRect(x: 300, y: 100, width: 700, height: 72)
-        let a = m.dayListAnchor(GridDayList(day: DemoDataV4.day(10, 3), period: m.periodID))!
-        #expect(a == CGRect(x: 300 + 5 * 100 + 2, y: 100 + AllDayView.topPad + 2 * AllDayView.row, width: 95, height: AllDayView.chip))
         let size = CGSize(width: GridDayListPopover.width, height: 200)
         let below = GridDayListHost.origin(anchor: CGRect(x: 40, y: 50, width: 90, height: 21), size: size, in: CGSize(width: 900, height: 700))
         #expect(below == CGPoint(x: 40, y: 77))

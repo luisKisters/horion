@@ -24,7 +24,7 @@ extension AppModel {
             chromeState.searchFocused = false
             chromeState.searchMoved = nil
             chromeState.searchReturn = nil
-            if overlay != .command { searchText = "" }
+            searchChanged()
         } else if !isRenaming {
             resetEditorTransients()
         }
@@ -71,7 +71,7 @@ extension AppModel {
         guard q != chromeState.columnQuery, enterSearch() else { return }
         chromeState.columnQuery = q
         chromeState.searchMoved = nil
-        searchText = q.trimmingCharacters(in: .whitespaces)
+        searchChanged()
     }
 
     /// While the field has text, its results replace the agenda.

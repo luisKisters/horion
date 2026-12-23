@@ -173,7 +173,7 @@ struct ModelBehaviourTests {
     @Test func searchFindsAcrossWeeksAndNavigates() {
         let m = makeModel()
         m.next(); m.next()
-        m.searchText = "Evening walk"
+        m.setColumnQuery("Evening walk")
         #expect(!m.searchGroups.isEmpty)
         let hit = m.searchGroups.flatMap(\.events).first { $0.start > m.now }!
         #expect(!m.visibleDays.contains { m.math.isSameDay($0, hit.start) })
