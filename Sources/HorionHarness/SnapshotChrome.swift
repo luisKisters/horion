@@ -8,7 +8,7 @@ enum SnapshotChrome {
     /// States of this area. "v4-search": the right column's field with "walk", results grouped by day.
     static let v4States = ["v4-search"]
     /// The other chrome states: Meet with, go to date, an empty search, the shortcuts sheet, the undo pill, no calendar access.
-    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "empty-access", "grid-cursor", "month-cursor", "search-preview"]
+    static let states = ["teammate-picker", "meet-with", "teammate-overlay", "go-to-date", "search-empty", "shortcuts-sheet", "delete-recurring", "edit-recurring", "toast", "empty-access", "grid-cursor", "month-cursor", "search-preview", "search-many", "search-typo"]
 
     /// Puts the model into the named state. Returns false for names this area does not define.
     static func apply(_ state: String, _ m: AppModel) -> Bool {
@@ -55,6 +55,8 @@ enum SnapshotChrome {
         case "search-preview":      // "walk", then ↓: the grid shows the result
             m.setColumnQuery("walk")
             after(0.05) { m.moveResult(1) }
+        case "search-many": m.focusColumnSearch(); m.setColumnQuery("standup")
+        case "search-typo": m.focusColumnSearch(); m.setColumnQuery("stadnup")
         case "empty-access": break      // `HeadlessRunner` builds the model on a store that has not been granted access
         case "v4-search":
             m.setColumnQuery("walk")

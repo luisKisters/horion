@@ -105,7 +105,7 @@ struct GuestRow: View {
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
         .accessibilityLabel([shown.label, gone ? "removed" : PanelText.replyName(a.isOrganizer ? .confirmed : a.status), EditorRows.role(a)].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityActions {
             if !gone && !a.email.isEmpty { Button("Copy address") { model.copyGuestAddress(a) } }

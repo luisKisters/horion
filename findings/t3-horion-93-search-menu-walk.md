@@ -1,0 +1,14 @@
+- 2026-12-23 | health check | high | agenda | when two events ran at once only one showed; a short one that ran showed nowhere | fixed: yes, with a test
+- 2026-12-23 | health check | medium | agenda | a meeting of 15 minutes never was "Next" and had no Join, as if it were a reminder | fixed: yes, one with a call or guests counts
+- 2026-12-23 | health check | medium | menu bar | a timed event of several days ("52 h left") hid the meetings in it; an event without a title had an empty name | fixed: yes, with a test
+- 2026-12-23 | health check | medium | search | "meet" found every event with a Google Meet, "br" every note with HTML | fixed: yes, only text that shows is searched
+- 2026-12-23 | health check | medium | search | one slip of the finger found nothing | fixed: yes, similar titles come when nothing else is found
+- 2026-12-23 | health check | low | search | with many results the next one was at the edge of the column, or out of it when older ones arrived; "No events" showed while the search still looked | fixed: yes
+- 2026-12-23 | health check | low | command menu | two words of an event had to stand side by side to find it | fixed: yes
+- 2026-12-23 | health check | medium | new event | "every Monday 9", "daily", "weekdays", "dienstags" were not read or half read | fixed: yes, with tests
+- 2026-12-23 | health check | low | month | the day list did not strike through declined events | fixed: yes
+- 2026-12-23 | health check | low | shortcuts | the sheet left out ⌘J, ⌘F, ⌘R and ⌘↩ | fixed: yes
+- 2026-12-23 | review | medium | new event | first version read "Yoga except Fridays" as every Friday, and refused "1 to 1 with Sam Friday" | fixed: yes, with tests
+- 2026-12-23 | review | medium | agenda | first version: ⌘J could join a three-day event instead of the next meeting | fixed: yes, with a test
+- 2026-12-23 | missed by check | low | click checks | two checks of HORION-85 looked for the wrong names | fixed: yes
+- 2026-12-23 | health check | low | agenda | all-day events are not in the agenda, so it can say "Nothing else today" on a birthday | no: on a day with many all-day tasks it would be a long list; they are in the grid and in the menu bar

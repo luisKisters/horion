@@ -316,13 +316,13 @@ struct ShortcutsSheet: View {
     }
     /// One string per row: alternatives separated by two spaces, each a whole shortcut (one cap).
     static let all: [(String, [(String, String)])] = [
-        ("Move around", [("T", "Today"), ("J", "Next period"), ("K", "Previous period"), ("D  W  M", "Day, week, month"), ("2  9", "2 to 9 days"),
+        ("Move around", [("T", "Today"), ("J", "Next day, week or month"), ("K", "Previous day, week or month"), ("D  W  M", "Day, week, month"), ("2  9", "2 to 9 days"),
                          (".", "Go to date"), ("\u{2318}B  `", "Show or hide the column")]),
         ("Events", [("C", "New event"), ("\u{21E5}  \u{21E7}\u{21E5}", "Select next, previous event"),
                     ("\u{2191}  \u{2193}  \u{2190}  \u{2192}", "Move the cursor"), ("\u{21E7}\u{2191}  \u{21E7}\u{2193}", "Longer, shorter cursor"),
-                    ("\u{21A9}", "New event, edit title"), ("\u{2325}\u{2191}  \u{2325}\u{2193}", "Move by 15 minutes"),
+                    ("\u{21A9}", "New event, edit title"), ("\u{2318}\u{21A9}", "Save, send to guests"), ("\u{2325}\u{2191}  \u{2325}\u{2193}", "Move by 15 minutes"),
                     ("\u{2325}\u{2190}  \u{2325}\u{2192}", "Move by a day"), ("\u{2318}D", "Duplicate"), ("\u{2318}C  \u{2318}X  \u{2318}V", "Copy, cut, paste"), ("\u{232B}", "Delete"), ("\u{2318}Z", "Undo")]),
-        ("Find", [("\u{2318}K", "Command menu"), ("/", "Search events"), ("F", "Meet with"), ("\u{2318},", "Settings"), ("?", "This sheet"),
+        ("Find", [("\u{2318}K", "Command menu"), ("/  \u{2318}F", "Search events"), ("\u{2318}J", "Join the call"), ("F", "Meet with"), ("\u{2318},", "Settings"), ("\u{2318}R", "Refresh"), ("?", "This sheet"),
                   ("esc", "Close what is open")]),
     ]
     var body: some View {
@@ -348,7 +348,7 @@ struct ShortcutsSheet: View {
                 }
             }
             .padding(.top, Space.m)
-            Text("Single keys work whenever the caret is not in a field.").font(.small).foregroundStyle(Theme.fg3).padding(.top, 12)
+            Text("Single keys work while you are not typing in a field.").font(.small).foregroundStyle(Theme.fg3).padding(.top, 12)
         }
     }
 }

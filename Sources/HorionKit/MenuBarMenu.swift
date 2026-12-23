@@ -16,7 +16,7 @@ public struct MenuBarMenuModel: Equatable, Sendable {
     public struct Row: Equatable, Identifiable, Sendable {
         public var event: CalendarEvent
         public var id: String { event.id }
-        public var title: String { event.title }
+        public var title: String { MenuBarMenu.name(event) }
         /// "12:00", or "all day".
         public var start: String
         /// Nil for all-day events.
@@ -61,7 +61,7 @@ public struct MenuBarMenuModel: Equatable, Sendable {
     /// "Up next", "Now", or "Nothing else today".
     public var headLabel: String { focus.map { $0.running ? "Now" : "Up next" } ?? "Nothing else today" }
     /// The item's title: the focus event's title, cut to 25 characters.
-    public var itemTitle: String? { focus.map { MenuBarMenu.cut($0.event.title) } }
+    public var itemTitle: String? { focus.map { MenuBarMenu.cut(MenuBarMenu.name($0.event)) } }
     /// Every event row in menu order (the head row first).
     public var rows: [Row] { (head.map { [$0] } ?? []) + sections.flatMap(\.rows) }
 }
@@ -171,7 +171,15 @@ public enum MenuBarMenu {
         }
     }
 
-    static func focus(_ timed: [CalendarEvent], t: Date) -> MenuBarMenuModel.Focus? {
+    /// The title, or what stands for none.
+    public static func name(_ e: CalendarEvent) -> String {
+        let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "(No title)" : t
+    }
+
+    /// Never an event of a day or more: "52 h left" of a conference would hide every meeting in it.
+    static func focus(_ all: [CalendarEvent], t: Date) -> MenuBarMenuModel.Focus? {
+        let timed = all.filter { $0.end.timeIntervalSince($0.start) < 86400 }
         let run = timed.filter { $0.start <= t && $0.end > t }.max { $0.start < $1.start }
         let next = timed.first { $0.start > t }
         if let run, next.map({ minutes(t, $0.start) > 15 }) ?? true {
@@ -254,7 +262,7 @@ public enum MenuBarMenu {
         } else {
             when = "\(day(e.start)) \(fmt.time(e.start)) \u{2013} \(day(e.end)) \(fmt.time(e.end))"
         }
-        var lines = [e.title.trimmingCharacters(in: .whitespacesAndNewlines), when]
+        var lines = [name(e), when]
         let place = e.location.trimmingCharacters(in: .whitespacesAndNewlines)
         if !place.isEmpty { lines.append(place) }
         let other = e.conferencing.trimmingCharacters(in: .whitespacesAndNewlines)
