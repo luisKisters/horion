@@ -163,6 +163,7 @@ extension AppModel {
         edits.draft = nil
         panelState.inviteAsked = false
         edits.newMeet.remove(d.id)
+        panelState.droppedOffer = nil
         panelMenus.open = nil
         edits.timedBefore[d.id] = nil
         titleFocusPending = false

@@ -8,7 +8,7 @@ enum SnapshotPanel {
     /// The editor scenes (design/mockup-v4 `preset()`). "v4-event" and "v4-delete" are in `SnapshotV4`.
     static let v4States = ["v4-invited", "v4-call", "v4-location", "v4-maps", "v4-calendar", "v4-reminders", "v4-guests", "v4-invite", "v4-invite-ask", "v4-pending", "v4-more", "add-guests", "add-notes", "add-tip"]
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
-    static let states = ["create-event", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule"]
+    static let states = ["create-event", "title-offer", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
     static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
 
@@ -20,6 +20,10 @@ enum SnapshotPanel {
             // Thu 1 Oct 12:00-13:00, created the way C or a drag creates: selected, title focused.
             let s = m.math.date(on: DemoDataV4.day(10, 1), minutes: 12 * 60)
             m.createEvent(start: s, end: s.addingTimeInterval(3600))
+        case "title-offer":
+            _ = apply("create-event", m)
+            m.updateSelected { $0.title = "Lunch with Maya tomorrow 13:00 1h" }
+            m.panelMenus.stop = .title
         case "delete-recurring":
             // Long run repeats every Sunday; the fixture holds one week, so the series gets its next occurrence first.
             if let e = SnapshotV4.event(m, "g1") {
@@ -60,9 +64,9 @@ enum SnapshotPanel {
         case "add-notes": open("a1"); m.addRow(.notes)
         case "add-tip":
             // the word over an add button that has the keyboard (or the pointer)
-            _ = apply("create-event", m)
+            open("c3")
             m.blurTick += 1; m.titleFocusPending = false
-            m.panelMenus.stop = .add(.location)
+            m.panelMenus.stop = .add(.notes)
         case "v4-more": open("wg"); m.openPanelMenuByKeyboard(.more)
         case "v4-invite", "v4-invite-ask":
             // A new event on Saturday 18:00 with Mara and Theo, "Talk rehearsal", a Meet link made on save

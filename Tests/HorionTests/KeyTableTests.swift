@@ -32,6 +32,7 @@ struct KeyTableTests {
         case .event: open(); return (m, false)
         case .field(let c): open(); return (m, caret(c))
         case .draft(let c): _ = draft(m, title: "Lunch"); let t = caret(c); if !t { m.panelMenus.stop = nil }; return (m, t)
+        case .offer: _ = draft(m, title: "Lunch 13:00"); m.panelMenus.stop = .title; return (m, true)
         case .search: m.focusColumnSearch(); m.setColumnQuery("walk"); return (m, true)
         case .menu: open(); m.openPanelMenu(.reminders); return (m, false)
         case .calendars: m.openCalendars(); return (m, false)
@@ -57,7 +58,7 @@ struct KeyTableTests {
             // a one-line field writes its text, then hands back
             if !used, want.state != s { m.returnInField() }
             var still = false
-            switch want.state ?? under { case .field(let c), .draft(let c): still = c != .none; case .search, .commandMenu: still = true; default: break }
+            switch want.state ?? under { case .field(let c), .draft(let c): still = c != .none; case .offer, .search, .commandMenu: still = true; default: break }
             if want.effect == .editTitle || want.effect == .newAtCursor { m.panelMenus.stop = .title }      // the view does this when the field has the keyboard
             let got = m.keyState(typing: still)
             if case .cursor = got, case .cursor? = want.state { continue }      // on an event or not: `cursorEvent`
@@ -76,6 +77,46 @@ struct KeyTableTests {
             n.gridMouseDown(CGPoint(x: r.midX, y: r.midY)); n.gridMouseUp(CGPoint(x: r.midX, y: r.midY))
             #expect(n.selectedEventID == e.event.id && n.keyState() == KeyStates.next(s, .clickEvent).state && n.chromeState.columnQuery.isEmpty, "\(s)")
         }
+    }
+
+    // MARK: A day and time in the title
+
+    @Test func anOfferIsTakenOnlyWithReturn() {
+        let m = makeModelV4()
+        let e = draft(m)
+        m.panelMenus.stop = .title
+        let tomorrow = m.math.addDays(m.math.startOfDay(m.now), 1)
+        func type(_ s: String) { m.updateSelected { $0.title = s } }
+        type("Review 2026 plan")
+        #expect(m.titleOffer == nil)
+        type("Lunch with Maya tomorrow 13:00 2h")
+        #expect(m.titleOffer != nil && m.draft?.start == e.start, "an offer changes nothing")
+        m.press(.escape, typing: true)
+        #expect(m.titleOffer == nil && m.draft?.title == "Lunch with Maya tomorrow 13:00 2h" && m.draft?.start == e.start)
+        type("Lunch with Maya and Theo tomorrow 13:00 2h")
+        #expect(m.titleOffer == nil, "Esc said no to this time")
+        type("Lunch with Maya tomorrow 14:00")
+        m.press(.enter, typing: true)
+        #expect(m.draft?.title == "Lunch with Maya" && m.draft?.start == m.math.date(on: tomorrow, minutes: 14 * 60) && m.draft?.durationMinutes == 60)
+        #expect(m.titleOffer == nil && m.visibleDays.contains { m.math.isSameDay($0, tomorrow) })
+        #expect(m.keyState(typing: true) == .draft(.line), "the next Return saves")
+    }
+
+    @Test func savingAnotherWayKeepsTheWords() {
+        let m = makeModelV4()
+        let e = draft(m, title: "Lunch tomorrow 13:00")
+        m.panelMenus.stop = .title
+        m.press(.commandEnter, typing: true)
+        #expect(m.event(id: e.id)?.title == "Lunch tomorrow 13:00" && m.event(id: e.id)?.start == e.start)
+    }
+
+    @Test func anAllDayOfferTakesTheAllDayDefaults() {
+        let m = makeModelV4()
+        _ = draft(m, title: "Conference tomorrow all day")
+        m.panelMenus.stop = .title
+        m.takeTitleOffer()
+        let d = m.draft!
+        #expect(d.isAllDay && d.title == "Conference" && d.availability == EditorRows.defaultAvailability(allDay: true) && d.reminders == m.defaultReminders(d))
     }
 
     // MARK: Search

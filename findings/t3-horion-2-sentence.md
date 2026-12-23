@@ -1,0 +1,9 @@
+- 2026-12-23 | review | high | event panel | "13:00 - 10 May" in the title of a new event crashed the app: a time and a day shared the number 10 | fixed: yes, with a test
+- 2026-12-23 | review | high | event panel | sentences read to a wrong time: "13h", "8 abends", "3pm PST", "11-12pm", "Fri & Sat 8pm", "on the 12th at 3pm" | fixed: yes, words about time that stay behind stop the offer; each has a test
+- 2026-12-23 | review | medium | event panel | "1pm Friday", "13 Uhr 1 Std" were not read or only half | fixed: yes, with tests
+- 2026-12-23 | review | medium | event panel | a typed end over a clock change was an hour off | fixed: yes, with a test
+- 2026-12-23 | review | medium | event panel | more names of days were offered ("TGI Friday", "Blauer Montag", "USA Today") | fixed: yes for these; the list can never be complete, and an offer changes nothing until Return
+- 2026-12-23 | review | medium | command menu | the new German words "so", "do", "di", "mi" put a date above the commands | fixed: yes, they count only in titles
+- 2026-12-23 | review | medium | event panel | "Tomorrow 10-20 pages", "Demo 9:00-8:00", "Dinner at 7" were offered at a wrong time | fixed: yes, with tests
+- 2026-12-23 | review | low | event panel | a typed range inside the hour that the clock change skips had no length | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | the new calendar row could go away while guests were added | fixed: yes, it counts the calendars I can write to

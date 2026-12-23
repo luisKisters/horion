@@ -121,7 +121,7 @@ extension AppModel {
 
     func editorContext(_ e: CalendarEvent) -> EditorContext {
         EditorContext(e, base: edits.unsent[e.id]?.base, canEdit: editorCanEdit(e), isDraft: draft?.id == e.id,
-                      newMeet: edits.newMeet.contains(e.id), defaultReminders: defaultReminders(e),
+                      newMeet: edits.newMeet.contains(e.id), defaultReminders: defaultReminders(e), choosesCalendar: store.allCalendars.filter(\.isWritable).count > 1,
                       // its own row stays under its menu while the last reminder is unchecked
                       opened: panelMenus.opened ?? (panelMenus.open == .reminders && !panelMenus.fromMore ? .reminders : nil))
     }
@@ -214,7 +214,7 @@ extension AppModel {
 
     // MARK: Fields
 
-    func setSelectedTitle(_ t: String) { updateSelected { $0.title = t } }
+    func setSelectedTitle(_ t: String) { updateSelected { $0.title = t.components(separatedBy: .newlines).joined(separator: " ") } }
 
     /// The notes as typed: Google's Meet block stays at the end, hidden.
     func setSelectedNotes(_ text: String) { updateSelected { $0.notes = MeetNotes.replacingVisible(in: $0.notes, with: text) } }

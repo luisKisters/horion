@@ -69,7 +69,7 @@ public struct PanelStopContext: Equatable, Sendable {
     /// The foot: none, Save, or "Save without sending" and Send.
     public enum Foot: Equatable, Sendable { case none, save, send }
 
-    /// The rows the panel shows and the buttons of its add strip (`EditorRows`).
+    /// The rows the panel shows, and what is missing: a row of its own in a new event, else a button of the add strip (`EditorRows`).
     public var rows: [EditorRow]
     public var adds: [EditorRow] = []
     /// I may change the shared fields (title, time, guests, call, place, notes).
@@ -110,9 +110,9 @@ public enum PanelTabOrder {
 
     /// The stops in the order the panel shows them; the title row's menus come last, so that Tab wraps from them to the title.
     public static func stops(_ c: PanelStopContext) -> [PanelStop] {
-        var s = c.rows.flatMap { stops($0, c) } + c.adds.map(PanelStop.add)
+        var s = c.rows.flatMap { stops($0, c) } + c.adds.filter { !c.rows.contains($0) }.map(PanelStop.add)
         if c.hasMore { s.append(.more) }
-        if c.writable { s.append(.calendar) }
+        if c.writable && !c.rows.contains(.calendar) { s.append(.calendar) }
         switch c.foot {
         case .none: break
         case .save: s.append(.save)
@@ -122,7 +122,9 @@ public enum PanelTabOrder {
     }
 
     private static func stops(_ row: EditorRow, _ c: PanelStopContext) -> [PanelStop] {
+        if c.adds.contains(row) { return [.add(row)] }
         switch row {
+        case .calendar: return [.calendar]
         case .title: return c.canEdit ? [.title] : []
         case .when:
             guard c.canEdit else { return [] }

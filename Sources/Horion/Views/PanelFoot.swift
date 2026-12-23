@@ -11,6 +11,7 @@ struct PanelFoot: View {
 
     var body: some View {
         let isDraft = model.draft?.id == e.id
+        let offers = model.titleOffer != nil      // the line under the title has Return and Esc then
         HStack(spacing: 8) {
             if model.panelFoot(e) == .send {
                 HButton(title: "Save without sending", kind: .ghost) { model.activatePanelStop(.saveQuiet) }
@@ -20,9 +21,9 @@ struct PanelFoot: View {
                 HButton(title: isDraft ? "Send invite" : "Send update", kind: .primary, help: "\u{2318}\u{21A9}") { model.activatePanelStop(.save) }
                     .panelStop(.save, radius: Radius.control)
             } else {
-                HButton(title: "Discard", kind: .ghost, keys: ["esc"]) { model.throwAwayDraft() }.padding(.leading, -Space.m)
+                HButton(title: "Discard", kind: .ghost, keys: offers ? [] : ["esc"]) { model.throwAwayDraft() }.padding(.leading, -Space.m)
                 Spacer(minLength: 0)
-                HButton(title: "Save", kind: .primary, keys: ["\u{21A9}"]) { model.activatePanelStop(.save) }
+                HButton(title: "Save", kind: .primary, keys: offers ? [] : ["\u{21A9}"]) { model.activatePanelStop(.save) }
                     .panelStop(.save, radius: Radius.control)
             }
         }

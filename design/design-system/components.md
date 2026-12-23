@@ -27,6 +27,12 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 ## Floating surfaces (`.surface()`)
 `raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, bottom centre.
 
+## Event panel (`PanelDetailView`)
+- An event shows only the rows that hold a value. What is missing is one strip of 28 icon buttons under them; the word shows on hover or with the keyboard on it.
+- A new event names what is missing: a row each with icon and name in `fg3` (Video call, Place, Guests, Repeat, Notes), where the filled row will stand. No strip.
+- A new event has a row with the calendar's dot and name under the time when there is more than one calendar to choose from.
+- A day or time read from a new event's title is one line under it: 11 / `fg2`, "Tue 5 Nov, 13:00–14:00" and the Return keycap. Return or a click takes it, Esc refuses it. While it shows, Save and Discard have no keycaps. It never shows for a maybe.
+
 ## Dialogs (`SheetFrame`)
 24 left, right and at the bottom, 16 above the title row of 28. Buttons at the bottom right; the main one is last, red when it deletes. The x ends where the content ends.
 

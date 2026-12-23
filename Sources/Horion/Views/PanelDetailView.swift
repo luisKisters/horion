@@ -13,12 +13,16 @@ struct PanelDetailView: View {
 
     var body: some View {
         let canEdit = model.editorCanEdit(e)
-        let rows = EditorRows.rows(model.editorContext(e))
         let adds = model.panelAdds(e)
+        let rows = EditorRows.shown(model.editorContext(e))
+        let strip = adds.filter { !rows.contains($0) }
         VStack(alignment: .leading, spacing: PanelMetrics.rowGap) {
-            top(canEdit: canEdit)
-            ForEach(rows.filter { $0 != .title }, id: \.self) { row($0, canEdit: canEdit) }
-            if !adds.isEmpty { PanelAddStrip(adds: adds) }
+            top(canEdit: canEdit, rows: rows)
+            if let r = model.titleOffer { offer(r) }
+            ForEach(rows.filter { $0 != .title }, id: \.self) { r in
+                if adds.contains(r) { PanelEmptyRow(row: r) } else { row(r, canEdit: canEdit) }
+            }
+            if !strip.isEmpty { PanelAddStrip(adds: strip) }
         }
         .padding(.top, 8).padding(.horizontal, PanelMetrics.inset).padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -43,13 +47,15 @@ struct PanelDetailView: View {
 
     // MARK: Title
 
-    private func top(canEdit: Bool) -> some View {
-        HStack(spacing: PanelMetrics.gap) {
-            dot
+    private func top(canEdit: Bool, rows: [EditorRow]) -> some View {
+        HStack(alignment: .top, spacing: PanelMetrics.gap) {
+            dot(menu: !rows.contains(.calendar))
             Group {
                 if canEdit {
-                    TextField("", text: Binding(get: { model.selectedEvent?.title ?? "" }, set: { model.setSelectedTitle($0) }), prompt: nil)
+                    TextField("", text: Binding(get: { model.selectedEvent?.title ?? "" }, set: { model.setSelectedTitle($0) }), prompt: nil, axis: .vertical)
                         .textFieldStyle(.plain)
+                        // a sentence in a new event stays readable while its words are on offer
+                        .lineLimit(model.isDraftOpen ? 1...2 : 1...1)
                         .panelPlaceholder(model.isDraftOpen ? "New event" : "(No title)", when: e.title.isEmpty, font: .title15)
                         .focused($focus, equals: .title)
                         .onSubmit { submit() }
@@ -60,7 +66,8 @@ struct PanelDetailView: View {
                 }
             }
             .font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+            .padding(.vertical, (PanelMetrics.row - 20) / 2)      // the first line is level with the dot and the buttons
             HStack(spacing: 2) {
                 if !model.isWritable(e) { PanelIcon(name: .lock).padding(.trailing, 4).help("This calendar is read-only") }
                 if !model.panelMenuChoices(.more).isEmpty {
@@ -70,22 +77,45 @@ struct PanelDetailView: View {
                 }
                 PanelIconButton(icon: .x) { model.closePanel() }.help("Close  esc").accessibilityLabel("Close")
             }
+            .frame(height: PanelMetrics.row)
             .padding(.trailing, PanelMetrics.iconBleed)
         }
-        .frame(height: PanelMetrics.row)
     }
 
-    /// The event's colour; a click opens the calendar menu.
-    private var dot: some View {
-        let name = model.calendarInfo(e.calendarID)?.title ?? "Calendar"
-        return Button { model.openPanelMenu(.calendar) } label: {
-            Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
-                .frame(width: PanelMetrics.icon, height: PanelMetrics.row).contentShape(Rectangle())
+    /// The day and time read from the title ("Tue 5 Nov, 13:00–14:00"): Return or a click takes it, Esc or typing on leaves the title.
+    private func offer(_ r: TitleReading) -> some View {
+        let text = PanelText.offer(model.offered(r, e), repeats: r.when.repeats != nil, model.fmt)
+        return Button { model.takeTitleOffer() } label: {
+            HStack(spacing: 8) {
+                Text(text).font(.smallTab).foregroundStyle(Theme.fg2).lineLimit(2).multilineTextAlignment(.leading)
+                Keycap(text: "\u{21A9}")
+            }
+            .frame(minHeight: 20).contentShape(Rectangle())
+            .editorField(focused: false, editable: true)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Set to \(text)")
+        .padding(.leading, PanelMetrics.icon + PanelMetrics.gap)
+    }
+
+    private var calendarName: String { model.calendarInfo(e.calendarID)?.title ?? "Calendar" }
+
+    private var colorDot: some View { Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot) }
+
+    /// The event's colour; a click opens the calendar menu. `menu`: it is the menu's own control, there is no calendar row.
+    @ViewBuilder
+    private func dot(menu: Bool) -> some View {
+        let button = Button { model.openPanelMenu(.calendar) } label: {
+            colorDot.frame(width: PanelMetrics.icon, height: PanelMetrics.row).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!model.isWritable(e))
-        .help(name).accessibilityLabel("Calendar: \(name)")
-        .panelStop(.calendar, radius: Radius.small, inset: 2)
-        .panelMenuAnchor(.calendar)
+        .help(calendarName).accessibilityLabel("Calendar: \(calendarName)")
+        if menu { button.panelStop(.calendar, radius: Radius.small, inset: 2).panelMenuAnchor(.calendar) } else { button }
+    }
+
+    /// Where a new event goes: the calendar's dot and name.
+    private var calendarRow: some View {
+        EditorRowBox { colorDot } content: { PanelValueRow(text: calendarName, menu: .calendar, stop: .calendar) }
+            .accessibilityLabel("Calendar: \(calendarName)")
     }
 
     // MARK: Rows
@@ -94,6 +124,7 @@ struct PanelDetailView: View {
     private func row(_ r: EditorRow, canEdit: Bool) -> some View {
         switch r {
         case .title: EmptyView()
+        case .calendar: calendarRow
         case .when: EditorRowBox(icon: .clock) { when(canEdit: canEdit) }
         case .going: EditorRowBox(icon: .reply) { PanelGoingRow(e: e) }
         case .call: EditorRowBox(icon: .video) { PanelCallRow(e: e, canEdit: canEdit, focus: $focus) }

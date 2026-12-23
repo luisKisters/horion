@@ -15,6 +15,8 @@ public enum KeyState: Hashable, Sendable {
     case field(Caret)
     /// A new event that is not saved yet.
     case draft(Caret)
+    /// The title of a new event, with a day or time read from it on offer under it (`TitleReading`).
+    case offer
     case search
     /// A menu of the event panel, or the day list of the grid.
     case menu
@@ -28,7 +30,7 @@ public enum KeyState: Hashable, Sendable {
     case dragging
 
     public static let all: [KeyState] = [.rest, .cursor(onEvent: false), .cursor(onEvent: true), .event] + Caret.allCases.map { .field($0) }
-        + Caret.allCases.map { .draft($0) } + [.search, .menu, .calendars, .commandMenu(mode: false), .commandMenu(mode: true), .sheet, .dialog, .dragging]
+        + Caret.allCases.map { .draft($0) } + [.offer, .search, .menu, .calendars, .commandMenu(mode: false), .commandMenu(mode: true), .sheet, .dialog, .dragging]
 }
 
 /// The keys (and clicks in the grid) whose meaning depends on the state. Every other shortcut is in `ShortcutResolver`.
@@ -86,6 +88,7 @@ public enum KeyEffect: Equatable, Sendable {
     case closeEvent, editTitle, leaveField, moveField(Int)
     case nudge(dx: Int, dy: Int)
     case saveDraft, discardDraft, send
+    case takeOffer, dropOffer
     case endSearch, openResult, moveResult(Int)
     case closeMenu, paletteBack, closeOverlay, cancelDrag
 }
@@ -154,6 +157,15 @@ public enum KeyStates {
             case .optionUp, .optionDown: return caret == .block ? pass : (s, .nudge(dx: 0, dy: dy))
             case .optionLeft, .optionRight: return caret == .none ? (s, .nudge(dx: dx, dy: 0)) : pass
             default: return pass
+            }
+        case .offer:
+            switch k {
+            case .enter: return (.draft(.line), .takeOffer)
+            case .escape: return (.draft(.line), .dropOffer)
+            // every other key is the title's
+            default:
+                let title = next(.draft(.line), k)
+                return title.state == .draft(.line) ? (s, title.effect) : title
             }
         case .search:
             switch k {

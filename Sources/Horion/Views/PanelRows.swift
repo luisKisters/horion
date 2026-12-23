@@ -5,15 +5,37 @@ import HorionKit
 // The parts of the event panel's rows (`PanelDetailView`).
 
 /// A row: its icon in the icon column, its content from the text column to the right edge, 20 pt line boxes in a 28 pt row.
-struct EditorRowBox<Content: View>: View {
-    let icon: PanelIcon.Name
+struct EditorRowBox<Mark: View, Content: View>: View {
+    @ViewBuilder var mark: Mark
     @ViewBuilder var content: Content
     var body: some View {
         HStack(alignment: .top, spacing: PanelMetrics.gap) {
-            PanelIcon(name: icon, size: PanelMetrics.icon).frame(height: 20)
+            mark.frame(width: PanelMetrics.icon, height: 20)
             content.frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
         }
         .padding(.vertical, (PanelMetrics.row - 20) / 2)
+    }
+}
+
+extension EditorRowBox where Mark == PanelIcon {
+    init(icon: PanelIcon.Name, @ViewBuilder content: () -> Content) { self.init(mark: { PanelIcon(name: icon, size: PanelMetrics.icon) }, content: content) }
+}
+
+/// What a new event does not have yet: its icon and name, quiet, where the filled row will stand. The whole line is the button.
+struct PanelEmptyRow: View {
+    @Environment(AppModel.self) private var model
+    let row: EditorRow
+    var body: some View {
+        EditorRowBox(icon: PanelAddStrip.icon(row)) {
+            Button { model.addRow(row) } label: {
+                Text(row.name ?? "").foregroundStyle(Theme.fg3).lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle())
+                    .editorField(focused: false, editable: true)
+            }
+            .buttonStyle(.plain).accessibilityLabel(row.placeholder ?? "")
+            .panelStop(.add(row))
+            .modifier(AddMenuAnchor(row: row))
+        }
     }
 }
 
@@ -56,7 +78,7 @@ struct PanelAddStrip: View {
                     .onHover { if $0 { hovered = r } else if hovered == r { hovered = nil } }
                     .iconTip(tip(r), .bottomLeading)
                     .panelStop(.add(r), radius: Radius.small, inset: 0)
-                    .modifier(StripMenuAnchor(row: r))
+                    .modifier(AddMenuAnchor(row: r))
             }
         }
         .padding(.leading, -(PanelMetrics.row - PanelMetrics.icon) / 2)
@@ -76,7 +98,7 @@ struct PanelAddStrip: View {
 }
 
 /// The call and Repeat menus open from their add button while there is no row.
-private struct StripMenuAnchor: ViewModifier {
+private struct AddMenuAnchor: ViewModifier {
     let row: EditorRow
     func body(content: Content) -> some View {
         switch row {
