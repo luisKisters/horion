@@ -8,12 +8,12 @@ import HorionKit
 /// day once the arrows are in it (before that they move the caret); Page Up and Page Down move a month.
 extension AppModel {
     /// The menus that hang under a text field and follow its typing.
-    static let fieldPickers: Set<PanelMenu> = [.startTime, .endTime, .datePicker]
+    static let fieldPickers: Set<PanelMenu> = [.startTime, .endTime, .datePicker, .lastDay]
 
     func fieldPicker(_ f: PanelFocus) -> PanelMenu? {
         switch f {
         case .start: .startTime
-        case .end: .endTime
+        case .end: selectedEvent?.isAllDay == true ? .lastDay : .endTime
         case .date: .datePicker
         default: nil
         }
@@ -23,10 +23,9 @@ extension AppModel {
     func openFieldPicker(_ f: PanelFocus) {
         guard let m = fieldPicker(f), let e = selectedEvent, editorCanEdit(e) else { return }
         panelMenus.picking = false
-        if m == .datePicker {
-            guard !e.isAllDay || math.daysBetween(e.start, e.end) <= 1 else { return }
+        if m.isMonth {
             panelMenus.open = m
-            showPickDay(math.startOfDay(e.start))
+            showPickDay(m == .lastDay ? lastDay(e).day : math.startOfDay(e.start))
             return
         }
         guard !e.isAllDay else { return }
@@ -105,7 +104,7 @@ extension AppModel {
 
     /// A day clicked, or Return on the keyboard's day.
     func pickDate(_ d: Date) {
-        setSelectedDate(d)
+        if panelMenus.open != .lastDay { setSelectedDate(d) } else if !setSelectedLastDay(d) { return }
         closePanelMenu()
         panelMenus.picking = false
         panelMenus.pickTick += 1
@@ -140,7 +139,7 @@ extension AppModel {
     func fieldPickerTyped(_ f: PanelFocus, _ text: String) {
         guard let m = fieldPicker(f), panelMenus.open == m else { return }
         panelMenus.picking = false
-        if m == .datePicker {
+        if m.isMonth {
             if let e = selectedEvent, let d = PanelText.parseDay(text, now: now, event: e.start, math: math) { showPickDay(math.startOfDay(d)) }
             return
         }
@@ -154,7 +153,7 @@ extension AppModel {
         typealias R = ShortcutResolver
         guard !k.command && !k.control && !k.option else { return false }
         if k.keyCode == R.keyEscape { closePanelMenu(); panelMenus.picking = false; return true }
-        if m == .datePicker { return handleDatePickerKey(k) }
+        if m.isMonth { return handleDatePickerKey(k) }
         switch k.keyCode {
         case R.keyDown, R.keyUp:
             let d = k.keyCode == R.keyDown ? 1 : -1

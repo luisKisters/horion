@@ -141,21 +141,27 @@ struct PanelDetailView: View {
         }
     }
 
-    /// Date, start – end, length. The length (or "All day") opens the date's menu, which has the All day switch.
+    /// Date, start – end, length; first and last day of an all-day event. The length (or "All day") opens the date's menu, which has the All day switch.
     private func when(canEdit: Bool) -> some View {
-        let m = model.math
-        let days = model.isMultiDay(e) ? m.daysBetween(e.start, e.end) : 1
-        let dateText = days > 1 ? "\(PanelText.day(e.start, model.fmt)) \u{2013} \(PanelText.day(m.addDays(e.start, days - 1), model.fmt))" : PanelText.day(e.start, model.fmt)
+        let days = e.isAllDay ? model.math.daysBetween(e.start, e.end) : 1
         // A 12-hour clock's times do not fit beside the date: they get a line of their own.
         let two = !model.use24h && !e.isAllDay
         let lines = two ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: 0))
         return lines {
-            PanelCommitField(name: "Date", value: dateText, editable: canEdit && days == 1, focusKey: .date, focus: $focus,
+            PanelCommitField(name: e.isAllDay ? "First day" : "Date", value: PanelText.day(e.start, model.fmt), editable: canEdit, focusKey: .date, focus: $focus,
                              commit: { model.setSelectedDay($0) }, onReturn: submit,
                              onType: { model.fieldPickerTyped(.date, $0) }, resync: model.panelMenus.pickTick)
                 .panelStop(.date)
                 .panelMenuAnchor(.datePicker)
             HStack(spacing: 0) {
+                if e.isAllDay && (canEdit || days > 1) {
+                    Text("\u{2013}").foregroundStyle(Theme.fg3).padding(.trailing, 7)      // the first field ends 7 pt after its text
+                    PanelCommitField(name: "Last day", value: PanelText.day(model.lastDay(e).day, model.fmt), editable: canEdit, focusKey: .end, focus: $focus,
+                                     commit: { model.setSelectedLastDay($0) }, onReturn: submit,
+                                     onType: { model.fieldPickerTyped(.end, $0) }, resync: model.panelMenus.pickTick)
+                        .panelStop(.end)
+                        .panelMenuAnchor(.lastDay)
+                }
                 if !e.isAllDay {
                     time(e.start, .start, .startTime, canEdit: canEdit) { model.setSelectedStart($0); return true }.padding(.leading, two ? -Space.s : 2)
                     Text("\u{2013}").foregroundStyle(Theme.fg3).offset(x: canEdit ? 2 : 0)     // a field draws its text 2 to the right

@@ -10,7 +10,7 @@ enum SnapshotPanel {
     /// The other panel states: a new event, the recurring delete question, an event on a read-only calendar.
     static let states = ["create-event", "title-offer", "delete-recurring", "readonly-event", "call-link", "call-link-card", "repeat-custom-rule", "long-event"]
     /// The field pickers (`PanelPickers.swift`): the end time list with lengths.
-    static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
+    static let pickerStates = ["picker-start-time", "picker-end-time", "picker-date", "picker-last-day", "picker-zone", "picker-repeat", "guests-eventkit", "menu-availability", "menu-visibility", "menu-call-draft"]
 
     /// Puts the model into the named state. Returns false for names this area does not define.
     static func apply(_ state: String, _ m: AppModel) -> Bool {
@@ -113,6 +113,10 @@ enum SnapshotPanel {
         case "picker-repeat": open("wg"); m.openRepeatMenu(byKeyboard: true); m.panelMenus.highlight = "rep:until"
         case "picker-zone":
             open("wg"); m.setSelectedTimeZone("America/New_York"); m.openZonePicker(byKeyboard: true); m.zoneQueryChanged("eu")
+        case "picker-last-day":
+            // "Alex away": the last day of an all-day event of several days
+            let days = DateInterval(start: DemoDataV4.weekStart, end: m.math.addDays(DemoDataV4.weekStart, 7))
+            if let e = m.store.events(in: days).first(where: { $0.title == "Alex away" }) { m.select(eventID: e.id); m.panelMenus.stop = .end; m.openFieldPicker(.end) }
         case "picker-date":
             open("wg"); m.openFieldPicker(.date)
             if let d = m.panelMenus.pickDay { m.showPickDay(m.math.addDays(d, 9)); m.panelMenus.picking = true }

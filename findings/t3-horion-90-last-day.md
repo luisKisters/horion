@@ -1,0 +1,4 @@
+- 2026-12-23 | review | medium | agenda | a click on a trip that began last week would have moved the grid to that week | fixed: yes, it stays where the event is on screen, with a test
+- 2026-12-23 | review | medium | event panel | "fri" typed as the last day counted from today, not from the first day | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | days added to an event were dropped when All day was switched off again | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | after a typed first day and Tab the last day's month could open at the old day | fixed: yes, what was typed counts first, with a test

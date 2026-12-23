@@ -81,7 +81,7 @@ extension AppModel {
         case .places:
             return panelMenus.places.map { p in PanelMenuChoice(key: "menu:place:\(p.text)") { [weak self] in self?.pickPlace(p.text) } }
                 + [PanelMenuChoice(key: "menu:asis") { [weak self] in self.map { $0.pickPlace($0.panelMenus.placeQuery) } }]
-        case .guests, .startTime, .endTime, .datePicker:
+        case .guests, .startTime, .endTime, .datePicker, .lastDay:
             return []
         }
     }

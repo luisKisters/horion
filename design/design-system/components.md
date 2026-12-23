@@ -41,6 +41,7 @@ A brand's mark stands before the words (`mark`: Google, a call's logo), 16 high.
 - On a 12-hour clock the times stand on a line of their own under the date.
 - An event shows only the rows that hold a value. What is missing is one strip of 28 icon buttons under them; the word shows on hover or with the keyboard on it.
 - A new event names what is missing: a row each with icon and name in `fg3` (Video call, Place, Guests, Repeat, Notes), where the filled row will stand. No strip.
+- An all-day event shows its first and its last day, each with the small month under it. The first day moves the event, the last one changes its length.
 - A title wraps, up to five lines. Notes show as text with their links, never HTML tags. A lock beside the title says why an event cannot be changed.
 - Words, colour or reminders changed in one of a series: "Only this event changed" with "Change all". A change of time asks first.
 - A new event has a row with the calendar's dot and name under the time when there is more than one calendar to choose from.

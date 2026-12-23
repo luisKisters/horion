@@ -515,7 +515,9 @@ function agenda() {
   const evs = EVS.filter(e => e.d === TODAY && !e.allDay && e.e > NOW || (e.d === TODAY && !e.allDay && e.s > NOW)).sort((a, b) => a.s - b.s || (a.e - a.s) - (b.e - b.s));
   const now = evs.find(e => e.s <= NOW), next = evs.find(e => e.s > NOW), rest = evs.filter(e => e !== now && e !== next), row = e => agendaRow(fmt(e.s), mark(e), esc(e.t), '', false, !!e.call);
   const work = pal(CALS0.work.hex).mark;
-  return `<div style="padding-top:4px"><div class="lab">Now</div><div class="card"><div style="display:flex;gap:8px"><span class="dot" style="background:${mark(now)};margin-top:5px"></span><div><div class="m5">${esc(now.t)}</div><div class="s fg2">${fmt(now.s)}–${fmt(now.e)} <span style="color:var(--live);margin-left:3px">${now.e - NOW} min left</span></div></div></div></div>
+  const ad = EVS.filter(e => e.allDay && e.d <= TODAY && e.d + e.span > TODAY && myResp(e) !== 'no').sort((a, b) => a.span - b.span || (a.t < b.t ? -1 : 1));
+  const top = ad.length ? agendaRow('all day', mark(ad[0]), esc(ad[0].t), ad.length > 1 ? `<span class="fg2 m5" style="padding:0 4px">+${ad.length - 1}</span>` : '') + '<div style="height:12px"></div>' : '';
+  return `<div style="padding-top:4px">${top}<div class="lab">Now</div><div class="card"><div style="display:flex;gap:8px"><span class="dot" style="background:${mark(now)};margin-top:5px"></span><div><div class="m5">${esc(now.t)}</div><div class="s fg2">${fmt(now.s)}–${fmt(now.e)} <span style="color:var(--live);margin-left:3px">${now.e - NOW} min left</span></div></div></div></div>
     <div class="sec"><div class="lab">Next <span class="s fg3" style="line-height:24px">in ${dur(next.s - NOW)}</span></div>${row(next)}</div>
     <div class="sec"><div class="lab">Later</div>${rest.map(row).join('')}</div>
     <div class="sec"><div class="lab">Tomorrow</div>${agendaRow('08:00', work, 'Deep work')}${agendaRow('11:00', work, 'Client call')}${agendaRow('14:00', work, 'Team planning')}</div></div>`;
