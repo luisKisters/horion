@@ -13,7 +13,6 @@ if [ "${1:-}" != "--designr" ]; then
   exit 2
 fi
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 CONFIG="${CONFIG:-release}"
 swift build -c "$CONFIG" >/dev/null
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Horion"

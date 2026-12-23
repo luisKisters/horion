@@ -3,7 +3,7 @@
 # Use this instead of starting build/Horion.app/... by hand: a Horion outside the line runs at the same time as
 # builds and tours, and cua-check has to wait for it.
 #
-# Usage: scripts/app.sh [--build] <Horion flags>
+# Usage: scripts/app.sh [--build | --build-debug] <Horion flags>
 #   scripts/app.sh --build --walkthrough v4-d-3          build, then run one tour
 #   scripts/app.sh --snapshot week --out artifacts/tmp/week.png
 #   scripts/app.sh --demo                               the app on demo data; the line waits until it quits
@@ -11,7 +11,10 @@
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
-if [ "${1:-}" = "--build" ]; then shift; scripts/build-app.sh 2>&1 | tail -2; fi
+case "${1:-}" in
+  --build) shift; scripts/build-app.sh 2>&1 | tail -2 ;;
+  --build-debug) shift; scripts/build-app.sh --debug 2>&1 | tail -2 ;;
+esac
 BIN=build/Horion.app/Contents/MacOS/Horion
 [ -x "$BIN" ] || { echo "$BIN not found: run scripts/app.sh --build ..."; exit 1; }
 exec perl -e 'alarm shift; exec @ARGV' 900 "$BIN" "$@"
