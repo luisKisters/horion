@@ -29,7 +29,8 @@ public struct SeriesShift: Sendable {
         var lines = rules, start = from, skip: [Date] = []
         /// Where an event of the old rule is now.
         var moved = { (d: Date) in d }
-        if Civil.math.daysBetween(day(old.start, old.isAllDay), to) != 0 {
+        let sameDay = Civil.math.daysBetween(day(old.start, old.isAllDay), to) == 0
+        if !sameDay {
             let place = day(place, allDay)
             start = Civil.math.addDays(from, Civil.math.daysBetween(place, to))
             let at = rules.indices.filter { rules[$0].hasPrefix("RRULE:") }
@@ -38,9 +39,9 @@ public struct SeriesShift: Sendable {
                 guard let r = RulePattern(rules[i], first: from)?.moved(from: place, to: to, zone: zone) else { throw CannotMove() }
                 lines[i] = r.line; start = r.first; skip = r.skip; moved = r.moved
             }
-        } else if first == nil { return (new.start, new.end, rules, []) }
+        }
         // by the wall clock: seconds would put it an hour off, or on another day, when the clocks changed in between
-        let minutes = own.minutesSinceMidnight(new.start), later = minutes - own.minutesSinceMidnight(old.start)
+        let minutes = own.minutesSinceMidnight(new.start), later = minutes - own.minutesSinceMidnight(first == nil ? self.place : old.start)
         func time(_ day: Date, like d: Date?) -> Date {
             if new.isAllDay { return math.keepingDay(day, from: Civil.math) }
             guard let d, !allDay, !old.isAllDay else { return own.date(on: own.keepingDay(day, from: Civil.math), minutes: minutes) }
@@ -53,6 +54,7 @@ public struct SeriesShift: Sendable {
                 lines[i] = exdate(dates.map { time(moved(day($0, allDay)), like: $0) })
             }
         }
+        if first == nil && sameDay { return (new.start, new.end, lines, []) }
         let s = time(start, like: first), extra = skip.map { time($0, like: nil) }
         let end = new.isAllDay ? math.addDays(s, math.daysBetween(new.start, new.end)) : s.addingTimeInterval(new.end.timeIntervalSince(new.start))
         return (s, end, lines, extra)

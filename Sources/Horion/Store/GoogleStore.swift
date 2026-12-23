@@ -48,10 +48,12 @@ final class GoogleStore: CalendarStore {
     /// The account was removed: answers still on the way change nothing and write no cache.
     var isClosed = false
     /// Our id of an event created here, by "calendar/google id": the id the editor already holds stays the event's id.
-    private(set) var aliases: [String: String] = [:]
+    var aliases: [String: String] = [:]
     /// Gets nil once Google took a write, or the reason why not (`send`).
     typealias Report = @MainActor (String?) -> Void
     var queue = GoogleWriteQueue()
+    /// Series with a new time that no round has brought yet, by "<calendar>/<main event id>", and what waits for a round (`GoogleSettling`).
+    var settling: [String: Settling] = [:], rounds = 0, afterRound: [(round: Int, cal: String, work: @MainActor () -> Void)] = []
     /// Our writes that landed while a sync round ran: the round read the server before them, so they are applied again on top.
     private var writesDuringSync: [(cal: String, gid: String, event: GEvent?)] = []
     /// The rules of series whose main event was read (`loadRecurrence`), by "<calendar>/<main event id>": instances do not carry it.
@@ -93,7 +95,7 @@ final class GoogleStore: CalendarStore {
     /// A calendar that fails keeps what it had; the others still sync.
     func sync() {
         guard !isSyncing, !isClosed else { return }
-        isSyncing = true
+        isSyncing = true; rounds += 1
         syncStarted = .now
         Log.notice(.sync, "google round start", .id(accountID))
         writesDuringSync = []
@@ -149,6 +151,7 @@ final class GoogleStore: CalendarStore {
                 let full = next.mapValues(\.fullAt) != s.syncs.mapValues(\.fullAt)
                 s.calendars = res.calendars
                 s.syncs = next
+                let free = s.roundIsIn { c in res.syncs[c] != nil || !res.calendars.contains { $0.id == c } }
                 s.checkComplete(refused: res.refused)
                 // a series whose occurrences changed may have a new rule (changed elsewhere): its main event is read again
                 for key in changedSeries where s.seriesRules[key] != nil { s.readRule(key) }
@@ -156,8 +159,9 @@ final class GoogleStore: CalendarStore {
                 s.lastError = res.errors.isEmpty ? nil : res.offline ? s.syncReason(URLError(.notConnectedToInternet)) : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
                 // most rounds bring nothing: then nothing is mapped, written or drawn again
                 if news { s.rebuild() }
+                if free { s.sendWaiting() }
                 if news || full { s.saveCache() }
-                if news || status != (false, s.lastError, false) { s.onChange?() }
+                if news || free || status != (false, s.lastError, false) { s.onChange?() }
                 s.olderAfterRound(full: full)
             case .failure(let e):
                 Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
@@ -181,8 +185,9 @@ final class GoogleStore: CalendarStore {
 
     /// Runs one request in the background; `done` gets the answer on the main actor. After a failure the event is as Google has it.
     /// `key`: the event or its series at Google: `GoogleWriteQueue`. `shows`: the local copies of this
-    /// write, kept over rebuilds until its answer. `report`: told how it went, instead of `onError`.
-    func run<T: Sendable>(_ work: @escaping @Sendable () async throws -> T, on key: String? = nil, shows: [String: CalendarEvent?] = [:], report: Report? = nil,
+    /// write, kept over rebuilds until its answer. `report`: told how it went, instead of `onError`. `settles`: a series that gets
+    /// another time (`settle`); then `shows` stay until a round brings it.
+    func run<T: Sendable>(_ work: @escaping @Sendable () async throws -> T, on key: String? = nil, shows: [String: CalendarEvent?] = [:], settles: String? = nil, report: Report? = nil,
                                   done: @escaping @MainActor (T) -> Void, failed: @escaping @MainActor () -> Void) {
         inFlight += 1
         let token = queue.begin(shows), last = queue.before(key)
@@ -195,7 +200,7 @@ final class GoogleStore: CalendarStore {
             do { r = .success(try await work()) } catch { r = .failure(error) }
             Self.runLoopDeliverOrCustom(self) { s in
                 s.inFlight -= 1
-                s.queue.end(token, shows.keys, on: key)
+                s.ended(token, shows.keys, on: key, settles: settles, taken: (try? r.get()) != nil)
                 for line in log.lines(after: before) { s.onRequest?(line) }
                 guard !s.isClosed else {
                     report?("\(s.email) was removed")
@@ -286,7 +291,7 @@ final class GoogleStore: CalendarStore {
     }
 
     /// What waited for the write before it: the first step of every event that is free now.
-    private func sendWaiting() {
+    func sendWaiting() {
         while let (id, steps) = queue.takeReady() {
             rebuild()       // as it is without them
             guard let now = list[id] else { for w in steps { w.report?("This event is no longer in your calendar") }; continue }
@@ -311,7 +316,7 @@ final class GoogleStore: CalendarStore {
         // onto the event as it is now: what others changed since the edit began stays
         let event = base.map { edited.rebased(from: $0, onto: current) } ?? edited, old = current
         Log.notice(.store, "google update", .id(event.id), .span(span), .flag("notify", notify))
-        if queue.mustWait(event, old: old, span: span) {      // a key held down is two or three requests, not sixty
+        if queue.mustWait(event, old: old, span: span) || span != .all && isMoved(event.id) {      // a key held down is two or three requests, not sixty
             guard googleCalendar(event.calendarID) != nil else { throw NotGoogle() }
             if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
             local(event)
@@ -387,7 +392,7 @@ final class GoogleStore: CalendarStore {
             // Google did not take it: the rule shown is the one before, unless a later change or read set it since
             failed = { [weak self] in if self?.ruleVersions[key] == version { self?.seriesRules[key] = was } }
         }
-        let shift = SeriesShift(old: old, new: event, place: place(ref) ?? old.start, math: CalendarMath(timeZone: zone))
+        let shift = SeriesShift(old: old, new: event, place: isMoved(event.id) ? old.start : place(ref) ?? old.start, math: CalendarMath(timeZone: zone))
         let meet = event.conferencing == GoogleMapping.newMeetLink && old.conferencing != event.conferencing
         guard var body = GoogleMapping.patch(old: old, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept) else { report?(nil); return event }
         if span == .this || old.seriesID == nil {
@@ -398,8 +403,10 @@ final class GoogleStore: CalendarStore {
             if body.recurrence != nil { scheduleResync() }
         } else if span == .future {
             // this and following: a new series from this occurrence with the change, then the old one ends the second before it
-            let master = series ?? ref.gid, change = body, (cut, calZone) = cutoff(old, ref)
-            changeSeries(cal, master, was: old, shows: shows, report: report, done: ruleTaken, failed: failed) { before in
+            let master = series ?? ref.gid, change = body, (cut, calZone) = cutoff(old, ref), from = place(ref) ?? old.start
+            let days = occurrences(master, cal).filter { $0.id == event.id || (list.refs[$0.id].flatMap(place) ?? $0.start) >= from }
+            let settles = settle(cal, master, into: GoogleMapping.splitID(master, at: cut), days: days, old: old, new: event, all: false)
+            changeSeries(cal, master, was: old, shows: shows, settles: settles, report: report, done: ruleTaken, failed: failed) { before in
                 before.made = GoogleMapping.splitID(master, at: cut)
                 _ = try await api.split(cal, series: master, at: cut, change: change, shift: shift, defaults: defaults, zone: calZone, notify: notify)
             }
@@ -409,7 +416,8 @@ final class GoogleStore: CalendarStore {
             let timesChanged = body.start != nil
             body.start = nil; body.end = nil
             let patch = body
-            changeSeries(cal, master, was: old, shows: shows, report: report, done: ruleTaken, failed: failed) { _ in
+            let settles = timesChanged ? settle(cal, master, into: master, days: occurrences(master, cal), old: old, new: event, all: true) : nil
+            changeSeries(cal, master, was: old, shows: shows, settles: settles, report: report, done: ruleTaken, failed: failed) { _ in
                 var p = patch
                 if timesChanged || p.reminders != nil {
                     let m = try await api.get(calendarID: cal, eventID: master)
@@ -430,8 +438,8 @@ final class GoogleStore: CalendarStore {
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         seriesChange = nil
         Log.notice(.store, "google delete", .id(event.id), .span(span), .flag("notify", notify))
-        if queue.isHeld(event.id) {
-            let gone = list.all.filter { $0.id == event.id || span != .this && $0.seriesID != nil && $0.seriesID == event.seriesID && (span == .all || $0.start >= event.start) }.map(\.id)
+        if queue.isHeld(event.id) || span != .all && isMoved(event.id) {
+            let gone = list.all.filter { span.covers($0, of: event) }.map(\.id)
             queue.holdDelete(event, span: span, notify: notify, hides: gone)
             if span != .this { seriesChange = UUID(); waitingDeletes[event.id] = seriesChange }
             dropLocal(Set(gone))
@@ -486,5 +494,5 @@ final class GoogleStore: CalendarStore {
     private var tracked = 0
 
     /// Our own requests still on the way (writes), not a sync round or the People read: quit waits for them.
-    var isWriting: Bool { inFlight > tracked + (isSyncing ? 1 : 0) }
+    var isWriting: Bool { inFlight > tracked + (isSyncing ? 1 : 0) || queue.hasWaiting }
 }

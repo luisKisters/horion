@@ -101,7 +101,11 @@ final class EditSession {
         rememberSeries(e, moves ? nil : store.seriesChange)      // another calendar has its own undo
         // the id of an event of this Mac holds its start; a change to a whole series says nothing about this occurrence's new id
         if span != .all { renamed(e.id, to: saved.id) }
-        if let old { undoStack.push(.updated(old: old, new: saved)) }
+        if var old {
+            // a whole series in another calendar: a store may return its first event, and undo changes only the calendar
+            if moves { (old.start, old.end, old.isAllDay) = (saved.start, saved.end, saved.isAllDay) }
+            undoStack.push(.updated(old: old, new: saved))
+        }
         return saved
     }
 

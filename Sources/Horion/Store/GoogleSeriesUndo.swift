@@ -32,13 +32,13 @@ extension GoogleStore {
     }
 
     /// "All events" or "This and following": `work` writes the change. `was`: the occurrence it was made on, before it.
-    func changeSeries(_ cal: String, _ master: String, was: CalendarEvent, shows: [String: CalendarEvent?], report: Report?, done: @escaping @MainActor () -> Void,
+    func changeSeries(_ cal: String, _ master: String, was: CalendarEvent, shows: [String: CalendarEvent?], settles: String? = nil, report: Report?, done: @escaping @MainActor () -> Void,
                       failed: @escaping @MainActor () -> Void, _ work: @escaping @Sendable (SeriesBefore) async throws -> Void) {
         let api = api, before = remember(cal, master, occurrences(master, cal).map { $0.id == was.id ? was : $0 }).before
         run({
             await api.keep(before, cal, master)
             try await before.write { try await work(before) }
-        }, on: master, shows: shows, report: report, done: { [weak self] in done(); self?.scheduleResync() }, failed: failed)
+        }, on: master, shows: shows, settles: settles, report: report, done: { [weak self] in done(); self?.scheduleResync() }, failed: failed)
     }
 
     func undoSeries(_ id: UUID) -> Bool {

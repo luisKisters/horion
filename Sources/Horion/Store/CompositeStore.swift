@@ -107,6 +107,7 @@ final class CompositeStore: CalendarStore {
 
     func canSendUpdates(calendarID: String) -> Bool { owner(calendarID).canSendUpdates(calendarID: calendarID) }
     func canRespond(calendarID: String) -> Bool { owner(calendarID).canRespond(calendarID: calendarID) }
+    func canMove(from: String, to: String) -> Bool { owner(from) === owner(to) }
     func canEditParticipants(calendarID: String) -> Bool { owner(calendarID).canEditParticipants(calendarID: calendarID) }
     func canCreateMeetLinks(calendarID: String) -> Bool { owner(calendarID).canCreateMeetLinks(calendarID: calendarID) }
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { owner(calendarID).defaultReminders(calendarID: calendarID, allDay: allDay) }

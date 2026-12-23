@@ -59,6 +59,8 @@ protocol CalendarStore: AnyObject {
     /// The capabilities above for one calendar: a `CompositeStore` mixes EventKit (no) and Google (yes) calendars.
     func canSendUpdates(calendarID: String) -> Bool
     func canRespond(calendarID: String) -> Bool
+    /// An event of the first calendar can move to the second: not from one account's store to another's.
+    func canMove(from: String, to: String) -> Bool
     func canEditParticipants(calendarID: String) -> Bool
     /// Google makes a new Meet link (`conferenceData.createRequest`); the demo makes one up.
     func canCreateMeetLinks(calendarID: String) -> Bool
@@ -90,6 +92,7 @@ extension CalendarStore {
     }
     func canSendUpdates(calendarID: String) -> Bool { canSendUpdates }
     func canRespond(calendarID: String) -> Bool { canRespond }
+    func canMove(from: String, to: String) -> Bool { true }
     func canEditParticipants(calendarID: String) -> Bool { canEditParticipants }
     func canCreateMeetLinks(calendarID: String) -> Bool { isDemo }
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { allDay ? [] : [10] }

@@ -88,7 +88,7 @@ extension AppModel {
 
     /// Not to a calendar that would drop the event's guests or its new Meet link (macOS Calendar takes neither).
     private func canMove(_ e: CalendarEvent, to c: CalendarInfo) -> Bool {
-        c.isWritable && (c.id == e.calendarID
+        c.isWritable && (isDraftOpen || store.canMove(from: e.calendarID, to: c.id)) && (c.id == e.calendarID
             || (!EditorRows.hasGuests(e) || store.canEditParticipants(calendarID: c.id) || !store.canEditParticipants(calendarID: e.calendarID))
             && (!edits.newMeet.contains(e.id) || store.canCreateMeetLinks(calendarID: c.id)))
     }

@@ -252,6 +252,7 @@ final class EventKitStore: CalendarStore {
         seriesChange = nil
         guard let ek = ekEvent(edited.id) else { throw EventGone() }
         let event = base.map { edited.rebased(from: $0, onto: convert(ek)) } ?? edited
+        if event.calendarID != ek.calendar?.calendarIdentifier, store.calendar(withIdentifier: event.calendarID)?.allowsContentModifications != true { throw NoSuchCalendar() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             let sure = remember(event, was: convert(ek), master)
             let skip = try apply(event, to: master, series: ek, first: convert(master).start)
@@ -345,7 +346,8 @@ final class EventKitStore: CalendarStore {
         let old = convert(one), allDay = ek.isAllDay, zone = ek.timeZone ?? TimeZone(identifier: e.timeZoneID) ?? math.timeZone
         let place = one.occurrenceDate.map { allDay ? math.startOfDay($0) : $0 }
         let shift = SeriesShift(old: old, new: e, place: place, math: math)
-        var e = e
+        // only what was edited: a day with words of its own does not give them to the others
+        var e = e.rebased(from: old, onto: convert(ek))
         // the series' own rule: an occurrence that was moved alone may have none
         let rule = convert(ek).recurrence, same = old.recurrence == e.recurrence
         if same { e.recurrence = rule }
@@ -399,6 +401,8 @@ final class EventKitStore: CalendarStore {
 
 /// The event is no longer in EventKit (deleted or moved somewhere else).
 private struct EventGone: LocalizedError { var errorDescription: String? { "This event is no longer in your calendar" } }
+
+private struct NoSuchCalendar: LocalizedError { var errorDescription: String? { "The event cannot move to that calendar" } }
 
 /// One delete the grid already shows.
 private struct DeleteRecord {
