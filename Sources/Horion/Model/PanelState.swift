@@ -13,6 +13,8 @@ struct PanelState: Equatable {
     var titleTyped = false
     /// The day and time that Esc refused: not offered again while the title still says the same.
     var droppedOffer: TitleReading.When?
+    /// The open occurrence of a series as it was before its words, colour or reminders were changed (`commitWords`).
+    var seriesBase: CalendarEvent?
     /// The focused button of the two dialogs about guests (`PanelGuestMail`).
     var guestChoice = GuestChoice.quiet
     /// The new event waits for its guests' answer: when the question goes, the event comes back.
@@ -210,8 +212,8 @@ extension AppModel {
 
     func addGuest(_ name: String) {
         let v = name.trimmingCharacters(in: .whitespaces)
-        guard !v.isEmpty else { return }
-        updateSelected { $0.addGuest(v) }
+        guard let new = Attendee.parse(v) else { return }
+        updateSelected { e in if new.email.isEmpty || !e.attendees.contains(where: { $0.email.lowercased() == new.email.lowercased() }) { e.attendees.append(new) } }
     }
 
     /// The demo store makes up a Meet link and Google makes a real one; EventKit calendars take a pasted one (`setVideoLink`).

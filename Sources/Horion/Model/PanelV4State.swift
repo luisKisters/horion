@@ -218,7 +218,21 @@ extension AppModel {
     func setSelectedTitle(_ t: String) { updateSelected { $0.title = t.components(separatedBy: .newlines).joined(separator: " ") } }
 
     /// The notes as typed: Google's Meet block stays at the end, hidden.
-    func setSelectedNotes(_ text: String) { updateSelected { $0.notes = MeetNotes.replacingVisible(in: $0.notes, with: text) } }
+    func setSelectedNotes(_ text: String) {
+        // the field also says what it shows when nothing was typed: HTML notes stay as they are then
+        updateSelected { if MeetNotes.visible($0.notes).text != text { $0.notes = MeetNotes.replacingVisible(in: $0.notes, with: text) } }
+    }
+
+    /// A link in the notes.
+    func openLink(_ url: URL) {
+        if opensOutside && !options.noOpenLinks { NSWorkspace.shared.open(url) } else { showToast("Opens \(url.host() ?? "Mail")") }
+    }
+
+    /// Why the shared fields do not change; nil when they do.
+    func lockedReason(_ e: CalendarEvent) -> String? {
+        if !isWritable(e) { return "This calendar is read-only" }
+        return editorCanEdit(e) ? nil : "Only \(e.organizer.map { displayed($0).label } ?? "the organiser") can change this event"
+    }
 
     func toggleReminder(_ m: Int) { updateSelected { $0.reminders = Reminders.toggled($0.reminders, m) } }
 

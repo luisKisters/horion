@@ -55,13 +55,14 @@ struct PanelParticipants: View {
         let focused = focus.wrappedValue == .guest
         return TextField("", text: Binding(get: { model.panelMenus.guestQuery }, set: { model.guestQueryChanged($0) }), prompt: nil)
             .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg)
+            .accessibilityLabel("Add a guest")
             .panelPlaceholder("Name or email", when: model.panelMenus.guestQuery.isEmpty)
             .focused(focus, equals: .guest)
             .onSubmit {
                 let q = model.panelMenus.guestQuery.trimmingCharacters(in: .whitespaces)
                 if q.isEmpty && model.highlightedGuest == nil { model.movePanelStop(1); return }
                 if let t = model.highlightedGuest ?? model.guestSuggestions(q).first { model.addGuest(t) }
-                else { model.addGuest(q); model.panelMenus.guestQuery = ""; model.closePanelMenu() }
+                else if model.inviteTyped(q) { model.panelMenus.guestQuery = ""; model.closePanelMenu() }
                 after(0.02) { focus.wrappedValue = .guest }
             }
             .frame(minHeight: 20)
@@ -83,6 +84,7 @@ struct GuestRow: View {
     /// Remove, or put back when `gone`.
     var action: (() -> Void)?
     @State private var hover = false
+    private var actionName: String { gone ? "Keep this guest" : "Remove" }
 
     var body: some View {
         // the name from Contacts or Google when the event has none (display only: the stored guest keeps its bare address)
@@ -93,7 +95,7 @@ struct GuestRow: View {
             if gone || added { UnsentDot(removed: gone) }
             if hover {
                 if !gone && !a.email.isEmpty { small(.copy, "Copy address") { model.copyGuestAddress(a) } }
-                if let action { small(gone ? .history : .x, gone ? "Keep this guest" : "Remove", action) }
+                if let action { small(gone ? .history : .x, actionName, action) }
             }
             if !gone { ReplyMark(status: a.isOrganizer ? .confirmed : a.status) }
         }
@@ -103,6 +105,12 @@ struct GuestRow: View {
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([shown.label, gone ? "removed" : PanelText.replyName(a.isOrganizer ? .confirmed : a.status), EditorRows.role(a)].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityActions {
+            if !gone && !a.email.isEmpty { Button("Copy address") { model.copyGuestAddress(a) } }
+            if let action { Button(actionName, action: action) }
+        }
         .help([shown.name == nil ? "" : a.email, EditorRows.role(a)].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 
@@ -135,8 +143,8 @@ struct NoGuestsCard: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("No guests on macOS Calendar").font(.textMedium).foregroundStyle(Theme.fg)
-            Text("Apple\u{2019}s calendar API can\u{2019}t send invitations. Move the event to a Google calendar to invite people.")
+            Text("This calendar can\u{2019}t invite guests").font(.textMedium).foregroundStyle(Theme.fg)
+            Text("Horion invites people from Google calendars. Move the event to one, or connect a Google account.")
                 .font(.small).foregroundStyle(Theme.fg3).fixedSize(horizontal: false, vertical: true)
             Button { model.openAccountsForGuests() } label: {
                 Text("Open Settings").font(.smallMedium).foregroundStyle(Theme.fg)

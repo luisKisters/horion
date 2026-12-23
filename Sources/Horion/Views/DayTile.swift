@@ -61,7 +61,7 @@ struct DayTile: View {
                        fmt: model.fmt, today: model.isTinted(day), firstOfMonth: math.day(day) == 1).equatable()
                 // A day that is still being read comes in softly.
                 .opacity(loaded ? 1 : 0).animation(Motion.fast, value: loaded)
-                .eventElements(drawn.events.map { ($0.id, $0.event, g.rect(for: $0)) }, fmt: model.fmt, selected: model.selectedEventID) { model.select(eventID: $0) }
+                .eventElements(drawn.events.map { ($0.id, $0.event, g.rect(for: $0)) }, fmt: model.fmt, selected: model.selectedEventID, draft: model.draft?.id) { model.select(eventID: $0) }
             if !laid.mates.isEmpty { TeammateLayer(mates: laid.mates, g: g) }
             if let ghost = drawn.ghost { GhostPicture(ghost: ghost, style: ghostStyle(ghost), g: g, fmt: model.fmt) }
             if today { NowLine(g: g, dark: dark) }

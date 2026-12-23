@@ -74,6 +74,8 @@ struct PanelShake: GeometryEffect {
 /// an accepted one is replaced by the model's text ("930" becomes "09:30").
 struct PanelCommitField: View {
     @Environment(AppModel.self) private var model
+    /// For VoiceOver.
+    let name: String
     let value: String
     var placeholder: String?
     var centered = false
@@ -107,6 +109,7 @@ struct PanelCommitField: View {
                     TextField("", text: $text)
                         .textFieldStyle(.plain).font(font).foregroundStyle(Theme.fg)
                         .multilineTextAlignment(centered ? .center : .leading)
+                        .accessibilityLabel(name)
                         .focused(focus, equals: focusKey)
                         .onSubmit { apply(); onReturn() }
                         .panelPlaceholder(placeholder ?? "", when: placeholder != nil && text.isEmpty)

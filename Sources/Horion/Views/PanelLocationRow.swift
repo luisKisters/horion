@@ -12,7 +12,7 @@ struct PanelLocationRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             TextField("", text: Binding(get: { model.event(id: e.id)?.location ?? e.location }, set: { if model.selectedEventID == e.id { model.setLocationText($0) } }), axis: .vertical)
-                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...3)
+                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...3).accessibilityLabel("Place")
                 .panelPlaceholder(EditorRow.location.placeholder!, when: e.location.isEmpty)
                 .focused(focus, equals: .place).disabled(!canEdit)
                 .onSubmit { if model.panelMenus.open == .places { model.pickHighlighted(.places) } else { model.movePanelStop(1) } }

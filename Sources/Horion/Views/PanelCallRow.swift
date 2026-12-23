@@ -100,7 +100,7 @@ struct LinkField: View {
     var body: some View {
         let focused = focus.wrappedValue == .video
         TextField("", text: $text, prompt: nil)
-            .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
+            .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1).accessibilityLabel("Meeting link")
             .focused(focus, equals: .video).disabled(!editable)
             .onSubmit { apply(); model.movePanelStop(1) }
             .panelPlaceholder(placeholder, when: text.isEmpty)

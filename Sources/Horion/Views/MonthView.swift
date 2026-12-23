@@ -232,7 +232,7 @@ private struct MonthRow: View {
                      hover: lay.drag != nil ? nil : hover ?? preview.flatMap { id in lay.items.firstIndex { $0.event?.id == id } }, dark: dark, today: math.startOfDay(model.now),
                      math: math, fmt: model.fmt).equatable()
             .frame(width: size.width, height: size.height)
-            .monthElements(lay.items, fmt: model.fmt, selected: model.selectedEventID) { model.openMonthItem($0) }
+            .monthElements(lay.items, fmt: model.fmt, selected: model.selectedEventID, draft: model.draft?.id) { model.openMonthItem($0) }
             .overlay(alignment: .topLeading) { MonthCursorView(week: start, cell: CGSize(width: lay.cellWidth, height: size.height)) }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
