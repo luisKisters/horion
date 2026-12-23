@@ -230,6 +230,7 @@ private struct GridGestureLayer: View {
                     down = false
                     model.gridMouseUp(v.location)
                 })
+            .overlay(RightClickMenu { model.gridMenu(at: $0) })
             .onContinuousHover { phase in
                 let pointer = model.gridState.pointer
                 switch phase {

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HorionKit
 
 /// Geometry of the time grid content (x = 0 at the first day column's left edge, y = 0 at the top of the canvas, 00:00 is `pad` below it).
@@ -111,7 +111,7 @@ extension AppModel {
         }
     }
 
-    func gridMouseDragged(_ p: CGPoint) {
+    func gridMouseDragged(_ p: CGPoint, option: Bool = NSEvent.modifierFlags.contains(.option)) {
         guard var pr = press else { return }
         if !pr.dragging {
             guard hypot(p.x - pr.origin.x, p.y - pr.origin.y) >= 4 else { return }
@@ -147,13 +147,14 @@ extension AppModel {
                 let segment = min(e - s, 1440)
                 let start = max(0, min(1440 - segment, Int(((m - pr.grabMinutes) / Double(snap)).rounded()) * snap))
                 let end = min(1440, max(start + segment, start - into + full))
-                dragPreview = DragPreview(kind: .move, eventID: id, dayIndex: day, startMinute: start, endMinute: end)
+                dragPreview = DragPreview(kind: .move, eventID: id, dayIndex: day, startMinute: start, endMinute: end, copies: option)
+                (option ? NSCursor.dragCopy : .arrow).set()
                 gridState.pointer.minute = start
             }
         }
     }
 
-    func gridMouseUp(_ p: CGPoint) {
+    func gridMouseUp(_ p: CGPoint, option: Bool = NSEvent.modifierFlags.contains(.option)) {
         defer { press = nil; dragPreview = nil; gridState.pointer.minute = nil }
         guard let pr = press else { return }
         let now = ProcessInfo.processInfo.systemUptime
@@ -200,6 +201,7 @@ extension AppModel {
             } else if prev.endMinute != e0 {
                 e.end = math.date(on: day, minutes: prev.endMinute)
             }
+            if prev.kind == .move && option { makeCopy(of: old, at: e.start, verb: "Copied"); return }
             if e.start != old.start || e.end != old.end {
                 // an event with guests (Google): the new time waits with the editor's other unsent changes
                 if holdUnsent(before: old, after: e) { return }
@@ -213,11 +215,11 @@ extension AppModel {
     /// The ghost carries the times it will be saved with, so it lays out exactly as the saved event will (short or not, replies).
     func gridPreviewLayout() -> (events: [PlacedEvent], preview: PlacedEvent?) {
         guard let pv = dragPreview, layout.timed.indices.contains(pv.dayIndex) else { return (flatTimed, nil) }
-        let moving = pv.kind == .create ? nil : pv.eventID
+        let source = pv.kind == .create ? nil : pv.eventID, moving = pv.copies ? nil : source
         var touched: Set<Int> = [pv.dayIndex]
         if let id = moving { for p in flatTimed where p.event.id == id { touched.insert(p.dayIndex) } }
         let day0 = visibleDays[pv.dayIndex]
-        var e = moving.flatMap { event(id: $0) } ?? CalendarEvent(id: "", calendarID: "", title: "", start: day0, end: day0)
+        var e = source.flatMap { event(id: $0) } ?? CalendarEvent(id: "", calendarID: "", title: "", start: day0, end: day0)
         if pv.kind != .move {
             // A new block or a resized one: its length is the preview's.
             e.start = math.date(on: day0, minutes: pv.startMinute)

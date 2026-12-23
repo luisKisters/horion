@@ -82,6 +82,8 @@ Change these in Settings → Shortcuts.
 | `↩` | New event, edit title (a new event at the cursor; the title of the open event) |
 | `⌥↑` `⌥↓` | Move by 15 minutes |
 | `⌥←` `⌥→` | Move by a day |
+| `⌘D` | Duplicate |
+| `⌘C` `⌘X` `⌘V` | Copy, cut, paste |
 | `⌫` | Delete |
 | `⌘Z` | Undo |
 

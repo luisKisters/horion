@@ -5,7 +5,7 @@ import HorionKit
 /// Snapshot states of the SERVICES area (v4 Phase 8) on the v4 fixture: Settings → Contacts and Settings → Accounts.
 @MainActor
 enum SnapshotServices {
-    static let states = ["v4-contacts", "v4-settings-accounts", "settings-shortcuts", "invitations", "signed-out", "sync-behind"] + onboarding
+    static let states = ["v4-contacts", "v4-settings-accounts", "settings-shortcuts", "invitations", "signed-out", "sync-behind", "duplicate"] + onboarding
     static let onboarding = ["onboarding", "onboarding-found", "onboarding-waiting", "onboarding-problem", "onboarding-ready"]
     /// States that need the demo Google account (a `CompositeStore`).
     static let googleStates: Set<String> = Set(["v4-settings-accounts", "invitations", "signed-out", "sync-behind"] + onboarding)
@@ -47,6 +47,9 @@ enum SnapshotServices {
             s?.sync()
             let until = Date().addingTimeInterval(4)
             while Date() < until, s?.needsReconnect == false { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        case "duplicate":
+            if let e = m.store.searchCorpus(around: m.now).first(where: { $0.title == "Flat dinner" }) { m.duplicateEvent(e) }
+            SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         case "onboarding": break
         case "onboarding-found": m.services.onboarding.found = ["sam.rivera@gmail.com", "sam@northwind.example"]; m.services.onboarding.index = 0
         // a sign-in runs in a main-actor Task, which never starts here: its result is set by hand

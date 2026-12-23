@@ -4,7 +4,7 @@ import Foundation
 public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
     case viewDay, viewWeek, viewMonth, toggleRightColumn, switchAppearance
-    case searchEvents, meetWith, undo, deleteSelected, settings, fitWeek, shortcuts
+    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts
 }
 
 public struct Command: Identifiable, Equatable, Sendable {
@@ -38,6 +38,10 @@ public enum CommandRegistry {
         Command(.searchEvents, "Search events", group: "Find", keys: ["/"], more: true),
         Command(.meetWith, "Meet with", group: "Find", keys: ["F"], more: true),
         Command(.undo, "Undo", group: "Edit", keys: ["\u{2318}", "Z"]),
+        Command(.duplicate, "Duplicate event", group: "Edit", keys: ["\u{2318}", "D"], needsSelection: true),
+        Command(.copy, "Copy event", group: "Edit", keys: ["\u{2318}", "C"], needsSelection: true),
+        Command(.cut, "Cut event", group: "Edit", keys: ["\u{2318}", "X"], needsSelection: true),
+        Command(.paste, "Paste event", group: "Edit", keys: ["\u{2318}", "V"]),
         Command(.deleteSelected, "Delete selected event", group: "Edit", keys: ["\u{232B}"], needsSelection: true),
         Command(.settings, "Settings", group: "Help", keys: ["\u{2318}", ","], more: true),
         Command(.fitWeek, "Fit the week again", group: "View"),

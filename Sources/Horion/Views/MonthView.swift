@@ -153,6 +153,10 @@ struct MonthCanvas: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topLeading) { MonthCursorView(cell: CGSize(width: lay.cellWidth, height: lay.cellHeight)) }
         .contentShape(Rectangle())
+        .overlay(RightClickMenu { p in
+            if let e = lay.items.last(where: { $0.rect.contains(p) })?.event { return model.clickMenu(e) }
+            return lay.cell(p).map { model.emptyMenu(at: model.monthGrid[$0.week][$0.col], allDay: true) } ?? []
+        })
         .onContinuousHover { phase in
             if case .active(let p) = phase { hover = lay.items.lastIndex { $0.rect.contains(p) } } else { hover = nil }
         }

@@ -16,6 +16,8 @@ public enum ShortcutAction: Equatable, Sendable {
     case viewDay, viewWeek, viewMonth
     case toggleRightColumn, settings, menuBarCalendar, mainWindow
     case undo, refresh, deleteSelection
+    /// ⌘D, ⌘C, ⌘X, ⌘V on the selected event; in a text field they stay the field's.
+    case duplicate, copy, cut, paste
     /// ⌘J: joins the call of the right column's lead card (Now, or Up next).
     case joinCall
 }
@@ -46,6 +48,10 @@ public enum ShortcutResolver {
             case "b": return .toggleRightColumn
             case "z": return k.shift ? nil : (textFocused ? nil : .undo)
             case "r": return .refresh
+            case "d" where !k.shift && !textFocused: return .duplicate
+            case "c" where !k.shift && !textFocused: return .copy
+            case "x" where !k.shift && !textFocused: return .cut
+            case "v" where !k.shift && !textFocused: return .paste
             case "j": return .joinCall
             case "f": return .searchEvents
             default: return nil

@@ -260,7 +260,7 @@ extension AppModel {
     func deleteWithGuests(_ id: String, notify: Bool) {
         closePanelMenu()
         guard let e = event(id: id) else { overlay = nil; return }
-        if delete(e, span: .this, notify: notify) { panelState.unsent[id] = nil; panelState.sending.remove(id) }
+        delete(e, span: .this, notify: notify)
     }
 
     /// "This and following" only where it differs from the other two: the series has an occurrence before this one (else it
@@ -350,7 +350,7 @@ extension AppModel {
     /// The recurring-delete dialog of an event with guests: `notify` says whether guests get the cancellation email.
     func deleteRecurring(_ id: String, span: EditSpan, notify: Bool) {
         guard let e = event(id: id) else { overlay = nil; return }
-        if delete(e, span: span, notify: notify) { panelState.unsent[id] = nil }
+        delete(e, span: span, notify: notify)
     }
 
     // MARK: Fields
