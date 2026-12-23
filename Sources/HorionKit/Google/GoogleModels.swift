@@ -126,6 +126,8 @@ public struct GEvent: Codable, Hashable, Sendable {
     public var updated: String?
     /// Shared with every other client of the event (CalDAV, EventKit).
     public var iCalUID: String?
+    /// "default", "workingLocation", "outOfOffice", "focusTime", "birthday", "fromGmail"
+    public var eventType: String?
 
     public init(id: String? = nil, status: String? = nil, summary: String? = nil, description: String? = nil, location: String? = nil,
                 start: GDateTime? = nil, end: GDateTime? = nil, attendees: [GAttendee]? = nil, attendeesOmitted: Bool? = nil,
@@ -180,6 +182,24 @@ public struct GCalendarListEntry: Codable, Hashable, Sendable {
         self.id = id; self.summary = summary; self.summaryOverride = summaryOverride; self.backgroundColor = backgroundColor; self.colorId = colorId
         self.accessRole = accessRole; self.primary = primary; self.selected = selected; self.hidden = hidden; self.timeZone = timeZone
         self.defaultReminders = defaultReminders
+    }
+}
+
+extension GCalendarListEntry {
+    /// Shared so that only free and busy times are seen: no events to show.
+    public var isBusyOnly: Bool { accessRole == "freeBusyReader" }
+    public var isWritable: Bool { accessRole == "owner" || accessRole == "writer" }
+    /// Ticked at Google, which leaves `selected` out for an unticked one. The main calendar always shows.
+    public var isShown: Bool { primary == true || selected == true && hidden != true }
+    /// My name for it, else its own. Without one: the address it stands for, never Google's internal id.
+    public var title: String {
+        let name = [summaryOverride, summary].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        return name ?? (id.contains("@") && !id.hasSuffix("calendar.google.com") ? id : "Calendar without a name")
+    }
+    /// "#RRGGBB"; a calm blue when Google sends no colour.
+    public var hex: String {
+        guard let c = backgroundColor, c.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil else { return "#5B8DEF" }
+        return c
     }
 }
 

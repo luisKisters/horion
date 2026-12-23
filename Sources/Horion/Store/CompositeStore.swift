@@ -40,11 +40,14 @@ final class CompositeStore: CalendarStore {
     /// Base-store accounts hidden because a connected Google account syncs them directly.
     var hiddenBaseAccounts: [CalendarAccount] {
         guard showsBase, !google.isEmpty else { return [] }
-        return base.accounts.filter { a in google.contains { CalendarSources.isCopy(a, ofGoogle: $0.email, titles: Set($0.calendars.compactMap(\.summary))) } }
+        return base.accounts.filter { a in
+            // only once Google's events are here: until then macOS shows them (first sync, offline)
+            google.contains { $0.isComplete && CalendarSources.isCopy(a, ofGoogle: $0.email, titles: Set($0.calendars.flatMap { [$0.title, $0.summary ?? ""] })) }
+        }
     }
     private var hiddenBaseCalendarIDs: Set<String> { Set(hiddenBaseAccounts.flatMap { $0.calendars.map(\.id) }) }
 
-    /// A calendar that two Google accounts both have (shared between them) shows once: not from a signed-out account, else where it
+    /// A calendar that two Google accounts both have (shared between them) shows once: not from an account without its events yet or a signed-out one, else where it
     /// is the main calendar, else where it can be changed, else in the first account. `same`: every copy, by the id of the one kept.
     private var googleAccounts: (accounts: [CalendarAccount], same: [String: [CalendarInfo]], copies: Set<String>) {
         var accounts = google.flatMap(\.accounts)
@@ -52,7 +55,8 @@ final class CompositeStore: CalendarStore {
         var byID: [String: [(rank: Int, cal: CalendarInfo)]] = [:]
         for (g, a) in zip(google, accounts) {
             for c in a.calendars {
-                byID[g.googleCalendar(c.id) ?? c.id, default: []].append(((g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0), c))
+                let id = g.googleCalendar(c.id) ?? c.id
+                byID[id, default: []].append(((g.hasSynced(id) ? 8 : 0) + (g.needsReconnect ? 0 : 4) + (c.isDefault ? 2 : 0) + (c.isWritable ? 1 : 0), c))
             }
         }
         var same: [String: [CalendarInfo]] = [:], copies: Set<String> = []

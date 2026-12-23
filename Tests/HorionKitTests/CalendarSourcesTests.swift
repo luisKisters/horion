@@ -40,4 +40,18 @@ struct CalendarSourcesTests {
         let list = [e("s2", 48, series: "s"), e("s1", 24, series: "s"), e("over", -2), e("runs", -0.5), e("yes", 3, .confirmed), e("mine", 4, mine: true), e("one", 5)]
         #expect(Invitations.open(list, now: now).map(\.id) == ["runs", "one", "s1"])
     }
+
+    @Test func aCalendarWithoutANameOrColour() {
+        #expect(GCalendarListEntry(id: "x1@group.calendar.google.com", summary: " ").title == "Calendar without a name")
+        #expect(GCalendarListEntry(id: "kim@example.com").title == "kim@example.com")
+        #expect(GCalendarListEntry(id: "c", summary: "Work", summaryOverride: "").title == "Work")
+        #expect(GCalendarListEntry(id: "c", backgroundColor: "").hex == "#5B8DEF" && GCalendarListEntry(id: "c", backgroundColor: "#16a765").hex == "#16a765")
+    }
+
+    @Test func aWorkingLocationIsNoEvent() {
+        var g = GEvent(id: "w", status: "confirmed", summary: "Home", start: GDateTime(date: "2026-10-01"), end: GDateTime(date: "2026-10-02"))
+        #expect(GoogleMapping.event(g, id: "w", calendarID: "c", zone: .current) != nil)
+        g.eventType = "workingLocation"
+        #expect(GoogleMapping.event(g, id: "w", calendarID: "c", zone: .current) == nil)
+    }
 }

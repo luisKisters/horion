@@ -1,8 +1,31 @@
 import Foundation
 import HorionKit
 
-/// The parts of `GoogleStore` that use none of its state: why a write fails, and where the disk cache lives.
+/// The parts of `GoogleStore` that need nothing private: its ids, its calendars as the app lists them, why a write fails, and where the disk
+/// cache lives.
 extension GoogleStore {
+    nonisolated static let runLoopDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { block() } }
+    }
+    /// For tests: a main-actor Task.
+    nonisolated static let taskDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in Task { @MainActor in block() } }
+
+    var accountID: String { "google:\(email)" }
+    func calendarKey(_ gcal: String) -> String { "google:\(email)/\(gcal)" }
+    func googleCalendar(_ calendarID: String) -> String? {
+        let p = "google:\(email)/"
+        return calendarID.hasPrefix(p) ? String(calendarID.dropFirst(p.count)) : nil
+    }
+    func eventID(_ gcal: String, _ gid: String) -> String { "google:\(email)/\(gcal)/\(gid)" }
+
+    var accounts: [CalendarAccount] {
+        [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { !$0.isBusyOnly }.map { c in
+            CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.title, colorHex: c.hex,
+                         icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
+                         isVisibleByDefault: c.isShown, isWritable: c.isWritable)
+        })]
+    }
+
     struct NotGoogle: Error {}
     struct TooManyReminders: LocalizedError {
         var errorDescription: String? { "Google keeps at most \(GoogleMapping.maxReminders) reminders, email reminders included" }

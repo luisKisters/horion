@@ -83,31 +83,8 @@ final class GoogleStore: CalendarStore {
         rebuild()
     }
 
-    nonisolated static let runLoopDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in
-        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { block() } }
-    }
-    /// For tests: a main-actor Task.
-    nonisolated static let taskDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in Task { @MainActor in block() } }
-
-    // MARK: Ids
-
-    var accountID: String { "google:\(email)" }
-    func calendarKey(_ gcal: String) -> String { "google:\(email)/\(gcal)" }
-    func googleCalendar(_ calendarID: String) -> String? {
-        let p = "google:\(email)/"
-        return calendarID.hasPrefix(p) ? String(calendarID.dropFirst(p.count)) : nil
-    }
-    func eventID(_ gcal: String, _ gid: String) -> String { "google:\(email)/\(gcal)/\(gid)" }
-
     // MARK: CalendarStore
 
-    var accounts: [CalendarAccount] {
-        [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { $0.accessRole != "freeBusyReader" }.map { c in
-            CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.summaryOverride ?? c.summary ?? c.id, colorHex: c.backgroundColor ?? "#5B8DEF",
-                         icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
-                         isVisibleByDefault: c.primary == true || c.selected == true && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
-        })]
-    }
     var teammates: [Teammate] { [] }
     var authorization: StoreAuthorization { .authorized }
     var defaultCalendarID: String? { calendars.first { $0.primary == true }.map { calendarKey($0.id) } }
@@ -145,9 +122,31 @@ final class GoogleStore: CalendarStore {
         let api = api, start = syncs, window = window()
         Task.detached {
             let result: Result<SyncResult, Error>
-            do { result = .success(try await Self.fetch(api, since: start, window: window)) } catch { result = .failure(error) }
+            do {
+                result = .success(try await Self.fetch(api, since: start, window: window) { list, done in Self.runLoopDeliverOrCustom(self) { $0.arrived(list, done) } })
+            } catch { result = .failure(error) }
             self.deliverResult(result)
         }
+    }
+
+    /// Before the round is over: the list, or a calendar's first sync.
+    private func arrived(_ list: [GCalendarListEntry], _ done: (id: String, sync: GoogleCalendarSync)?) {
+        guard isSyncing, !isClosed, done != nil || list != calendars else { return }
+        calendars = list
+        if let done { syncs[done.id] = withOurWrites(done.sync, done.id) }
+        rebuild()
+        if done != nil { saveCache() }
+        onChange?()
+    }
+
+    private func withOurWrites(_ sync: GoogleCalendarSync, _ cal: String) -> GoogleCalendarSync { sync.applying(writesDuringSync.filter { $0.cal == cal }.map { ($0.gid, $0.event) }) }
+
+    /// The calendar's events are here (also from the cache). Before its first sync another copy of it shows, if there is one.
+    func hasSynced(_ gcal: String) -> Bool { syncs[gcal]?.syncToken != nil }
+    /// Every calendar's events were here once, except those that Google refuses to give. A calendar added later changes nothing.
+    private(set) var isComplete = false
+    private func checkComplete(refused: Set<String> = []) {
+        if !isComplete { isComplete = !calendars.isEmpty && calendars.allSatisfy { $0.isBusyOnly || hasSynced($0.id) || refused.contains($0.id) } }
     }
 
     nonisolated private func deliverResult(_ r: Result<SyncResult, Error>) {
@@ -158,24 +157,20 @@ final class GoogleStore: CalendarStore {
             switch r {
             case .success(let res):
                 Log.notice(.sync, "google round done", .id(s.accountID), .n("calendars", res.calendars.count), .n("failed", res.errors.count), .ms(since: s.syncStarted))
-                // per calendar into the live state: a calendar that failed keeps its own; our writes since the round began win
+                // per calendar into the live state: a calendar that failed keeps its own
                 var next: [String: GoogleCalendarSync] = [:]
-                for c in res.calendars { if let v = res.syncs[c.id] { next[c.id] = v } else if let old = s.syncs[c.id] { next[c.id] = old } }
-                for w in s.writesDuringSync {
-                    if let g = w.event { next[w.cal, default: GoogleCalendarSync()].upsert(g) } else { next[w.cal]?.remove(w.gid) }
-                }
+                for c in res.calendars { if let v = res.syncs[c.id] ?? s.syncs[c.id] { next[c.id] = s.withOurWrites(v, c.id) } }
                 s.writesDuringSync = []
                 var changedSeries: Set<String> = []
                 for (cal, sync) in next {
                     let old = s.syncs[cal]?.items ?? [:]
                     for (gid, g) in sync.items where old[gid] != g { if let m = g.recurringEventId { changedSeries.insert("\(cal)/\(m)") } }
-                    // our insert of a series answered with its main event; now that the round brought its occurrences, they replace it
-                    let expanded = Set(sync.items.values.compactMap(\.recurringEventId))
-                    for (gid, g) in sync.items where g.recurrence != nil && g.recurringEventId == nil && expanded.contains(gid) { next[cal]?.remove(gid) }
                 }
                 let news = res.calendars != s.calendars || next.mapValues(\.items) != s.syncs.mapValues(\.items), status = (s.lastSync == nil, s.lastError, s.needsReconnect)
+                let full = next.mapValues(\.fullAt) != s.syncs.mapValues(\.fullAt)
                 s.calendars = res.calendars
                 s.syncs = next
+                s.checkComplete(refused: res.refused)
                 // a series whose occurrences changed may have a new rule (changed elsewhere): its main event is read again
                 for key in changedSeries where s.seriesRules[key] != nil {
                     let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
@@ -183,9 +178,10 @@ final class GoogleStore: CalendarStore {
                 }
                 s.calendarErrors = res.errors
                 s.lastSync = Date(); s.needsReconnect = false
-                s.lastError = res.errors.isEmpty ? nil : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
+                s.lastError = res.errors.isEmpty ? nil : res.offline ? Self.syncReason(URLError(.notConnectedToInternet)) : "\(res.errors.count) calendar\(res.errors.count == 1 ? "" : "s") did not sync"
                 // most rounds bring nothing: then nothing is mapped, written or drawn again
-                if news { s.rebuild(); s.saveCache() }
+                if news { s.rebuild() }
+                if news || full { s.saveCache() }
                 if news || status != (false, s.lastError, false) { s.onChange?() }
             case .failure(let e):
                 Log.error(.sync, "google round failed", .id(s.accountID), .error(e), .ms(since: s.syncStarted))
@@ -219,6 +215,8 @@ final class GoogleStore: CalendarStore {
                 if let m = before[id], m.from == g, m.defaults == defaults, m.event.calendarID == key { e = m.event } else {
                     guard let new = GoogleMapping.event(g, id: id, calendarID: key, defaultReminders: defaults, zone: zone, seriesPrefix: key + "/") else { continue }
                     e = new
+                    // someone else's private event: Google tells only that the time is taken
+                    if g.summary == nil, e.visibility == .private, !c.isWritable { e.title = "Busy" }
                 }
                 mapped[id] = (g, defaults, e)
                 if e.recurrence == nil, let sid = g.recurringEventId, let r = seriesRules["\(c.id)/\(sid)"] { e.recurrence = r }
@@ -231,6 +229,7 @@ final class GoogleStore: CalendarStore {
         events = out.indices.map { (at: out[$0].start, i: $0) }.sorted { $0.at != $1.at ? $0.at < $1.at : out[$0.i].id < out[$1.i].id }.map { out[$0.i] }
         longest = events.reduce(0) { max($0, $1.end.timeIntervalSince($1.start)) }
         byID = Dictionary(events.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        checkComplete()
         uidCache = [:]
         for e in events { if let u = e.externalID { uidCache[e.calendarID, default: []].insert(u) } }
     }

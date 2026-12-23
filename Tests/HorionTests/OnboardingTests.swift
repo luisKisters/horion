@@ -12,7 +12,7 @@ struct CalendarsShownTests {
     /// An account on its own small server: `calendars` in the list, one event "<name> event" in each.
     func account(_ mail: String, _ calendars: @escaping @Sendable () -> [GCalendarListEntry]) async -> GoogleStore {
         let http = FakeHTTPClient { r in
-            if r.path.hasSuffix("/calendarList") { return ((try? JSONEncoder().encode(GCalendarList(items: calendars()))) ?? Data(), 200) }
+            if r.path.hasSuffix("/calendarList") { return ((try? JSONEncoder().encode(GCalendarList(items: Self.named(calendars())))) ?? Data(), 200) }
             guard let cal = calendars().first(where: { r.path.contains("/calendars/\($0.id)/") }) else { return (Data(), 404) }
             let start = DemoDataV4.now, f = { RFC3339.string($0, zone: DemoDataV4.math.timeZone) }
             let e = GEvent(id: "e1", status: "confirmed", summary: "\(cal.id) event", start: GDateTime(dateTime: f(start)), end: GDateTime(dateTime: f(start.addingTimeInterval(3600))))
@@ -60,6 +60,10 @@ struct CalendarsShownTests {
         list.value = [list.value[0], GCalendarListEntry(id: "new", accessRole: "owner", selected: true)]
         s.sync(); await s.idle()
         #expect(s.accounts[0].calendars.map(\.title) == ["main", "new"] && s.events(in: week).map(\.title).sorted() == ["main event", "new event"])
+        // unticked at Google while Horion runs
+        list.value[1].selected = nil
+        s.sync(); await s.idle()
+        #expect(s.accounts[0].calendars.map(\.isVisibleByDefault) == [true, false])
     }
 
     /// No network, then a refused sign-in: the last events stay, and the reason is a sentence.
@@ -88,6 +92,134 @@ struct CalendarsShownTests {
         let c = CompositeStore(base: DemoStore(), google: [b, a])
         c.showsBase = false
         #expect(c.allCalendars.map(\.id) == ["google:a@x.example/a"] && c.defaultCalendarID == "google:a@x.example/a")
+    }
+
+    /// Each calendar is called like its id.
+    nonisolated static func named(_ l: [GCalendarListEntry]) -> [GCalendarListEntry] { l.map { c in var c = c; c.summary = c.id; return c } }
+
+    // MARK: Missing or odd calendars
+
+    /// A server whose requests can wait or fail.
+    struct Server: HTTPClient {
+        let answer: @Sendable (FakeHTTPClient.Sent) async throws -> (Data, Int)
+        func send(_ r: URLRequest) async throws -> (Data, Int) { try await answer(.init(method: r.httpMethod ?? "GET", url: r.url!, body: r.httpBody)) }
+    }
+
+    /// A store on a small server that was never synced. `before`: called before each answer with the calendar's id ("": the list).
+    func fresh(_ mail: String, _ calendars: [GCalendarListEntry], cache: URL? = nil, before: @escaping @Sendable (String) async throws -> Void = { _ in }) -> GoogleStore {
+        let http = Server { r in
+            let cal = calendars.first { r.path.contains("/calendars/\($0.id)/") }?.id ?? ""
+            try await before(cal)
+            if cal.isEmpty { return ((try? JSONEncoder().encode(GCalendarList(items: Self.named(calendars)))) ?? Data(), 200) }
+            let f = { RFC3339.string($0, zone: DemoDataV4.math.timeZone) }
+            let e = GEvent(id: "e-\(cal)", status: "confirmed", summary: "\(cal) event", start: GDateTime(dateTime: f(DemoDataV4.now)), end: GDateTime(dateTime: f(DemoDataV4.now.addingTimeInterval(3600))))
+            return ((try? JSONEncoder().encode(GEventsPage(items: r.query["syncToken"] == nil ? [e] : [], nextSyncToken: "t"))) ?? Data(), 200)
+        }
+        let s = GoogleStore(email: mail, api: GoogleCalendarAPI(http: http, token: { "t" }), zone: DemoDataV4.math.timeZone, cacheURL: cache)
+        s.deliver = GoogleStore.taskDeliver
+        return s
+    }
+    /// The other calendars answer only once the main one is on screen.
+    func mainFirst(_ s: GoogleStore, _ shown: Held<Bool>) { s.onChange = { [unowned s] in if s.events(in: self.week).contains(where: { $0.title == "main event" }) { shown.value = true } } }
+    static func wait(_ shown: Held<Bool>) async { for _ in 0..<5000 where !shown.value { try? await Task.sleep(nanoseconds: 1_000_000) } }
+    static let three = [GCalendarListEntry(id: "other", accessRole: "owner"), GCalendarListEntry(id: "main", accessRole: "owner", primary: true), GCalendarListEntry(id: "on", accessRole: "reader", selected: true)]
+
+    /// A large account fills in calendar by calendar, the main one first, instead of staying empty until all is read.
+    @Test func theFirstSyncShowsEachCalendarAsItArrives() async {
+        let shown = Held(false)
+        let s = fresh("a@x.example", Self.three) { if $0 == "on" || $0 == "other" { await Self.wait(shown) } }
+        var seen: [[String]] = []
+        s.onChange = { [unowned s] in
+            seen.append(s.events(in: self.week).map(\.title).sorted())
+            if seen.last == ["main event"] { shown.value = true }
+        }
+        s.sync(); await s.idle()
+        #expect(seen.first == [] && seen.contains(["main event"]) && seen.last == ["main event", "on event", "other event"])
+        #expect(s.accounts[0].calendars.map(\.title) == ["other", "main", "on"], "the list keeps Google's order")
+    }
+
+    /// Stopped after the main calendar: its events stay, also over a new start of Horion.
+    @Test func aStoppedFirstSyncKeepsWhatItHad() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("horion-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let shown = Held(false)
+        let s = fresh("a@x.example", Self.three, cache: file) { if $0 == "on" || $0 == "other" { await Self.wait(shown); throw GoogleCalendarAPI.APIError.needsReconnect } }
+        mainFirst(s, shown)
+        s.sync(); await s.idle()
+        #expect(s.needsReconnect && s.events(in: week).map(\.title) == ["main event"])
+        #expect(fresh("a@x.example", [], cache: file).events(in: week).map(\.title) == ["main event"])
+    }
+
+    /// The network goes away in the middle: said as that, not as "2 calendars did not sync".
+    @Test func aRoundThatLosesTheNetworkSaysSo() async {
+        let s = fresh("a@x.example", Self.three) { if $0 == "on" || $0 == "other" { throw URLError(.networkConnectionLost) } }
+        s.sync(); await s.idle()
+        #expect(s.lastError?.hasPrefix("No connection to Google") == true && s.calendarErrors.count == 2)
+    }
+
+    /// macOS has the same account: its events show until Google's are here (first sync, offline), then only Google's.
+    @Test func macOSShowsTheAccountUntilGoogleHasIt() async {
+        let base = DemoStore()
+        let offline = Held(true)
+        let g = fresh(DemoGoogleServer.email, Self.three) { _ in if offline.value { throw URLError(.notConnectedToInternet) } }
+        let c = CompositeStore(base: base, google: [g])
+        let before = base.events(in: week).count
+        g.sync(); await g.idle()
+        #expect(c.events(in: week).count == before && c.hiddenBaseAccounts.isEmpty)
+        offline.value = false
+        g.sync(); await g.idle()
+        #expect(c.hiddenBaseAccounts.map(\.name) == [DemoGoogleServer.email])
+    }
+
+    /// Google refuses one calendar for good: macOS's copy of the account still goes, else all calendars would be listed twice.
+    @Test func aRefusedCalendarDoesNotKeepTheMacCopy() async {
+        let g = fresh(DemoGoogleServer.email, Self.three) { if $0 == "on" { throw GoogleCalendarAPI.APIError.status(404, "") } }
+        let c = CompositeStore(base: DemoStore(), google: [g])
+        g.sync(); await g.idle()
+        #expect(g.calendarErrors.count == 1 && c.hiddenBaseAccounts.map(\.name) == [DemoGoogleServer.email])
+    }
+
+    /// The account that would show a shared calendar has not read it yet: the other account's copy stays.
+    @Test func aSharedCalendarStaysWhileTheSecondAccountSyncs() async {
+        let a = fresh("a@x.example", [GCalendarListEntry(id: "shared", accessRole: "reader", selected: true)])
+        a.sync(); await a.idle()
+        let slow = Held(true)
+        let b = fresh("b@x.example", [GCalendarListEntry(id: "shared", accessRole: "owner", primary: true)]) { if $0 == "shared", slow.value { throw URLError(.timedOut) } }
+        let c = CompositeStore(base: DemoStore(), google: [a, b])
+        c.showsBase = false
+        b.sync(); await b.idle()
+        #expect(c.events(in: week).map(\.title) == ["shared event"] && c.allCalendars.map(\.accountID) == [a.accountID])
+        slow.value = false
+        b.sync(); await b.idle()
+        #expect(c.events(in: week).map(\.title) == ["shared event"] && c.allCalendars.map(\.accountID) == [b.accountID])
+    }
+
+    /// Google keeps an account's window of days from its first sync. A round after 90 days reads all again and keeps the old until then.
+    @Test func anOldFullSyncIsDoneAgain() async throws {
+        let s = fresh("a@x.example", Self.three)
+        func round(_ start: [String: GoogleCalendarSync]) async throws -> [String: GoogleCalendarSync] {
+            try await GoogleStore.fetch(s.api, since: start, window: week, part: { _, _ in }).syncs
+        }
+        let first = try await round([:])
+        #expect(try await round(first)["main"]?.fullSyncs == 1)
+        let old = first.mapValues { v in var v = v; v.fullAt = Date().addingTimeInterval(-91 * 86400); return v }
+        let again = try await round(old)["main"]
+        #expect(again?.fullSyncs == 2 && again?.items.count == 1)
+    }
+
+    /// A colleague's private event has no title in a calendar I only read: "Busy". My own untitled one stays untitled.
+    @Test func aPrivateEventOfSomeoneElseIsBusy() async {
+        for (role, title) in [("reader", "Busy"), ("owner", "")] {
+            let e = GEvent(id: "p", status: "confirmed", start: GDateTime(date: "2026-10-01"), end: GDateTime(date: "2026-10-02"), visibility: "private")
+            let http = FakeHTTPClient { r in
+                r.path.hasSuffix("/calendarList") ? ((try? JSONEncoder().encode(GCalendarList(items: [GCalendarListEntry(id: "c", accessRole: role, selected: true)]))) ?? Data(), 200)
+                    : ((try? JSONEncoder().encode(GEventsPage(items: [e], nextSyncToken: "t"))) ?? Data(), 200)
+            }
+            let s = GoogleStore(email: "a@x.example", api: GoogleCalendarAPI(http: http, token: { "t" }), zone: DemoDataV4.math.timeZone)
+            s.deliver = GoogleStore.taskDeliver
+            s.sync(); await s.idle()
+            #expect(s.events(in: week).map(\.title) == [title])
+        }
     }
 
     /// Off: nothing of this Mac shows, and a new event goes to Google.

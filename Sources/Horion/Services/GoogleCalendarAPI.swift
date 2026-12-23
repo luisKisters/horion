@@ -108,7 +108,7 @@ struct GoogleCalendarAPI: Sendable {
     /// One page of a sync round: instances of recurring events expanded (`singleEvents`), deleted ones included (`showDeleted`).
     /// A full sync is limited to `window`; an incremental one may not send a window.
     func events(calendarID: String, request: GoogleCalendarSync.Request, window: DateInterval?) async throws -> GEventsPage {
-        var q: [(String, String)] = [("singleEvents", "true"), ("showDeleted", "true"), ("maxResults", "250")]
+        var q: [(String, String)] = [("singleEvents", "true"), ("showDeleted", "true"), ("maxResults", "2500")]
         if let t = request.syncToken { q.append(("syncToken", t)) }
         else if let w = window {
             q.append(("timeMin", RFC3339.string(w.start, zone: TimeZone(identifier: "UTC")!)))
