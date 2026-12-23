@@ -277,7 +277,7 @@ struct ShortcutTests {
     @Test func singleKeys() {
         #expect(r("t") == .today); #expect(r("j") == .nextPeriod); #expect(r("k") == .previousPeriod)
         #expect(r("c") == .createEvent); #expect(r("w") == .viewWeek); #expect(r(".") == .goToDate)
-        #expect(r("?", shift: true) == .showShortcuts); #expect(r("`") == .toggleSidebar); #expect(r("f") == .meetWith); #expect(r("/") == .searchEvents); #expect(r("p") == nil)
+        #expect(r("?", shift: true) == .showShortcuts); #expect(r("`") == .toggleRightColumn); #expect(r("f") == .meetWith); #expect(r("/") == .searchEvents); #expect(r("p") == nil)
         #expect(r("", code: 124) == .arrow(dx: 1, dy: 0)); #expect(r("", code: 123) == .arrow(dx: -1, dy: 0))
     }
     @Test func bareKeysAreSwallowedByTextFields() {
@@ -292,7 +292,7 @@ struct ShortcutTests {
     }
     @Test func modifiedVariants() {
         #expect(r("t", opt: true) == nil)
-        #expect(r("k", cmd: true, ctrl: true) == nil); #expect(r("b", cmd: true) == .toggleSidebar)
+        #expect(r("k", cmd: true, ctrl: true) == nil); #expect(r("b", cmd: true) == .toggleRightColumn)
         #expect(r(",", cmd: true) == .settings)
         #expect(r("1", cmd: true) == .mainWindow)
         #expect(r("z", cmd: true) == .undo)

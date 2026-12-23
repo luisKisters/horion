@@ -203,17 +203,16 @@ struct PanelFixTests {
         #expect(PanelToday.build([night], now: today.addingTimeInterval(3 * 3600), math: m.math) == PanelToday())
     }
 
-    @Test func pressesInTheSidebarAndHeaderSettle() {
+    @Test func pressesInTheHeaderSettle() {
         let m = makeModel()
         let size = CGSize(width: 1440, height: 900)
         func top(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: size.height - y) }
-        #expect(!PanelClickAway.settles(at: top(100, 400), in: size, model: m))       // no draft
+        #expect(!PanelClickAway.settles(at: top(700, 30), in: size, model: m))        // no draft
         _ = draft(m)
-        #expect(PanelClickAway.settles(at: top(100, 400), in: size, model: m))        // sidebar
         #expect(PanelClickAway.settles(at: top(700, 30), in: size, model: m))         // header
         #expect(!PanelClickAway.settles(at: top(700, 400), in: size, model: m))       // grid
         #expect(!PanelClickAway.settles(at: top(1300, 30), in: size, model: m))       // panel
         m.overlay = .command
-        #expect(!PanelClickAway.settles(at: top(100, 400), in: size, model: m))
+        #expect(!PanelClickAway.settles(at: top(700, 30), in: size, model: m))
     }
 }

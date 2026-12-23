@@ -1,0 +1,9 @@
+- 2026-12-23 | review | high | column | Typing the first letter of a search while an event was open in a closed column closed the column and the search field with it | fixed: yes
+- 2026-12-23 | review | high | time grid | With the column closed, dragging an event opened it during the drag, the days got narrower and the event could land on another day | fixed: yes, the column waits until the mouse is up
+- 2026-12-23 | review | medium | column | With the column closed, a click that closed an event moved the header's buttons between mouse down and up, and a double-click hit another event | fixed: yes
+- 2026-12-23 | review | medium | column | Making the window narrow and wide again with an event open forgot whether the column was open before | fixed: yes
+- 2026-12-23 | review | low | column | Closing the column with a new event that cannot be saved showed the agenda instead of the event | fixed: yes
+- 2026-12-23 | review | low | column | Closing the column with the Repeat menu open left its rule unsaved but showing | fixed: yes, the menu closes first and writes it
+- 2026-12-23 | review | low | calendars popover | Shows the full account address, other places the short name | no: two accounts can share the short name ("sam"), and here is room for the address
+- 2026-12-23 | review | low | look | Theme and Components keep a few names nothing uses now (eyeHover, ink900, sidebarWidth, ChromeIconButton.on) | no: HORION-69 rewrites those two files tonight
+- 2026-12-23 | health check | medium | tests | A test that makes an NSApplication (this branch had one for the window buttons) switches off the clipboard guard `NSApp != nil` for tests that run beside it: a demo call link went to the real clipboard | fixed: yes, that test is gone; its check (button position, clicks in the header) passed before

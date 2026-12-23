@@ -43,7 +43,7 @@ struct ReadmeTests {
     static let globals: [(GlobalShortcut, String)] = [(.menuDefault, "Open the menu bar menu"), (.appDefault, "Show or hide Horion"),
                                                       (.joinDefault, "Join a call")]
     /// "Not on the ? sheet": what each row's key must do.
-    static let extra: [String: ShortcutAction] = ["Search events": .searchEvents, "Show or hide the right column": .toggleRightColumn,
+    static let extra: [String: ShortcutAction] = ["Search events": .searchEvents, "Show or hide the column, second key": .toggleRightColumn,
                                                   "Join the call of the right column's lead card": .joinCall, "Refresh calendars": .refresh,
                                                   "Bring Horion to the front": .mainWindow]
 

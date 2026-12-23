@@ -5,8 +5,8 @@ import HorionKit
 // Controls of the right column (design/mockup-v4 `.ds`, from the v3 "Detail" and "today column, up next" rules).
 
 enum PanelMetrics {
-    /// One column, one width: 320 including the hairline.
-    static let width: CGFloat = 320
+    /// One column, one width.
+    static let width: CGFloat = 300
 }
 
 enum PanelFocus: Hashable { case title, date, start, end, place, guest, video, notes }

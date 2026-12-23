@@ -96,6 +96,8 @@ extension AppModel {
     // The grid gesture calls these three functions.
 
     func gridMouseDown(_ p: CGPoint, clickCount: Int = 1) {
+        // The first click of a double-click may have opened the column and moved the days: the second one means the same event.
+        if clickCount == 2, let id = lastClick?.id, id == selectedEventID { lastClick = nil; requestTitleFocus(); return }
         guard let hit = hitTest(p) else { return }
         if case .event = hit { gridState.dayList = nil }
         let now = ProcessInfo.processInfo.systemUptime

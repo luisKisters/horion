@@ -2,25 +2,29 @@ import SwiftUI
 import AppKit
 import HorionKit
 
+/// The window: the calendar sheet and beside it the one column. In a narrow window the column lies over the sheet.
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ZStack {
-            Theme.ink900
+        let narrow = model.chromeState.narrow, open = model.rightColumnVisible
+        ZStack(alignment: .trailing) {
+            Theme.rail
             HStack(spacing: 0) {
-                if model.sidebarVisible {
-                    SidebarView().transition(.move(edge: .leading).combined(with: .opacity))
-                }
-                CenterView()
-                if model.rightColumnVisible {
-                    RightPanelView().transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                CenterView().padding(ChromeDim.gap)
+                if open && !narrow { RightPanelView().transition(.move(edge: .trailing)) }
             }
-            .animation(Motion.slow, value: model.sidebarVisible)
-            .animation(Motion.slow, value: model.rightColumnVisible)
+            if open && narrow {
+                RightPanelView()
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).strokeBorder(Theme.hair2, lineWidth: 1))
+                    .popShadow().padding(ChromeDim.gap)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
             OverlayHost()
         }
+        .animation(Motion.column, value: open)
+        .onGeometryChange(for: Bool.self) { $0.size.width < ChromeDim.columnBeside } action: { model.setNarrow($0) }
         .overlayPreferenceValue(EditorAnchorKey.self) { anchors in
             GeometryReader { g in PanelMenuLayer(frames: anchors.mapValues { g[$0] }) }
         }

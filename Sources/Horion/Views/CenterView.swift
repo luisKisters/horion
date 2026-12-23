@@ -1,20 +1,29 @@
 import SwiftUI
 import HorionKit
 
-/// Chrome metrics (mockup-v11 `.hdr`: 48 pt, padding 0 12 0 20, gap 10).
+/// Metrics of the header, which sits inside the calendar sheet.
 enum ChromeDim {
     static let headerHeight: CGFloat = Dim.toolbarHeight
-    static let sidebarWidth: CGFloat = 236
-    static let headerLeading: CGFloat = 20
-    static let headerTrailing: CGFloat = 12
-    /// Header leading inset with the sidebar hidden: the traffic lights (20 + 52) and their 4 pt margin plus the gap.
-    static let headerInsetNoSidebar: CGFloat = 86
+    /// Window edge to sheet, and sheet to column.
+    static let gap: CGFloat = 6
+    /// The close button's left edge and the three buttons' centre, from the window's top left (`WindowChrome`).
+    static let lightsX: CGFloat = 20
+    static let lightsY: CGFloat = gap + headerHeight / 2
+    /// Header inset for the traffic lights: 60 pt of buttons and 16 after them.
+    static let headerLeading: CGFloat = lightsX - gap + 76
+    static let headerLeadingFullScreen: CGFloat = 16
+    static let headerTrailing: CGFloat = 10
+    /// Below this window width the column lies over the sheet instead of beside it.
+    static let columnBeside: CGFloat = 980
+    static let minWindow = CGSize(width: 900, height: 600)
 }
 
+/// The calendar sheet: header, day header, all-day lane and grid (or the month) on one rounded surface.
 struct CenterView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
         VStack(spacing: 0) {
             ToolbarView().frame(height: ChromeDim.headerHeight)
             if model.authState != .authorized {
@@ -28,45 +37,69 @@ struct CenterView: View {
             }
         }
         .background(Theme.bg)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.sheetEdge, lineWidth: 0.5))
         .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }
     }
 }
 
-/// Mockup-v11 `.hdr`: the title left (Geist 15 / 600, the year 400 fg3), then on the right the view switch, ‹ Today › and the
-/// right-column toggle: "November 2026  [with Maya ×]  ...  [Day Week Month]  ‹ Today ›  ▯". No week label (its number is the
-/// title's tooltip). v4: no search button; search is the right column's field (`/`, Command-F).
+/// The header: the title after the traffic lights; on the right the view switch, ‹ Today ›, search while the column is closed, and
+/// the button that opens and closes the column.
 struct ToolbarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let unit = model.viewMode.baseMode.title.lowercased()
-        let right = model.rightColumnVisible
-        HStack(spacing: 10) {
-            if !model.sidebarVisible {
-                ChromeIconButton(icon: .side, help: "Show sidebar  \u{2318}B") { model.toggleSidebar() }
-            }
+        let open = model.rightColumnVisible
+        HStack(spacing: Space.s) {
             HeaderTitle()
             ForEach(model.shownTeammates) { MateChip(mate: $0).fixedSize() }
             Spacer(minLength: 0)
             ViewTabs()
-            // `.nav`: gap 4.
-            HStack(spacing: 4) {
-                ChromeIconButton(icon: .left, help: "Previous \(unit)  K") { model.previous() }
-                TodayButton()
-                ChromeIconButton(icon: .right, help: "Next \(unit)  J") { model.next() }
+            PeriodButtons()
+            HStack(spacing: 2) {
+                if !open { ChromeIconButton(icon: .search, help: "Search events  /") { model.focusColumnSearch() } }
+                ChromeIconButton(icon: .sideRight, help: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
             }
-            ChromeIconButton(icon: .sideRight, on: !right,
-                             help: "\(right ? "Hide" : "Show") right column  \u{2325}\u{2318}I") { model.toggleRightColumn() }
         }
-        .padding(.leading, model.sidebarVisible ? ChromeDim.headerLeading : ChromeDim.headerInsetNoSidebar).padding(.trailing, ChromeDim.headerTrailing)
+        .padding(.leading, model.chromeState.fullScreen ? ChromeDim.headerLeadingFullScreen : ChromeDim.headerLeading)
+        .padding(.trailing, ChromeDim.headerTrailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
-/// "Today": a Secondary `HButton` on the header (Window).
+/// ‹ Today › as one control.
+struct PeriodButtons: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let unit = model.viewMode.baseMode.title.lowercased()
+        HStack(spacing: 2) {
+            ChromeIconButton(icon: .left, small: true, help: "Previous \(unit)  K") { model.previous() }
+            TodayButton()
+            ChromeIconButton(icon: .right, small: true, help: "Next \(unit)  J") { model.next() }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg1))
+        .shade(.inset)
+        .fixedSize()
+    }
+}
+
 struct TodayButton: View {
     @Environment(AppModel.self) private var model
-    var body: some View { HButton(title: "Today", kind: .secondary, help: "Go to today  T") { model.goToToday() } }
+    @State private var hover = false
+    @Environment(\.hoverWash) private var wash
+    var body: some View {
+        Button { model.goToToday() } label: {
+            Text("Today").font(.textMedium).tracking(TypeTrack.text).foregroundStyle(hover ? Theme.fg : Theme.fg2)
+                .padding(.horizontal, Space.s).frame(height: Dim.segment)
+                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover ? wash : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .onHover { hover = $0 }
+        .animation(Motion.fast, value: hover)
+        .help("Go to today  T")
+    }
 }
 
 /// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg3, line 24. In week and day view its tooltip is the ISO week.
@@ -138,4 +171,16 @@ struct ViewTabs: View {
 extension ViewMode {
     /// Custom N-day ranges map onto Week in the view switch.
     var baseMode: ViewMode { if case .custom = self { return .week }; return self }
+}
+
+// MARK: The calendar sheet (HORION-70)
+
+extension Radius { static let sheet: CGFloat = 10 }
+extension Theme {
+    /// The sheet's edge: none in Dark, where the sheet is lighter than the window.
+    static let sheetEdge = searchEdge
+}
+extension Motion {
+    /// The column opening and closing.
+    static var column: Animation? { reduced ? nil : .spring(response: 0.32, dampingFraction: 1) }
 }

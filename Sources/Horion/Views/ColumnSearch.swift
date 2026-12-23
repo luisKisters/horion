@@ -1,0 +1,77 @@
+import SwiftUI
+import AppKit
+import HorionKit
+
+/// The column's search field: magnifier, "Search", the `/` hint. With the keyboard it gets the 2 pt focus ring.
+struct ColumnSearchField: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let q = model.chromeState.columnQuery
+        HStack(spacing: Space.s) {
+            ChromeIcon(name: .search, size: Dim.iconGlyphSmall, color: Theme.fg3)
+            TextField("", text: Binding(get: { model.chromeState.columnQuery }, set: { model.setColumnQuery($0) }),
+                      prompt: Text("Search").foregroundStyle(Theme.fg3))
+                .textFieldStyle(.plain).font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg).tint(Theme.fg)
+                .focused($focused)
+                .onSubmit { model.openFirstColumnResult() }
+            if !q.isEmpty {
+                Button { model.clearColumnSearch() } label: {
+                    SFIcon(name: "xmark.circle.fill", size: 11, color: Theme.fg3).frame(width: 16, height: 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Clear  esc")
+            } else {
+                Keycap(text: "/")
+            }
+        }
+        .padding(.horizontal, Space.s).frame(height: Dim.field)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.searchEdge, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control + 2).strokeBorder(focused ? Theme.focus : Color.clear, lineWidth: 2).padding(-2))
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .help("Search events  /")
+        .onChange(of: model.chromeState.searchFocusTick, initial: true) { _, _ in if model.chromeState.searchFocused { focus() } }
+        .onChange(of: focused) { _, f in if model.chromeState.searchFocused != f { model.chromeState.searchFocused = f } }
+        .onChange(of: model.chromeState.searchFocused) { _, f in if !f { focused = false } }
+        .onChange(of: model.blurTick) { _, _ in focused = false }
+        .animation(Motion.fast, value: focused)
+    }
+
+    /// Takes the keyboard, again after the command menu has closed (closing it resigns the first responder for 80 ms).
+    private func focus() {
+        focused = true
+        for d in [0.0, 0.05, 0.12] {
+            after(d) {
+                guard model.chromeState.searchFocused else { return }
+                focused = true
+                for w in NSApp.windows { (w.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
+            }
+        }
+    }
+}
+
+/// The results grouped by day, in the agenda's rows. They take the agenda's place.
+struct ColumnSearchResults: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let groups = model.columnResults
+        VStack(alignment: .leading, spacing: 0) {
+            if groups.isEmpty {
+                Text("No events for \u{201C}\(model.chromeState.columnQuery.trimmingCharacters(in: .whitespaces))\u{201D}")
+                    .font(.text).foregroundStyle(Theme.fg3)
+                    .padding(.horizontal, ColumnDim.content).padding(.vertical, Space.s)
+            }
+            ForEach(groups) { g in
+                ColumnLabel(text: model.columnDay(g.day)).padding(.top, g.id == groups.first?.id ? Space.xs : Space.m)
+                ForEach(g.events) { e in
+                    AgendaRow(event: e, match: model.chromeState.columnQuery) { model.openColumnResult(e) }
+                }
+            }
+        }
+        .padding(.bottom, Space.l)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}

@@ -65,26 +65,94 @@ struct ChromeV4Tests {
         m.handle(.showShortcuts)
         #expect(m.overlay == .shortcuts)
         m.overlay = nil
-        let visible = m.sidebarVisible
-        m.handle(.toggleSidebar)
-        #expect(m.sidebarVisible != visible)
     }
 
-    /// The header's right-column button (⌥⌘I, mockup C6): hides the column; selecting an event or searching shows it again.
-    @Test func rightColumnHidesAndComesBackForTheEditorAndSearch() {
+    /// ⌘B and the header's button: a closed column opens for an event or the search, and closes again with it.
+    @Test func aClosedColumnOpensForAnEventAndClosesWithIt() {
         let m = makeModelV4()
-        #expect(m.rightColumnVisible)
         m.handle(.toggleRightColumn)
         #expect(!m.rightColumnVisible)
         let e = m.layout.timed.flatMap { $0 }.first?.event.id
         m.select(eventID: e)
-        #expect(m.rightColumnVisible, "selecting opens the column (the editor lives there)")
+        #expect(m.rightColumnVisible)
         m.deselect()
-        m.toggleRightColumn()
         #expect(!m.rightColumnVisible)
         m.focusColumnSearch()
-        #expect(m.rightColumnVisible, "search opens the column")
-        #expect(CommandRegistry.all.contains { $0.id == .toggleRightColumn && $0.keys == ["\u{2325}", "\u{2318}", "I"] })
+        #expect(m.rightColumnVisible)
+        m.setColumnQuery("walk")
+        m.openFirstColumnResult()
+        #expect(m.handle(.escape) && m.rightColumnVisible, "the results are still in it")
+        #expect(m.handle(.escape) && !m.rightColumnVisible)
+    }
+
+    @Test func typingASearchKeepsTheColumnThatOpenedForAnEvent() {
+        let m = makeModelV4()
+        m.toggleRightColumn()
+        m.select(eventID: m.layout.timed.flatMap { $0 }.first?.event.id)
+        m.focusColumnSearch()
+        m.setColumnQuery("w")
+        #expect(m.rightColumnVisible && m.selectedEventID == nil && m.columnSearching)
+        m.clearColumnSearch()
+        #expect(!m.rightColumnVisible)
+    }
+
+    @Test func closingTheColumnClosesWhatIsInIt() {
+        let m = makeModelV4()
+        m.setColumnQuery("walk")
+        m.openFirstColumnResult()
+        m.toggleRightColumn()
+        #expect(!m.rightColumnVisible && m.selectedEventID == nil && !m.columnSearching)
+        m.toggleRightColumn()
+        #expect(m.rightColumnVisible && m.selectedEventID == nil)
+        // opened by hand: it stays when an event closes
+        m.select(eventID: m.layout.timed.flatMap { $0 }.first?.event.id)
+        m.deselect()
+        #expect(m.rightColumnVisible)
+    }
+
+    @Test func aNarrowWindowClosesTheColumnAndAWideOneBringsItBack() {
+        let m = makeModelV4()
+        m.setNarrow(true)
+        #expect(!m.rightColumnVisible)
+        m.toggleRightColumn()
+        #expect(m.handle(.escape) && !m.rightColumnVisible, "Esc closes the column that covers the calendar")
+        m.setNarrow(false)
+        #expect(m.rightColumnVisible)
+        m.toggleRightColumn()
+        m.setNarrow(true); m.setNarrow(false)
+        #expect(!m.rightColumnVisible, "closed by hand stays closed")
+        // an event that is open across the change does not decide it
+        let e = m.layout.timed.flatMap { $0 }.first?.event.id
+        m.select(eventID: e); m.setNarrow(true); m.deselect(); m.setNarrow(false)
+        #expect(!m.rightColumnVisible)
+        m.toggleRightColumn()
+        m.setNarrow(true); m.select(eventID: e); m.setNarrow(false); m.deselect()
+        #expect(m.rightColumnVisible)
+    }
+
+    @Test func theAgendaListsTomorrow() throws {
+        let m = makeModelV4()
+        let day = m.math.addDays(m.math.startOfDay(m.now), 1)
+        func add(_ title: String, _ hour: Int, allDay: Bool = false) throws {
+            let s = m.math.date(on: day, minutes: hour * 60)
+            _ = try m.store.create(CalendarEvent(calendarID: DemoDataV4.family, title: title, start: s, end: s.addingTimeInterval(3600), isAllDay: allDay))
+        }
+        try add("B", 11); try add("A", 9); try add("C", 0, allDay: true)
+        #expect(m.panelState.today.tomorrow.map(\.title) == ["A", "B"])
+    }
+
+    @Test func calendarsPopoverByKeyboard() {
+        let m = makeModelV4()
+        let first = m.store.allCalendars[0].id
+        func press(_ code: UInt16) { _ = KeyRouter.shared.handle(KeyInput(characters: "", keyCode: code), typing: false, window: nil, model: m) }
+        m.openCalendars()
+        press(ShortcutResolver.keyDown); press(ShortcutResolver.keyReturn)
+        #expect(m.hiddenCalendars == [first])
+        press(ShortcutResolver.keyUp); press(ShortcutResolver.keyReturn)
+        #expect(m.overlay == .settings)
+        m.openCalendars()
+        press(ShortcutResolver.keyEscape)
+        #expect(m.overlay == nil)
     }
 
     /// ⌘J joins the call of the running event, else the next one's, as the right column's Join buttons show.
