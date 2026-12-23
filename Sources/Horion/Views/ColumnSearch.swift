@@ -15,8 +15,9 @@ struct ColumnSearchField: View {
                       prompt: Text("Search").foregroundStyle(Theme.fg3))
                 .textFieldStyle(.plain).font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg).tint(Theme.fg)
                 .focused($focused)
-                // only a search that was asked for (a click, / or ⌘F) takes the keyboard
-                .disabled(model.column != .search)
+                // Only a search that was asked for (a click, / or ⌘F) takes the keyboard. Not while it still has it: switched off with
+                // the keyboard in it, no other field of the window (the command menu's) got it any more.
+                .disabled(model.column != .search && !focused)
                 .allowsHitTesting(model.column == .search)
             if !q.isEmpty {
                 Button { model.endSearch() } label: {

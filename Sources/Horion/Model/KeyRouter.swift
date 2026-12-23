@@ -13,7 +13,7 @@ final class KeyRouter {
     private weak var model: AppModel?
     /// Keys that wait for a field (`hold`).
     var held: [NSEvent] = []
-    var watching = false
+    var watching = false, looks = 0
 
     func install(model: AppModel) {
         self.model = model

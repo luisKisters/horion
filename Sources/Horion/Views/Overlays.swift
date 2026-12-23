@@ -174,6 +174,12 @@ struct CommandMenu: View {
         .surface()
         .onAppear { focus() }
         .onChange(of: mode) { _, _ in focus() }
+        .onChange(of: model.chromeState.keyWaitTick) { _, _ in
+            // not while it fades out: then the wait is for the title or the search
+            guard model.overlay == .command else { return }
+            focused = false
+            after(0) { if model.overlay == .command { focus() } }
+        }
         .onChange(of: model.blurTick) { _, _ in focused = false }
     }
 
