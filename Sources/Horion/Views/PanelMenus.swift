@@ -10,14 +10,14 @@ import HorionKit
 struct PanelMenuLayer: View {
     @Environment(AppModel.self) private var model
     static let space = "horion.root"
-    let frames: [String: CGRect]
+    let frames: [PanelMenu: CGRect]
     /// Measured size per menu: a menu stays invisible until it is measured, so it never shows in the wrong place.
     @State private var sizes: [PanelMenu: CGSize] = [:]
 
     var body: some View {
         let menus = model.panelMenus
         GeometryReader { geo in
-            if let m = menus.open, let a = frames["menu.\(m.rawValue)"] {
+            if let m = menus.open, let a = frames[m] {
                 ZStack(alignment: .topLeading) {
                     if m != .places && !AppModel.fieldPickers.contains(m) {
                         Color.clear.contentShape(Rectangle()).onTapGesture { model.closePanelMenu() }
@@ -32,12 +32,6 @@ struct PanelMenuLayer: View {
                         .opacity(size == nil ? 0 : 1)
                         .offset(Self.origin(m, anchor: a, size: size ?? .zero, in: geo.size))
                         .transition(.opacity.combined(with: .offset(y: -4)))
-                }
-                // the menu's own rows, for the walkthrough's pointer
-                .backgroundPreferenceValue(EditorAnchorKey.self) { rows in
-                    GeometryReader { g in
-                        Color.clear.onChange(of: rows.mapValues { g[$0] }, initial: true) { _, r in menus.frames.merge(r) { _, new in new } }
-                    }
                 }
             }
         }
@@ -75,28 +69,25 @@ struct PanelMenuLayer: View {
     }
 }
 
-/// Named frames of the editor (`tourAnchor`, `panelMenuAnchor`), as anchors: resolved in the window by RootView.
+/// Frames of the controls that open a menu (`panelMenuAnchor`), as anchors: resolved in the window by RootView.
 struct EditorAnchorKey: PreferenceKey {
-    static let defaultValue: [String: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+    static let defaultValue: [PanelMenu: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [PanelMenu: Anchor<CGRect>], nextValue: () -> [PanelMenu: Anchor<CGRect>]) {
         value.merge(nextValue()) { _, new in new }
     }
 }
 
 extension View {
     /// Publishes this control's frame for the menu it opens.
-    func panelMenuAnchor(_ m: PanelMenu) -> some View { tourAnchor("menu.\(m.rawValue)") }
-    /// Publishes this view's frame under a name (menus, and the walkthrough's pointer: `PanelMenuState.frames`).
-    func tourAnchor(_ key: String) -> some View {
-        // merged with the names inside it (a row keeps its fields' names)
-        transformAnchorPreference(key: EditorAnchorKey.self, value: .bounds) { all, a in if !key.isEmpty { all[key] = a } }
+    func panelMenuAnchor(_ m: PanelMenu) -> some View {
+        // merged with the menus inside it (a row keeps its fields' menus)
+        transformAnchorPreference(key: EditorAnchorKey.self, value: .bounds) { all, a in all[m] = a }
     }
 }
 
 /// `.pop .it`: 28 pt, padding 4 x 10, radius 6, hover wash. An optional check column (14 pt) leads.
 struct PopItem<Label: View, End: View>: View {
     var check: Bool?
-    var key = ""
     var danger = false
     var alignTop = false
     /// The keyboard's row (Return picks it).
@@ -108,7 +99,7 @@ struct PopItem<Label: View, End: View>: View {
     @Environment(\.hoverWash) private var wash
 
     var body: some View {
-        let h = hover || highlighted || (!key.isEmpty && HoverProbe.shared.target == key)
+        let h = hover || highlighted
         Button(action: action) {
             HStack(alignment: alignTop ? .top : .center, spacing: 10) {
                 if let check {
@@ -126,13 +117,12 @@ struct PopItem<Label: View, End: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .tourAnchor(key)
     }
 }
 
 extension PopItem where End == EmptyView {
-    init(check: Bool? = nil, key: String = "", danger: Bool = false, alignTop: Bool = false, highlighted: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
-        self.init(check: check, key: key, danger: danger, alignTop: alignTop, highlighted: highlighted, action: action, label: label, end: { EmptyView() })
+    init(check: Bool? = nil, danger: Bool = false, alignTop: Bool = false, highlighted: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.init(check: check, danger: danger, alignTop: alignTop, highlighted: highlighted, action: action, label: label, end: { EmptyView() })
     }
 }
 
@@ -185,16 +175,16 @@ struct PanelMenuContent: View {
             case .timeZone: PanelZoneList()
             case .repeats: PanelRepeatMenu()
             case .send:
-                PopItem(key: "menu:discard", danger: true, action: { model.discardUnsent() }) { Text("Discard changes") }
-                PopItem(key: "menu:quiet", action: { model.sendUnsent(notify: false) }) { Text("Save without sending") } end: {
+                PopItem(danger: true, action: { model.discardUnsent() }) { Text("Discard changes") }
+                PopItem(action: { model.sendUnsent(notify: false) }) { Text("Save without sending") } end: {
                     PanelIcon(name: .help, size: 15).help("Saves the change in Google. Nobody gets an email.")
                 }
             case .inviteSend:
-                PopItem(key: "menu:noinvite", action: { model.closePanelMenu(); model.saveDraft(notify: false) }) { Text("Save without sending invite") } end: {
+                PopItem(action: { model.closePanelMenu(); model.saveDraft(notify: false) }) { Text("Save without sending invite") } end: {
                     PanelIcon(name: .help, size: 15).help("Saves the event. Guests get nothing yet.")
                 }
             case .deleteSend:
-                PopItem(key: "menu:noemail", action: {
+                PopItem(action: {
                     if case .deleteWithGuests(let id)? = model.overlay { model.deleteWithGuests(id, notify: false) }
                 }) { Text("Delete without cancellation email") } end: {
                     PanelIcon(name: .help, size: 15).help("Guests keep the event in their calendars.")
@@ -206,7 +196,7 @@ struct PanelMenuContent: View {
     private var reminders: some View {
         let on = model.selectedEvent?.reminders ?? []
         return ForEach(Reminders.choices, id: \.self) { r in
-            PopItem(check: on.contains(r), key: "menu:rem\(r)", highlighted: model.panelMenus.highlight == "menu:rem\(r)", action: { model.toggleReminder(r) }) {
+            PopItem(check: on.contains(r), highlighted: model.panelMenus.highlight == "menu:rem\(r)", action: { model.toggleReminder(r) }) {
                 Text(Reminders.label(r)).font(.textTab).lineLimit(1).fixedSize()
             }
         }
@@ -216,7 +206,7 @@ struct PanelMenuContent: View {
         let cur = model.selectedEvent?.availability
         return ForEach(Availability.allCases, id: \.self) { a in
             let key = "menu:avail:\(a.rawValue)"
-            PopItem(check: cur == a, key: key, highlighted: model.panelMenus.highlight == key, action: {
+            PopItem(check: cur == a, highlighted: model.panelMenus.highlight == key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.availability = a }
             }) { Text(PanelDetailView.availability(a)).lineLimit(1).fixedSize() }
         }
@@ -226,7 +216,7 @@ struct PanelMenuContent: View {
         let cur = model.selectedEvent?.visibility
         return ForEach(EventVisibility.allCases, id: \.self) { v in
             let key = "menu:vis:\(v.rawValue)"
-            PopItem(check: cur == v, key: key, highlighted: model.panelMenus.highlight == key, action: {
+            PopItem(check: cur == v, highlighted: model.panelMenus.highlight == key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.visibility = v }
             }) { Text(PanelDetailView.visibility(v)).lineLimit(1).fixedSize() }
         }
@@ -235,16 +225,16 @@ struct PanelMenuContent: View {
     @ViewBuilder private var maps: some View {
         let loc = model.selectedEvent?.location ?? ""
         PopSection(text: loc)
-        PopItem(key: "menu:apple", action: { model.openMaps(.apple) }) { HStack(spacing: 10) { MapLogo(kind: .apple); Text("Open in Apple Maps") } }
-        PopItem(key: "menu:google", action: { model.openMaps(.google) }) { HStack(spacing: 10) { MapLogo(kind: .google); Text("Open in Google Maps") } }
+        PopItem(action: { model.openMaps(.apple) }) { HStack(spacing: 10) { MapLogo(kind: .apple); Text("Open in Apple Maps") } }
+        PopItem(action: { model.openMaps(.google) }) { HStack(spacing: 10) { MapLogo(kind: .google); Text("Open in Google Maps") } }
         PopSep()
-        PopItem(key: "menu:copy", action: { model.copyLocation() }) { HStack(spacing: 10) { PanelIcon(name: .copy, size: 15, color: Theme.fg2); Text("Copy address") } }
+        PopItem(action: { model.copyLocation() }) { HStack(spacing: 10) { PanelIcon(name: .copy, size: 15, color: Theme.fg2); Text("Copy address") } }
     }
 
     @ViewBuilder private var places: some View {
         let q = model.panelMenus.placeQuery.trimmingCharacters(in: .whitespaces)
         ForEach(Array(model.panelMenus.places.enumerated()), id: \.element) { i, p in
-            PopItem(key: "menu:place:\(p.title)", alignTop: true, highlighted: i == 0, action: { model.pickPlace(p.text) }) {
+            PopItem(alignTop: true, highlighted: i == 0, action: { model.pickPlace(p.text) }) {
                 HStack(alignment: .top, spacing: 10) {
                     PanelIcon(name: .pin, size: 15).padding(.top, 1)
                     PopTwoLine(title: PanelMenuContent.highlight(p.title, q), sub: p.subtitle)
@@ -252,7 +242,7 @@ struct PanelMenuContent: View {
             }
         }
         PopSep()
-        PopItem(key: "menu:asis", action: { model.pickPlace(model.panelMenus.placeQuery) }) {
+        PopItem(action: { model.pickPlace(model.panelMenus.placeQuery) }) {
             HStack(spacing: 10) {
                 PanelIcon(name: .notes, size: 15)
                 Text("Use \u{201C}\(model.panelMenus.placeQuery)\u{201D} as written").foregroundStyle(Theme.fg2).lineLimit(1)
@@ -262,7 +252,7 @@ struct PanelMenuContent: View {
 
     @ViewBuilder private var call: some View {
         if model.canInventVideoLink {
-            PopItem(key: "menu:meet", alignTop: true, highlighted: model.panelMenus.highlight == "menu:meet", action: { model.addMeet() }) {
+            PopItem(alignTop: true, highlighted: model.panelMenus.highlight == "menu:meet", action: { model.addMeet() }) {
                 HStack(alignment: .top, spacing: 10) {
                     CallLogo(kind: .meet, size: 16).padding(.top, 2)
                     PopTwoLine(title: Text("Google Meet"), sub: model.isDraftOpen ? "Link made when you save" : "A new meeting link")
@@ -270,7 +260,7 @@ struct PanelMenuContent: View {
             }
             PopSep()
         }
-        PopItem(key: "menu:paste", highlighted: model.panelMenus.highlight == "menu:paste", action: { model.startPastingLink() }) {
+        PopItem(highlighted: model.panelMenus.highlight == "menu:paste", action: { model.startPastingLink() }) {
             HStack(spacing: 10) { PanelIcon(name: .link, size: 16); Text("Paste a link\u{2026}") }
         }
     }
@@ -292,7 +282,7 @@ struct PanelGuestMenu: View {
         else if list.isEmpty { PopSection(text: "Nobody found. Type a full address to invite it.").padding(.bottom, 4) }
         ForEach(Array(list.enumerated()), id: \.element) { i, t in
             let key = "menu:guest:\(t.email)"
-            PopItem(key: key, highlighted: model.panelMenus.highlight.map { $0 == key } ?? (i == 0), action: { model.addGuest(t) }) {
+            PopItem(highlighted: model.panelMenus.highlight.map { $0 == key } ?? (i == 0), action: { model.addGuest(t) }) {
                 PopTwoLine(title: PanelMenuContent.highlight(t.name, q.trimmingCharacters(in: .whitespaces)), sub: t.email)
             } end: {
                 switch model.peopleSource(t) {
@@ -304,7 +294,7 @@ struct PanelGuestMenu: View {
         }
         PopSep()
         if !model.services.contacts.isAllowed {
-            PopItem(key: "menu:contacts", action: { model.closePanelMenu(); model.allowContacts() }) {
+            PopItem(action: { model.closePanelMenu(); model.allowContacts() }) {
                 HStack(spacing: 10) { PanelIcon(name: .contacts, size: 15, color: Theme.fg2); Text("Allow Contacts access to find more people").foregroundStyle(Theme.fg2) }
             }
         } else {

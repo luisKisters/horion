@@ -25,7 +25,7 @@ final class EventKitStore: CalendarStore {
     private var deletes: [(token: UUID, record: DeleteRecord)] = []
     /// Events an undo put back, shown until EventKit has saved them.
     private var restoring: [UUID: [CalendarEvent]] = [:]
-    /// Background saves still running (tests and tours wait for none).
+    /// Background saves still running (tests wait for none).
     private(set) var inFlight = 0
 
     var authorization: StoreAuthorization {

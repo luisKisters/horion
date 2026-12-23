@@ -19,7 +19,7 @@ struct PanelDetailView: View {
             top(canEdit: canEdit)
             ForEach(rows.filter { $0 != .title }, id: \.self) { r in
                 if r == .participants || r == .calendar { EditorRule() }
-                row(r, canEdit: canEdit).tourAnchor("row:\(r.rawValue)")
+                row(r, canEdit: canEdit)
             }
         }
         .padding(.top, 12).padding(.leading, 20).padding(.trailing, 14).padding(.bottom, 16)
@@ -55,7 +55,7 @@ struct PanelDetailView: View {
                         .panelPlaceholder(model.isDraftOpen ? "New event" : "(No title)", when: e.title.isEmpty, font: .title15)
                         .focused($focus, equals: .title)
                         .onSubmit { submit() }
-                        .editorField(focused: focus == .title, editable: true, key: "field:title")
+                        .editorField(focused: focus == .title, editable: true)
                         .panelStop(.title)
                 } else {
                     Text(e.title.isEmpty ? "(No title)" : e.title).lineLimit(1).truncationMode(.tail)
@@ -68,7 +68,6 @@ struct PanelDetailView: View {
         }
         .frame(height: 26)
         .padding(.bottom, 8)
-        .tourAnchor("row:title")
     }
 
     // MARK: Rows
@@ -152,7 +151,7 @@ struct PanelDetailView: View {
         if canEdit {
             Button { model.openRepeatMenu() } label: {
                 label.contentShape(Rectangle())
-                    .editorField(focused: false, editable: true, key: "field:repeats", held: model.panelMenus.open == .repeats)
+                    .editorField(focused: false, editable: true, held: model.panelMenus.open == .repeats)
             }
             .buttonStyle(.plain)
             .panelStop(.repeats)
@@ -182,7 +181,7 @@ struct PanelDetailView: View {
             }
             .frame(minHeight: 20)
             .contentShape(Rectangle())
-            .editorField(focused: false, editable: true, key: "field:zone", held: model.panelMenus.open == .timeZone)
+            .editorField(focused: false, editable: true, held: model.panelMenus.open == .timeZone)
         }
         .buttonStyle(.plain)
         .help(TimeZoneList.entry(e.timeZoneID, at: e.start).map { "\($0.offset) \($0.name)" } ?? "Time zone")
@@ -213,7 +212,7 @@ struct PanelDetailView: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .topLeading)
-            .editorField(focused: editing, editable: canEdit, key: "field:notes")
+            .editorField(focused: editing, editable: canEdit)
             .panelStop(.notes)
             if v.hidden {
                 HStack(spacing: 10) {
@@ -243,21 +242,20 @@ struct PanelDetailView: View {
                 }
                 .padding(.leading, 8).padding(.trailing, 13)
                 .frame(height: Dim.field)
-                .background(HoverFill(key: "field:calendar", on: model.panelMenus.open == .calendar, enabled: writable, fill: Theme.bg2, radius: Radius.control))
+                .background(HoverFill(on: model.panelMenus.open == .calendar, enabled: writable, fill: Theme.bg2, radius: Radius.control))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .panelStop(.calendar, radius: Radius.control, inset: 0)
             .panelMenuAnchor(.calendar)
-            .tourAnchor("field:calendar")
             .padding(.horizontal, -8).padding(.top, -5)
             HStack(spacing: 22) {
                 Button { model.openPanelMenu(.availability) } label: {
-                    pairLabel(Self.availability(e.availability), key: "field:busy", held: model.panelMenus.open == .availability)
+                    pairLabel(Self.availability(e.availability), held: model.panelMenus.open == .availability)
                 }
                 .panelStop(.busy).panelMenuAnchor(.availability)
                 Button { model.openPanelMenu(.visibility) } label: {
-                    pairLabel(Self.visibility(e.visibility), key: "field:vis", held: model.panelMenus.open == .visibility)
+                    pairLabel(Self.visibility(e.visibility), held: model.panelMenus.open == .visibility)
                 }
                 .panelStop(.visibility).panelMenuAnchor(.visibility)
             }
@@ -277,11 +275,11 @@ struct PanelDetailView: View {
         }
     }
 
-    private func pairLabel(_ text: String, key: String, held: Bool) -> some View {
+    private func pairLabel(_ text: String, held: Bool) -> some View {
         HStack(spacing: 4) { Text(text).foregroundStyle(Theme.fg); PanelIcon(name: .down, size: 12) }
             .frame(minHeight: 20)
             .contentShape(Rectangle())
-            .editorField(focused: false, editable: true, key: key, held: held)
+            .editorField(focused: false, editable: true, held: held)
     }
 
     /// Return in a single-line field: saves the new event, or saves the field and moves on to the next stop (mockup-v20).
@@ -314,16 +312,15 @@ struct EditorRule: View {
     }
 }
 
-/// A hover (or open) fill. `key` lets the walkthrough name it (`HoverProbe`).
+/// A hover (or open) fill.
 struct HoverFill: View {
-    var key: String = ""
     var on = false
     var enabled = true
     var fill: Color = Theme.hoverRail
     var radius: CGFloat = Radius.row
     @State private var hover = false
     var body: some View {
-        let h = enabled && (on || hover || (!key.isEmpty && HoverProbe.shared.target == key))
+        let h = enabled && (on || hover)
         RoundedRectangle(cornerRadius: radius).fill(h ? fill : Color.clear)
             .onHover { hover = $0 }
             .animation(Motion.fast, value: h)
@@ -335,12 +332,11 @@ struct HoverFill: View {
 struct EditorFieldChrome: ViewModifier {
     var focused: Bool
     var editable: Bool
-    var key = ""
     /// Its menu is open: the hover wash stays.
     var held = false
     @State private var hover = false
     func body(content: Content) -> some View {
-        let h = editable && (held || hover || (!key.isEmpty && HoverProbe.shared.target == key))
+        let h = editable && (held || hover)
         content
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: Radius.row).fill(focused && editable ? Theme.bg : (h ? Theme.hoverRail : Color.clear)))
@@ -349,13 +345,12 @@ struct EditorFieldChrome: ViewModifier {
             .onHover { hover = $0 }
             .animation(Motion.fast, value: h)
             .animation(Motion.fast, value: focused)
-            .tourAnchor(key)
     }
 }
 
 extension View {
-    func editorField(focused: Bool, editable: Bool, key: String = "", held: Bool = false) -> some View {
-        modifier(EditorFieldChrome(focused: focused, editable: editable, key: key, held: held))
+    func editorField(focused: Bool, editable: Bool, held: Bool = false) -> some View {
+        modifier(EditorFieldChrome(focused: focused, editable: editable, held: held))
     }
 }
 
@@ -394,7 +389,7 @@ struct PanelReminders: View {
                     Text(EditorRow.reminders.placeholder!).foregroundStyle(Theme.fg3).frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .editorField(focused: false, editable: true, key: "field:addReminder", held: model.panelMenus.open == .reminders)
+                .editorField(focused: false, editable: true, held: model.panelMenus.open == .reminders)
                 .panelStop(.addReminder)
                 .panelMenuAnchor(.reminders)
                 .padding(.top, e.reminders.isEmpty ? 0 : 7)
@@ -411,8 +406,6 @@ struct ReminderRow: View {
     let removable: Bool
     @State private var hover = false
     var body: some View {
-        let key = "rem:\(minutes)"
-        let h = hover || HoverProbe.shared.target == key
         HStack(spacing: 4) {
             Text(Reminders.amount(minutes)).font(.textTab).foregroundStyle(Theme.fg)
             if minutes > 0 { Text("before").foregroundStyle(Theme.fg3) }
@@ -422,15 +415,14 @@ struct ReminderRow: View {
                     PanelIcon(name: .x, size: 11, color: Theme.fg2).frame(width: 20, height: 20)
                         .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.hoverRail)).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Remove").opacity(h ? 1 : 0)
+                .buttonStyle(.plain).help("Remove").opacity(hover ? 1 : 0)
             }
         }
         .padding(.horizontal, 8).frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: Radius.row).fill(h && removable ? Theme.hoverRail : Color.clear))
+        .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover && removable ? Theme.hoverRail : Color.clear))
         .padding(.horizontal, -8).padding(.vertical, -3)
         .panelStop(.reminder(minutes), inset: 0)
         .onHover { hover = $0 }
-        .tourAnchor(key)
     }
 }
 

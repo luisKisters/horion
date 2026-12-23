@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import HorionKit
+@testable import Horion
 
 /// Snapshot states of the MENUBAR area. `SnapshotStates.apply` falls through to this for names it does not know.
 @MainActor
@@ -12,7 +13,7 @@ enum SnapshotMenuBar {
     static let screens = ["v4-menubar", "menubar-empty", "menubar-rowmenu"]
 
     /// Renders a menu bar screen (`MenuBarScreenPreview`) instead of the window. Nil for every other state.
-    static func run(_ state: String, _ m: AppModel, _ o: LaunchOptions, out: String) -> Int32? {
+    static func run(_ state: String, _ m: AppModel, _ o: HarnessOptions, out: String) -> Int32? {
         guard screens.contains(state) else { return nil }
         let behind = OffscreenWindow(RootView().environment(m), size: CGSize(width: 1440, height: 900), dark: true)
         behind.settle(8)

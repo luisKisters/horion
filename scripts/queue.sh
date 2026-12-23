@@ -1,4 +1,4 @@
-# The line on this Mac: builds, test runs, tours, videos and cua-check wait for each other. Every heavy script sources
+# The line on this Mac: builds, test runs and cua-check wait for each other. Every heavy script sources
 # this file and calls
 #   queue_wait "$@"
 # before it does any work. When the line is free the script runs at once. Otherwise it prints one line and waits.
@@ -26,7 +26,7 @@ queue_lines() {   # <folder of the lock files> <arguments of the script>
   if [ "$(sysctl -n hw.memsize)" -lt 24000000000 ]; then echo "$base.lock"; return; fi
   case "$(basename "$0") $*" in
     cua-check.sh*) echo "$base-screen.lock" ;;
-    app.sh*--snapshot*|app.sh*--perf*|app.sh*--walkthrough*) echo "$base-1.lock $base-2.lock $base-3.lock" ;;
+    app.sh*--snapshot*|app.sh*--perf*) echo "$base-1.lock $base-2.lock $base-3.lock" ;;
     app.sh*) echo "$base-screen.lock" ;;
     *) echo "$base-1.lock $base-2.lock $base-3.lock" ;;
   esac

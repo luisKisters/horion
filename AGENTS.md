@@ -40,7 +40,7 @@ Read the code before you ask. Never ask what you can look up.
 
 ## Check before you open the PR
 
-1. `scripts/verify.sh --fast` passes. Run the full `scripts/verify.sh` when you changed a tour, the app bundle or the packaging.
+1. `scripts/verify.sh --fast` passes. Run the full `scripts/verify.sh` when you changed the app bundle or the packaging.
 2. A different agent reviews the diff. Tell it to find bugs and to find ways to make the change smaller. Fix what it finds, or say why not.
 3. Write every finding to `findings/<branch-name>.md`, fixed or not. The format is in `findings/README.md`.
 4. Tests:
@@ -48,8 +48,8 @@ Read the code before you ask. Never ask what you can look up.
     - A visual bug: no new test.
     - A feature: test its rules, not its views.
 5. If your ticket fixes a bug that an earlier check did not catch, add one line to the findings file that says why the check missed it.
-6. The tours cannot press a real global shortcut, open the real menu bar menu or click with the real mouse. If your ticket changes one of these, run `scripts/cua-check.sh` and add a check for your change. It presses real keys and clicks on this Mac's screen for about a minute. Turn on Do Not Disturb and close Notification Center first: the script cannot see a banner, and a click could land on it. If it exits with 3, cua is not set up on this Mac: say in the PR that it was not tested with real input. The real mouse covers the menu bar item, the menu row Open Horion and a click on an event in the right column; drags in the time grid are not covered.
-7. Start builds, tests, tours and Horion itself only through the scripts. They wait in a line (one on a Mac with less than 24 GB of memory, three on a larger one, and cua-check always alone on the screen). A script that waits prints one line and is not stuck. While you work, build with `scripts/build-app.sh --debug`: seconds after a small change, where the release build takes minutes. To start the built app, for example for one tour, use `scripts/app.sh <flags>`. To run one test, for example to see it fail without the fix, use `scripts/test.sh --filter <name>`. Never run `swift build`, `swift test` or `build/Horion.app/...` by hand: that skips the line.
+6. The tests cannot press a real global shortcut, open the real menu bar menu or click with the real mouse. If your ticket changes one of these, run `scripts/cua-check.sh` and add a check for your change. It presses real keys and clicks on this Mac's screen for about a minute. Turn on Do Not Disturb and close Notification Center first: the script cannot see a banner, and a click could land on it. If it exits with 3, cua is not set up on this Mac: say in the PR that it was not tested with real input. The real mouse covers the menu bar item, the menu row Open Horion and a click on an event in the right column; drags in the time grid are not covered.
+7. Start builds, tests and Horion itself only through the scripts. They wait in a line (one on a Mac with less than 24 GB of memory, three on a larger one, and cua-check always alone on the screen). A script that waits prints one line and is not stuck. While you work, build with `scripts/build-app.sh --debug`: seconds after a small change, where the release build takes minutes. To start the built app use `scripts/app.sh <flags>`; for a picture that does not touch the screen, `scripts/app.sh --snapshot <state> --out <file>`. To run one test, for example to see it fail without the fix, use `scripts/test.sh --filter <name>`. Never run `swift build`, `swift test` or `build/Horion.app/...` by hand: that skips the line.
 
 ## The PR
 
@@ -57,7 +57,7 @@ Luis reads only the PR. It must make sense without the thread.
 
 - Use the PR template. Use plain words and short sentences. Each block has at most 5 lines.
 - Something Luis can see changed: put a screenshot before and after into the PR text. Upload the pictures with `gh pr comment --attach <file>` and use their links in the PR text.
-- When motion matters (a drag, an animation, a row of key presses): add a video. `scripts/pr-video.sh <tour>` records the tour, posts the video on the PR and prints its link. Put the link on a line of its own under "Before and after". If no tour shows your change, add one.
+- When motion matters (a drag, an animation, a row of key presses): add a video. Upload it with `gh pr comment --attach <file>` and put its link on a line of its own under "Before and after".
 - Do not commit screenshots or videos to the repo.
 - Say under "How it was checked" what you did not test.
 - Luis asks for changes in a new thread. After the change, rewrite the PR body so that it describes the PR as it is now.

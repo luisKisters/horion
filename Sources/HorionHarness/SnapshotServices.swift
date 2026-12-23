@@ -1,5 +1,6 @@
 import AppKit
 import HorionKit
+@testable import Horion
 
 /// Snapshot states of the SERVICES area (v4 Phase 8) on the v4 fixture: Settings → Contacts and Settings → Accounts.
 @MainActor

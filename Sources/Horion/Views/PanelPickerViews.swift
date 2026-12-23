@@ -17,7 +17,7 @@ struct PanelTimeList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(slots, id: \.self) { m in
-                        PopItem(key: "time:\(m)", highlighted: hl == m, action: { model.pickTime(menu, m) }) {
+                        PopItem(highlighted: hl == m, action: { model.pickTime(menu, m) }) {
                             HStack(spacing: 6) {
                                 Text(model.fmt.time(minutes: m)).font(.textTab).lineLimit(1).fixedSize()
                                 if menu == .endTime, let len = model.timeLength(m) {
@@ -100,7 +100,6 @@ struct PickerDay: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .tourAnchor("day:\(model.math.day(day))-\(model.math.month(day))")
     }
 }
 
@@ -130,7 +129,7 @@ struct PanelZoneList: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(list, id: \.id) { z in
-                            PopItem(check: z.id == current, key: "tz:\(z.id)", highlighted: hl == "tz:\(z.id)", action: {
+                            PopItem(check: z.id == current, highlighted: hl == "tz:\(z.id)", action: {
                                 model.closePanelMenu(); model.setSelectedTimeZone(z.id)
                             }) {
                                 // the panel-wide list (v21): the city first, the zone's name after it in fg3, cut at the end
@@ -164,7 +163,7 @@ struct PanelRepeatMenu: View {
             let custom = model.customRepeatTexts(e)
             ForEach(RepeatChoice.allCases, id: \.self) { c in
                 let key = "rep:\(c.rawValue)"
-                PopItem(check: current == c, key: key, highlighted: hl == key, action: {
+                PopItem(check: current == c, highlighted: hl == key, action: {
                     model.pickRepeat(RepeatRules.rule(c, start: e.start, math: model.math, until: c == .none ? nil : e.recurrence?.until))
                 }) { Text(RepeatRules.label(c, start: e.start, fmt: model.fmt)) }
             }
@@ -199,6 +198,5 @@ struct CustomRepeatRow: View {
         .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover || highlighted ? wash : Color.clear))
         .onHover { hover = $0 }
-        .tourAnchor(key)
     }
 }

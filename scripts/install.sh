@@ -3,7 +3,7 @@
 #   scripts/install.sh        the current checkout (including uncommitted changes)
 #   scripts/install.sh main   the latest origin/main, built in a temporary worktree after scripts/verify.sh --fast passes
 # The Google client ID comes from the environment or .env (see build-app.sh).
-# It waits in the line (scripts/queue.sh) and quits only /Applications/Horion.app, never a tour of another worktree.
+# It waits in the line (scripts/queue.sh) and quits only /Applications/Horion.app, never a Horion of another worktree.
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ esac
 # build before quitting, so a failed build leaves the running app alone
 "$SRC/scripts/build-app.sh"
 
-# quit the installed Horion only, politely. A tour in a worktree has the same bundle id, so match the path.
+# quit the installed Horion only, politely. A Horion in a worktree has the same bundle id, so match the path.
 osascript -l JavaScript -e "ObjC.import('AppKit'); ObjC.unwrap(\$.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.luiskisters.horion'))
   .forEach(a => { if (ObjC.unwrap(a.bundleURL.path) === '$APP') a.terminate })" >/dev/null || true
 RUNNING="^$APP/Contents/MacOS/Horion( |\$)"

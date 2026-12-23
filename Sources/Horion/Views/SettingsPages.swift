@@ -68,7 +68,6 @@ struct SettingsNav: View {
         .background(Theme.rail)
         .shade(.sidebar)
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.hair).frame(width: 1) }
-        .tourAnchor("settings:pages")
     }
 }
 
@@ -92,7 +91,6 @@ private struct SettingsNavRow: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
-        .tourAnchor("settings:nav:\(page.rawValue)")
     }
 
     @ViewBuilder private func icon(_ c: Color) -> some View {
@@ -188,7 +186,7 @@ struct SettingsGeneralPage: View {
         SettingsLede(text: "How the calendar grid looks and behaves.")
         SettingsGroup {
             SettingsRow(title: "Show week numbers", detail: "A column in the mini month. Click a number to open that week.", first: true) {
-                PanelSwitch(label: "", isOn: s.showWeekNumbers) { model.settings.showWeekNumbers.toggle() }.tourAnchor("settings:weekNumbers")
+                PanelSwitch(label: "", isOn: s.showWeekNumbers) { model.settings.showWeekNumbers.toggle() }
             }
             SettingsRow(title: "Show declined events", detail: "Declined invitations stay in the grid, faded and struck through.") {
                 PanelSwitch(label: "", isOn: s.showDeclined) { model.settings.showDeclined.toggle() }
@@ -267,7 +265,6 @@ struct SettingsCalendarRow: View {
             PanelSwitch(label: "", isOn: shown) { model.toggleCalendar(cal.id) }
                 .help(shown ? "Hide \(cal.title)" : "Show \(cal.title)")
         }
-        .tourAnchor("settings:cal:\(cal.id)")
     }
 }
 
@@ -289,7 +286,6 @@ struct SettingsAccountsPage: View {
                         SecondaryButton(title: "Remove", small: true) { model.disconnectGoogle(google.email) }
                     }
                 }
-                .tourAnchor("settings:google:\(google.email)")
             }
             SettingsRow(title: g.accounts.isEmpty ? "Google" : "Another Google account",
                         detail: g.accounts.isEmpty ? "Not connected \u{00B7} your Google calendars still show through macOS Calendar" : nil,
@@ -297,7 +293,6 @@ struct SettingsAccountsPage: View {
                 SettingsTile { PanelIcon(name: .google, size: 15, color: Theme.fg2) }
             } content: {
                 PrimaryButton(title: "Connect Google account", small: true) { model.connectGoogle() }
-                    .tourAnchor("settings:connectGoogle")
             }
             SettingsRow(title: "macOS Calendar", detail: "iCloud, Google (CalDAV), subscriptions, birthdays", strong: true) {
                 SettingsTile { ChromeIcon(name: .cal, size: 15, color: Theme.fg2) }
@@ -310,15 +305,7 @@ struct SettingsAccountsPage: View {
                 SettingsRow(title: GoogleConfig.missingClientIDText, first: true) {
                     SettingsTile { PanelIcon(name: .google, size: 15, color: Theme.fg2) }
                 } content: { EmptyView() }
-                // demo runs only (`--demo`, tours): a Google account answered by an in-memory fake server, no network
-                if model.canUseDemoGoogle && g.accounts.isEmpty {
-                    SettingsRow(title: "Demo mode", detail: "Try a fake Google account (no network).") {
-                        SecondaryButton(title: "Use demo account", small: true) { model.connectDemoGoogle() }
-                            .tourAnchor("settings:demoGoogle")
-                    }
-                }
             }
-            .tourAnchor("settings:clientIDNote")
         }
     }
 }
@@ -340,7 +327,6 @@ struct SettingsContactsPage: View {
                 case .denied: SecondaryButton(title: "Open System Settings", small: true) { model.allowContacts() }
                 }
             }
-            .tourAnchor("settings:contacts")
             ForEach(model.services.google.accounts, id: \.email) { a in
                 SettingsRow(title: "Google contacts \u{00B7} \(a.email)", detail: "Contacts and \u{201C}other contacts\u{201D} (people you emailed). Read only.", strong: true) {
                     SettingsTile { PanelIcon(name: .google, size: 15, color: Theme.fg2) }

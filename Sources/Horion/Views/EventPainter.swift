@@ -145,7 +145,7 @@ enum EventPainter {
     /// Line box of event titles (12 / 15.5); event times use `BlockText.timeLine` (11 / 14).
     static let lineHeight: CGFloat = CGFloat(BlockText.titleLine)
 
-    /// The text plan of a placed block as it is drawn (the painter and the tours use the same call).
+    /// The text plan of a placed block as it is drawn.
     static func plan(_ p: PlacedEvent, rect r: CGRect, style: EventStyle) -> BlockTextPlan {
         let minutes = max(p.endMinute, p.placement.drawEndMinute ?? 0) - p.startMinute
         // The part above the first block drawn over it, in points (the block spans `minutes`).

@@ -1,7 +1,7 @@
 import Foundation
 import HorionKit
 
-/// A Google Calendar API stand-in for the headless tours and snapshots: it answers `calendarList`, `events.list` (with sync tokens),
+/// A Google Calendar API stand-in for demo runs, snapshots and tests: it answers `calendarList`, `events.list` (with sync tokens),
 /// insert, get, patch and delete from memory, seeded with the v4 fixture's account sam.rivera@example.com. No network: it is the
 /// handler of a `FakeHTTPClient`. Patches merge like Google's (my reply alone with `attendeesOmitted`, a Meet `createRequest` gets a link).
 final class DemoGoogleServer: @unchecked Sendable {

@@ -51,19 +51,18 @@ struct IconButton: View {
 
 /// The v11 `.ibtn` with one of the mockup's stroke icons: 26 pt square with a 16 pt glyph (header), or 22 with 14 (`small`:
 /// sidebar), radius 6, fg3; hover (and `on`) is the hover wash with an fg1 glyph. `rail`: on the sidebar or the right column, whose
-/// hover is `hoverRail`. `probe` names the control for the tours' forced hover.
+/// hover is `hoverRail`.
 struct ChromeIconButton: View {
     let icon: ChromeIcon.Name
     var small = false
     var on = false
     var rail = false
-    var probe: String?
     var help: String = ""
     let action: () -> Void
     @State private var hover = false
     @Environment(\.hoverWash) private var wash
     var body: some View {
-        let hot = hover || on || (probe != nil && HoverProbe.shared.target == probe)
+        let hot = hover || on
         let glyph = small ? Dim.iconGlyphSmall : Dim.iconGlyph, box = small ? Dim.iconButtonSmall : Dim.iconButton
         Button(action: action) {
             ChromeIcon(name: icon, size: glyph, color: hot ? Theme.fg : Theme.fg3)
@@ -181,7 +180,7 @@ extension View {
     }
 }
 
-/// The one text button. `probe` names it for the tours' forced hover (`HoverProbe`); `anchor` for `tourAnchor`.
+/// The one text button.
 struct HButton: View {
     let title: String
     var kind = ButtonKind.secondary
@@ -189,26 +188,24 @@ struct HButton: View {
     var keys: [String] = []
     var fullWidth = false
     var disabled = false
-    var probe: String?
     var help = ""
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
-        let hot = hover || (probe != nil && HoverProbe.shared.target == probe)
         let filled = ButtonColors.filled(kind)
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { SFIcon(name: icon, size: 12, color: ButtonColors(kind, shade: .window, hot: hot, disabled: disabled).ink) }
+                if let icon { SFIcon(name: icon, size: 12, color: ButtonColors(kind, shade: .window, hot: hover, disabled: disabled).ink) }
                 Text(title).font(filled ? .textSemibold : .textMedium).tracking(TypeTrack.text)
                 if !keys.isEmpty { Keycaps(keys: keys, onAct: filled, ink: kind == .danger ? Theme.onDanger : Theme.onAct) }
             }
-            .buttonFace(kind, hot: hot, disabled: disabled, fullWidth: fullWidth)
+            .buttonFace(kind, hot: hover, disabled: disabled, fullWidth: fullWidth)
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .disabled(disabled)
         .onHover { hover = $0 }
-        .animation(Motion.fast, value: hot)
+        .animation(Motion.fast, value: hover)
         .help(help)
     }
 }
@@ -280,14 +277,6 @@ private extension View {
     }
 }
 
-/// Hover forced by the walkthrough driver: synthesized pointer events cannot reach SwiftUI's hover tracking offscreen, so the
-/// v4 tours name the control the cursor rests on. Nil in the app.
-@MainActor @Observable
-final class HoverProbe {
-    static let shared = HoverProbe()
-    var target: String?
-}
-
 struct SegmentButton: View {
     let title: String
     let on: Bool
@@ -297,7 +286,7 @@ struct SegmentButton: View {
     @State private var hover = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let h = (hover || HoverProbe.shared.target == title) && enabled && !on
+        let h = hover && enabled && !on
         Button { if enabled { action() } } label: {
             // `.segc button`: 12 / 400 fg2 (fg1 on hover, no fill). The selected segment is the today mark (mockup-v16 round 1):
             // a filled `act` pill with `onAct` text, 500. Disabled (`.segc.off`): fg4, the selected one fg3 with a hair2 edge.

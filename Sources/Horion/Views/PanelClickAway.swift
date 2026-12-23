@@ -30,7 +30,7 @@ final class PanelClickAway {
         let menus = model.panelMenus
         guard let m = menus.open, AppModel.fieldPickers.contains(m) else { return }
         let p = CGPoint(x: point.x, y: size.height - point.y)
-        if menus.menuFrame.contains(p) || menus.frames["menu.\(m.rawValue)"]?.contains(p) == true { return }
+        if menus.menuFrame.contains(p) || menus.frames[m]?.contains(p) == true { return }
         model.closePanelMenu()
     }
 

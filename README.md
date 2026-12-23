@@ -119,7 +119,8 @@ Sources/Horion      SwiftUI + AppKit app. AppModel owns the state; views are thi
   Store/             CalendarStore with EventKitStore, GoogleStore, CompositeStore (both together) and DemoStore.
   Services/          Google sign-in and APIs, Contacts, the fake Google server for tests.
   Views/             The window, menu bar and notifications. Theme.swift and Typeface.swift hold the design tokens.
-  Headless/          Offscreen snapshots, tours and the speed check.
+Sources/HorionApp    Starts the app (three lines).
+Sources/HorionHarness Offscreen snapshots and the speed check. Not in the app bundle.
 Tests/               HorionKitTests (logic) and HorionTests (the app model on the demo week).
 design/              The design system and the mockups of each design round.
 ```
@@ -130,7 +131,7 @@ The look comes from the locked v11 design in `design/design-system/`. Logic goes
 
 ```sh
 scripts/verify.sh --fast   # gates, build and tests (what CI runs on pull requests)
-scripts/verify.sh          # also the app bundle, the tours, speed, launch time and the DMG
+scripts/verify.sh          # also the app bundle, speed, launch time and the DMG
 ```
 
 The rules for agents (one line for builds, what to check before a PR, real-input checks) are in `AGENTS.md`.

@@ -1,5 +1,6 @@
 import AppKit
 import HorionKit
+@testable import Horion
 
 /// Snapshot states of the PANEL area. `SnapshotStates.apply` falls through to this for names it does not know.
 @MainActor

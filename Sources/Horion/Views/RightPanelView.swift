@@ -221,7 +221,6 @@ struct PanelNextCard: View {
         .overlay(alignment: .bottom) { if lead { Rectangle().fill(Theme.hair).frame(height: 1) } }
         .padding(.horizontal, ColumnDim.content)
         .padding(.top, lead ? 2 : 0).padding(.bottom, lead ? 6 : Space.xs)
-        .tourAnchor("card:\(event.id)")
     }
 }
 
@@ -233,12 +232,11 @@ struct JoinCallButton: View {
     @State private var hover = false
 
     var body: some View {
-        let hot = hover || HoverProbe.shared.target == "join:\(event.id)"
         // design/call-link round 3: the filled ink Join with the ⌘ J keycaps, on Now and Up next alike.
-        Button { model.joinCall(event) } label: { JoinFillLabel(call: call, hot: hot) }
+        Button { model.joinCall(event) } label: { JoinFillLabel(call: call, hot: hover) }
         .buttonStyle(PressStyle(scale: 0.98))
         .onHover { hover = $0 }
-        .animation(Motion.fast, value: hot)
+        .animation(Motion.fast, value: hover)
         .help("Join \(call.name)  \u{2318}J")
     }
 }
@@ -258,7 +256,6 @@ struct PanelLaterRow: View {
 
     var body: some View {
         let selected = model.selectedEventID == event.id
-        let hot = hover || HoverProbe.shared.target == "row:\(event.id)"
         let declined = event.myReply == .declined
         Button { if let action { action() } else { model.panelOpen(event) } } label: {
             HStack(spacing: ColumnDim.gap) {
@@ -273,12 +270,12 @@ struct PanelLaterRow: View {
                 if CallLink.parse(event) != nil { SFIcon(name: "video", size: 10.5, color: Theme.fg3) }
             }
             .padding(.horizontal, Space.s).frame(height: ColumnDim.row)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(selected ? Theme.selected : hot ? Theme.hoverRail : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Radius.row).fill(selected ? Theme.selected : hover ? Theme.hoverRail : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .animation(Motion.fast, value: hot)
+        .animation(Motion.fast, value: hover)
         .padding(.horizontal, ColumnDim.box)
     }
 }

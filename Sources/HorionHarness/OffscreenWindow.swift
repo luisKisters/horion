@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+@testable import Horion
 
 /// A real (titled, full-size-content) window parked off screen. Everything the headless modes draw goes through
 /// `cacheDisplay` on its frame view, so no screen recording permission is needed.
@@ -12,14 +13,10 @@ final class OffscreenNSWindow: NSWindow {
     override var isMainWindow: Bool { true }
 }
 
-final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 @MainActor
 final class OffscreenWindow {
     let window: OffscreenNSWindow
-    let host: FirstMouseHostingView<AnyView>
+    let host: NSHostingView<AnyView>
     private(set) var size: CGSize
     var drawTrafficLights = true
 
@@ -31,12 +28,12 @@ final class OffscreenWindow {
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        host = FirstMouseHostingView(rootView: AnyView(root))
+        host = NSHostingView(rootView: AnyView(root))
         host.frame = NSRect(origin: .zero, size: size)
         window.contentView = host
         if chrome { WindowChrome.apply(to: window); window.minSize = NSSize(width: 100, height: 100) }
         window.setContentSize(size)
-        window.setFrameOrigin(ProcessInfo.processInfo.environment["HORION_ONSCREEN"] != nil ? NSPoint(x: 40, y: 40) : NSPoint(x: -12000, y: -12000))
+        window.setFrameOrigin(NSPoint(x: -12000, y: -12000))
         if chrome { NSApp.activate(ignoringOtherApps: true) }
         window.makeKeyAndOrderFront(nil)
         if waits { settle() }
@@ -48,12 +45,6 @@ final class OffscreenWindow {
             RunLoop.main.run(until: Date().addingTimeInterval(0.03))
             host.layoutSubtreeIfNeeded()
         }
-    }
-
-    func resize(_ s: CGSize) {
-        window.setContentSize(s)
-        host.frame = NSRect(origin: .zero, size: s)
-        settle()
     }
 
     func setDark(_ dark: Bool) { window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }

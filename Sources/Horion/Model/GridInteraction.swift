@@ -93,7 +93,7 @@ extension AppModel {
         return had
     }
 
-    // The SwiftUI gesture and the walkthrough driver both call exactly these three functions.
+    // The grid gesture calls these three functions.
 
     func gridMouseDown(_ p: CGPoint, clickCount: Int = 1) {
         guard let hit = hitTest(p) else { return }
