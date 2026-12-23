@@ -10,7 +10,10 @@ import Foundation
 func waitOnMainLoop(_ what: Comment, upTo seconds: TimeInterval = 20, sourceLocation: SourceLocation = #_sourceLocation,
                     until done: () -> Bool) async throws {
     let end = Date().addingTimeInterval(seconds)
-    while !done() && Date() < end {
+    // The tests share the main thread: on a slow Mac the time can be over after a few turns of this one. Each step of what it waits for needs a turn.
+    var turns = 0
+    while !done() && (Date() < end || turns < 1000) {
+        turns += 1
         RunLoop.main.run(mode: .default, before: Date())
         try await Task.sleep(nanoseconds: 2_000_000)
     }
