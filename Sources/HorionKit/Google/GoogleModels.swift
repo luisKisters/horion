@@ -162,13 +162,6 @@ public struct GAttachment: Codable, Hashable, Sendable {
 }
 
 /// One page of `events.list`. The last page carries `nextSyncToken`; the others `nextPageToken`.
-extension GEvent {
-    func isOlder(than other: GEvent?) -> Bool {
-        guard let a = updated.flatMap(RFC3339.date), let b = other?.updated.flatMap(RFC3339.date) else { return false }
-        return a < b
-    }
-}
-
 public struct GEventsPage: Codable, Hashable, Sendable {
     public var items: [GEvent]?
     public var nextPageToken: String?
@@ -224,4 +217,11 @@ public struct GCalendarList: Codable, Hashable, Sendable {
     public var items: [GCalendarListEntry]?
     public var nextPageToken: String?
     public init(items: [GCalendarListEntry]? = nil, nextPageToken: String? = nil) { self.items = items; self.nextPageToken = nextPageToken }
+}
+
+extension GEvent {
+    func isOlder(than other: GEvent?) -> Bool {
+        guard let a = updated.flatMap(RFC3339.date), let b = other?.updated.flatMap(RFC3339.date) else { return false }
+        return a < b
+    }
 }

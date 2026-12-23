@@ -198,6 +198,23 @@ public enum GoogleMapping {
         return g
     }
 
+    /// A PATCH that makes the event `there` what an insert body says; nil when it is that already.
+    public static func change(from there: GEvent, to body: GEvent) -> GEvent? {
+        let utc = TimeZone(identifier: "UTC")!
+        func event(_ g: GEvent) -> CalendarEvent? { var g = g; g.status = "confirmed"; return self.event(g, id: "", calendarID: "", zone: utc) }
+        guard let old = event(there), var new = event(body) else { return body }
+        let replies = Dictionary(old.attendees.map { ($0.email.lowercased(), $0.status) }, uniquingKeysWith: { a, _ in a })
+        for i in new.attendees.indices { new.attendees[i].status = replies[new.attendees[i].email.lowercased()] ?? new.attendees[i].status }
+        // Google lists the organizer, a body need not
+        for a in old.attendees where a.isMe || a.isOrganizer { if !new.attendees.isEmpty || old.attendees.count == 1, !new.attendees.contains(where: { $0.email.lowercased() == a.email.lowercased() }) { new.attendees.append(a) } }
+        new.attendees.sort { a, b in (old.attendees.firstIndex { $0.email == a.email } ?? .max) < (old.attendees.firstIndex { $0.email == b.email } ?? .max) }
+        let meet = body.conferenceData?.createRequest?.requestId
+        new.conferencing = meet != nil && old.conferencing.isEmpty ? newMeetLink : old.conferencing
+        new.externalID = old.externalID
+        let change = patch(old: old, new: new, zone: utc, meetRequestID: new.conferencing == newMeetLink ? meet : nil)
+        return change ?? (there.status == "cancelled" ? GEvent() : nil)
+    }
+
     /// The id of a new event at Google (digits and a to v): always the same one for a draft, or for a text like "series/day".
     public static func newID(_ name: String) -> String {
         if let u = UUID(uuidString: name) ?? (name.isEmpty ? UUID() : nil) { return u.uuidString.replacingOccurrences(of: "-", with: "").lowercased() }

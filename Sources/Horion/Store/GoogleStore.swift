@@ -49,9 +49,11 @@ final class GoogleStore: CalendarStore {
     var isClosed = false
     /// Our id of an event created here, by "calendar/google id": the id the editor already holds stays the event's id.
     private(set) var aliases: [String: String] = [:]
-    /// Inserts that have not come back yet (our temporary ids), and what was done to them meanwhile.
+    /// Events without an address at Google yet: an insert or a move to another calendar has not come back.
     private var pendingInserts: Set<String> = []
-    private struct Waiting { var edit: (event: CalendarEvent, notify: Bool, report: Report?)?; var deleteNotify: Bool? }
+    /// Edits made while a write of the same event was on the way: one per event, sent when that one has come back. `base`: the event
+    /// before them.
+    private struct Waiting { var edit: (event: CalendarEvent, base: CalendarEvent, notify: Bool, report: Report?)?; var delete: (span: EditSpan, notify: Bool)? }
     private var waiting: [String: Waiting] = [:]
     /// Gets nil once Google took a write, or the reason why not (`send`).
     typealias Report = @MainActor (String?) -> Void
@@ -87,7 +89,7 @@ final class GoogleStore: CalendarStore {
     func timeZoneChanged(to new: TimeZone) {
         let old = CalendarMath(timeZone: zone), m = CalendarMath(timeZone: new); zone = new; list = GoogleEvents()      // nothing mapped before counts
         openWrites = openWrites.mapValues { ($0.token, $0.event.map { m.keepingDay($0, from: old) }) }
-        for (id, w) in waiting { if let e = w.edit { waiting[id]?.edit?.event = m.keepingDay(e.event, from: old) } }
+        for (id, w) in waiting { if let e = w.edit { waiting[id]?.edit?.event = m.keepingDay(e.event, from: old); waiting[id]?.edit?.base = m.keepingDay(e.base, from: old) } }
         for (id, d) in deletedSeries { deletedSeries[id]?.events = d.events.map { m.keepingDay($0, from: old) } }
         rebuild()
     }
@@ -198,11 +200,11 @@ final class GoogleStore: CalendarStore {
         let token = lastToken
         for (id, e) in shows { openWrites[id] = (token, e) }
         let log = api.log
-        let before = log.count
         let started = ContinuousClock.now, first = shows.keys.first ?? ""   // one of the events of a series write
         let last = key.flatMap { writes[$0]?.task }
         let task = Task.detached {
             await last?.value
+            let before = log.count
             let r: Result<T, Error>
             do { r = .success(try await work()) } catch { r = .failure(error) }
             Self.runLoopDeliverOrCustom(self) { s in
@@ -231,7 +233,7 @@ final class GoogleStore: CalendarStore {
                     if report == nil && !shows.isEmpty { s.onError?(why!) }
                 }
                 // a read (a series' rule) says itself when it brought news
-                if !shows.isEmpty { s.rebuild(); s.saveCache() }
+                if !shows.isEmpty { s.rebuild(); s.saveCache(); s.sendWaiting() }
                 if !shows.isEmpty || why != nil { s.onChange?() }
                 report?(why)
             }
@@ -284,23 +286,12 @@ final class GoogleStore: CalendarStore {
                 self.pendingInserts.remove(tempID)
                 if let gid = g.id { self.aliases["\(cal)/\(gid)"] = tempID }
                 self.upsert(cal, g)
-                self.rebuild()
                 if made.recurrence != nil { self.scheduleResync() }      // the occurrences
-                // what happened to it while the insert was on the way
-                if let w = self.waiting.removeValue(forKey: tempID), let now = self.list[tempID] {
-                    do {
-                        if let n = w.deleteNotify { try self.delete(now, span: .this, notify: n) }
-                        else if let edit = w.edit { var e = edit.event; e.id = tempID; if e.conferencing == GoogleMapping.newMeetLink { e.conferencing = now.conferencing }; _ = try self.update(e, base: nil, span: .this, notify: edit.notify, done: edit.report) }
-                    } catch {
-                        // a held send waits for this answer (else it stays "sending")
-                        Log.error(.store, "google held write failed", .id(tempID), .error(error)); w.edit?.report?((error as? LocalizedError)?.errorDescription ?? Self.reason(error))
-                    }
-                }
             },
             failed: { [weak self] in
                 // what was typed, with edits made while the insert was on the way; nothing when it was deleted meanwhile (also undo)
                 var back = self?.waiting[tempID]?.edit?.event ?? self?.list[tempID] ?? event; back.id = event.id   // a sync round drops it from the list
-                let deleted = self?.waiting[tempID]?.deleteNotify != nil
+                let deleted = self?.waiting[tempID]?.delete != nil
                 self?.pendingInserts.remove(tempID)
                 self?.waiting.removeValue(forKey: tempID)?.edit?.report?("Google did not take the new event")
                 self?.dropLocal([tempID])
@@ -309,23 +300,39 @@ final class GoogleStore: CalendarStore {
         return temp
     }
 
-    /// A changed guest list is Google's list now with my own adds, removals and changes, so guests that others added stay and every
-    /// guest keeps the reply Google has.
-    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done report: Report?) throws -> CalendarEvent {
-        var event = event
-        if let base, let now = list[event.id], let guests = GoogleMapping.mergedGuests(base: base, edited: event, now: now) { event.attendees = guests }
+    /// Edits that waited for the write before them.
+    private func sendWaiting() {
+        for (id, w) in waiting where openWrites[id] == nil && !pendingInserts.contains(id) {
+            waiting[id] = nil
+            guard let now = list[id] else { w.edit?.report?("This event is no longer in your calendar"); continue }
+            do {
+                if let d = w.delete { try delete(now, span: d.span, notify: d.notify); continue }
+                guard let e = w.edit else { continue }
+                _ = try update(e.event, base: e.base, span: .this, notify: e.notify, done: e.report)
+            } catch {
+                // a held send waits for this answer (else it stays "sending")
+                Log.error(.store, "google held write failed", .id(id), .error(error)); w.edit?.report?((error as? LocalizedError)?.errorDescription ?? Self.reason(error))
+            }
+        }
+    }
+
+    func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done report: Report?) throws -> CalendarEvent {
+        guard let current = list[edited.id] else { throw NotGoogle() }
+        // onto the event as it is now: what others changed since the edit began stays
+        let event = base.map { edited.rebased(from: $0, onto: current) } ?? edited, old = current
         Log.notice(.store, "google update", .id(event.id), .span(span), .flag("notify", notify))
-        if pendingInserts.contains(event.id) {
-            // not at Google yet: kept here and sent once the insert has come back
+        // One write per event at a time, so a key held down is two or three requests, not sixty. My reply is a request of its own.
+        if pendingInserts.contains(event.id) || openWrites[event.id] != nil && span == .this && old.status == event.status {
             guard googleCalendar(event.calendarID) != nil else { throw NotGoogle() }
             if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
             local(event)
             openWrites[event.id]?.event = event
-            waiting[event.id, default: Waiting()].edit = (event, notify, report ?? waiting[event.id]?.edit?.report)
+            let w = waiting[event.id]?.edit
+            waiting[event.id, default: Waiting()].edit = (event, w?.base ?? old, notify || w?.notify == true, report ?? w?.report)
             return event
         }
-        guard let ref = list.refs[event.id], let current = list[event.id] else { throw NotGoogle() }
-        let old = base ?? current, item = syncs[ref.cal]?.items[ref.gid], series = item?.recurringEventId
+        guard let ref = list.refs[event.id] else { throw NotGoogle() }
+        let item = syncs[ref.cal]?.items[ref.gid], series = item?.recurringEventId
         // another account or a macOS calendar: not a Google write (nothing is sent)
         guard let target = googleCalendar(event.calendarID) else { throw NotGoogle() }
         let api = api, zone = zone, cal = ref.cal
@@ -343,6 +350,8 @@ final class GoogleStore: CalendarStore {
             if series != nil { (o.start, o.end, o.isAllDay, o.recurrence) = (event.start, event.end, event.isAllDay, event.recurrence) }
             let body = GoogleMapping.patch(old: o, new: event, zone: zone, meetRequestID: meet ? UUID().uuidString : nil, resources: resources, kept: kept)
             let gid = ref.gid, id = event.id, main = series ?? gid
+            let moving = series == nil ? [id] : Set(list.all.filter { $0.seriesID == event.seriesID }.map(\.id))
+            pendingInserts.formUnion(moving)
             aliases["\(target)/\(gid)"] = id
             local(event)
             run({
@@ -351,11 +360,12 @@ final class GoogleStore: CalendarStore {
                 return g
             }, on: main, shows: [id: event], report: report, done: { [weak self] g in
                 guard let self else { return }
+                self.pendingInserts.subtract(moving)
                 self.aliases["\(cal)/\(gid)"] = nil
                 guard let series else { self.removeG(cal, gid); self.upsert(target, g); return }
                 for (k, x) in self.syncs[cal]?.items ?? [:] where x.recurringEventId == series { self.removeG(cal, k); self.upsert(target, k == g.id ? g : x) }
                 self.scheduleResync()
-            }, failed: { [weak self] in self?.aliases["\(target)/\(gid)"] = nil })
+            }, failed: { [weak self] in self?.pendingInserts.subtract(moving); self?.aliases["\(target)/\(gid)"] = nil })
             return event
         }
         local(event)
@@ -421,26 +431,15 @@ final class GoogleStore: CalendarStore {
         return event
     }
 
-    /// Where the rule put an occurrence: it may have been moved alone since.
-    private func place(_ ref: (cal: String, gid: String)) -> Date? {
-        syncs[ref.cal]?.items[ref.gid]?.originalStartTime.flatMap { GoogleMapping.date($0, zone: zone) }
-    }
-    /// Where a series is cut for this and following: at the occurrence's place, as the count and UNTIL go by places, not by moved starts.
-    private func cutoff(_ e: CalendarEvent, _ ref: (cal: String, gid: String)) -> (Date, zone: TimeZone) {
-        let own = calendars.first { $0.id == ref.cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
-        var placed = e
-        placed.start = place(ref) ?? e.start
-        return (GoogleMapping.cutoff(placed, appZone: zone, calendarZone: own), own)
-    }
-
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         Log.notice(.store, "google delete", .id(event.id), .span(span), .flag("notify", notify))
         if pendingInserts.contains(event.id) {
             dropLocal([event.id])
             openWrites[event.id]?.event = nil
-            waiting[event.id, default: Waiting()].deleteNotify = notify
+            waiting[event.id, default: Waiting()].delete = (span, notify)
             return
         }
+        waiting.removeValue(forKey: event.id)?.edit?.report?(nil)
         guard let ref = list.refs[event.id] ?? insertedSeries(event.id) else { dropLocal([event.id]); return }
         let api = api, cal = ref.cal, gid = ref.gid, master = syncs[cal]?.items[gid]?.recurringEventId ?? gid
         if span == .this {

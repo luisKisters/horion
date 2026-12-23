@@ -7,6 +7,18 @@ extension GoogleStore {
     /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
     struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
 
+    /// Where the rule put an occurrence: it may have been moved alone since.
+    func place(_ ref: (cal: String, gid: String)) -> Date? {
+        syncs[ref.cal]?.items[ref.gid]?.originalStartTime.flatMap { GoogleMapping.date($0, zone: zone) }
+    }
+    /// Where a series is cut for this and following: at the occurrence's place, as the count and UNTIL go by places, not by moved starts.
+    func cutoff(_ e: CalendarEvent, _ ref: (cal: String, gid: String)) -> (Date, zone: TimeZone) {
+        let own = calendars.first { $0.id == ref.cal }?.timeZone.flatMap(TimeZone.init(identifier:)) ?? zone
+        var placed = e
+        placed.start = place(ref) ?? e.start
+        return (GoogleMapping.cutoff(placed, appZone: zone, calendarZone: own), own)
+    }
+
     /// A series created here: once a sync brought its occurrences, the id the app knows it by has no Google event of its own.
     func insertedSeries(_ id: String) -> (cal: String, gid: String)? {
         guard let key = aliases.first(where: { $0.value == id })?.key, let slash = key.lastIndex(of: "/") else { return nil }
@@ -66,6 +78,7 @@ extension GoogleCalendarAPI {
             let rz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
             past = RRule.positions(instances: try await instanceCount(calendarID: cal, eventID: master, before: cut, zone: rz), lines: lines, before: cut, zone: rz)
         }
+        let ownRule = change.recurrence
         var change = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), first = shift.new
         if let r = try GoogleMapping.moved(m, by: shift, following: true, newRule: change.recurrence != nil) {
             first = r.event
@@ -75,6 +88,10 @@ extension GoogleCalendarAPI {
         var made = GoogleMapping.following(m, change: change, start: start, end: end, past: past)
         // sent again after a lost answer it is the same new series, not one more
         made.id = GoogleMapping.newID("\(master)/\(RRule.stamp(cut))")
+        // an earlier try ended the old series already: its rule has an end now that the new series must not get
+        if ownRule == nil, lines.contains(where: { RRule.parse($0)?.until.map { $0 < cut } ?? false }) {
+            made.recurrence = try await get(calendarID: cal, eventID: made.id!).recurrence
+        }
         let g = try await insertOnce(calendarID: cal, made, notify: notify, conference: made.conferenceData != nil)
         do {
             try await endSeries(cal, series: master, rule: lines, before: cut, notify: false)

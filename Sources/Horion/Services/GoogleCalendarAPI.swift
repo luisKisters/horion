@@ -130,19 +130,17 @@ struct GoogleCalendarAPI: Sendable {
         return try decode(try await call("POST", ["calendars", calendarID, "events"], query: q, body: try JSONEncoder().encode(body)))
     }
 
-    /// An insert whose body has its id. A lost answer is looked up; an event that is there already (an earlier try whose answer was lost,
-    /// or one deleted since) becomes what the body says.
+    /// An insert whose body has its id. When the event is there already (an earlier try whose answer was lost), it gets what is different
+    /// in the body now; its guests keep their replies.
     func insertOnce(calendarID: String, _ body: GEvent, notify: Bool, conference: Bool) async throws -> GEvent {
+        let id = body.id ?? "", there: GEvent
         do { return try await insert(calendarID: calendarID, body, notify: notify, conference: conference) } catch let e as URLError {
-            guard let g = try? await get(calendarID: calendarID, eventID: body.id ?? ""), g.status != "cancelled" else { throw e }
-            return g
-        } catch APIError.status(409, _) {
-            let there = try await get(calendarID: calendarID, eventID: body.id ?? "")
-            var b = body
-            b.id = nil; b.status = "confirmed"
-            if there.conferenceData != nil { b.conferenceData = nil }      // its Meet link is made already
-            return try await patch(calendarID: calendarID, eventID: body.id ?? "", b, notify: notify, conference: b.conferenceData != nil)
-        }
+            guard let g = try? await get(calendarID: calendarID, eventID: id), g.status != "cancelled" else { throw e }
+            there = g
+        } catch APIError.status(409, _) { there = try await get(calendarID: calendarID, eventID: id) }
+        guard var change = GoogleMapping.change(from: there, to: body) else { return there }
+        if there.status == "cancelled" { change.status = "confirmed" }
+        return try await patch(calendarID: calendarID, eventID: id, change, notify: notify, conference: change.conferenceData != nil)
     }
 
     /// How many occurrences of a series start before `date` (deleted ones too: they count for a rule that ends after N times).
