@@ -32,7 +32,7 @@ struct MiniMonth: View {
         let weeks = model.settings.showWeekNumbers
         let lead = weeks ? Self.weekColumn : 0
         // The days on screen; in month view the title says it already.
-        let band: ClosedRange<Date>? = model.viewMode == .month ? nil : model.visibleStart...max(model.visibleStart, model.visibleDays.last ?? model.visibleStart)
+        let band: ClosedRange<Date>? = model.viewMode == .month ? nil : model.miniBand
         let first = math.calendar.firstWeekday
         let now = model.now
         let shown = shown

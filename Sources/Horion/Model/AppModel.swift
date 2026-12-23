@@ -116,7 +116,6 @@ final class AppModel {
     struct ToastState: Equatable { var id = UUID(); var text: String; var undo = false }
     var toast: ToastState?
     var scrollToHourTick = 0
-    var secondTimeZoneVisible = false
 
     // MARK: Area state (each area owns its struct and file)
     /// The event being created (drag, double-click, C): drawn dashed on the grid, shown with Save / Discard in the panel.
@@ -137,23 +136,30 @@ final class AppModel {
     private(set) var storeVersion = 0
 
     // MARK: Derived (cached)
-    private(set) var visibleStart: Date
+    var visibleStart: Date
     var miniMonth: Date
-    private(set) var visibleDays: [Date] = []
-    private(set) var layout: RangeLayout = .empty
-    private(set) var overlayLayout: RangeLayout = .empty
-    private(set) var flatTimed: [PlacedEvent] = []
-    private(set) var flatOverlay: [PlacedEvent] = []
+    var miniBand: ClosedRange<Date>?
+    var visibleDays: [Date] = []
+    var layout: RangeLayout = .empty
+    /// The endless row of days the week and day view stand on (Model/GridScroll.swift, GridDays.swift).
+    private(set) var strip: DayStrip
+    let gridScroll = GridScroll()
+    let gridDays = GridDayCache()
+    var stripAllDay = StripAllDay()
+    @ObservationIgnored private var stripMode: ViewMode?
+    var flatTimed: [PlacedEvent] = []
     private(set) var monthGrid: [[Date]] = []
     private(set) var monthEvents: [[CalendarEvent]] = []      // index = row*7+col
     private(set) var upcoming: UpcomingSummary
     private(set) var searchGroups: [SearchGroup] = []
     private(set) var layoutGeneration = 0
+    /// What the days show changed (not only which days are on screen): the key of `gridDays`.
+    private(set) var dayGeneration = 0
+    /// Days side by side. Apart from `visibleDays`, so that a scroll does not touch the views that need only the number.
+    private(set) var dayCount = 7
     /// Every loaded event. Views and keys read events here (or with `shownEvents`), never from the store.
     let index: EventIndex
-    @ObservationIgnored let dayLayouts = DayLayouts()
-    /// Events that are not in the index: the teammates' on screen, and one opened from outside the loaded days.
-    @ObservationIgnored private var mateEvents: [String: CalendarEvent] = [:]
+    /// An event opened from outside the loaded days.
     @ObservationIgnored private var opened: CalendarEvent?
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
@@ -169,17 +175,20 @@ final class AppModel {
     var gridViewport = CGRect.zero
     var gridScrollY: CGFloat = 0
     var press: GridPress?
-    var lastClick: (time: TimeInterval, day: Int, minute: Int, id: String?)?
+    var lastClick: (time: TimeInterval, day: Date, minute: Int, id: String?)?
 
     struct DragPreview: Equatable {
         enum Kind { case create, move, resize }
         var kind: Kind
         var eventID: String?
-        var dayIndex: Int
+        var day: Date
         var startMinute: Int
         var endMinute: Int
         /// ⌥ is down while moving: the event stays and a copy goes to the new place.
         var copies = false
+        /// Over the all-day lane: the event becomes (or stays) an all-day event there. `grabbed` is the day it was taken by.
+        var allDay = false
+        var grabbed: Date?
     }
 
     init(store: CalendarStore, options: LaunchOptions, persist: Bool = true, services: Services? = nil) {
@@ -201,6 +210,7 @@ final class AppModel {
         now = n
         anchor = m.startOfDay(n)
         visibleStart = m.startOfWeek(n)
+        strip = DayStrip(math: m)
         miniMonth = m.startOfMonth(n)
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
@@ -209,6 +219,7 @@ final class AppModel {
         index.onChange = { [weak self] in self?.eventsChanged() }
         panelMenus.onClose = { [weak self] m in if m == .repeats { self?.writeHeldRule() } }
         updateHiddenCalendars()
+        gridScroll.onMove = { [weak self] in self?.stripMoved() }
         wireServices()
         reload()
         refreshUpcoming()
@@ -363,18 +374,24 @@ final class AppModel {
     }
 
     /// Recompute everything derived from (range, mode, hidden calendars, teammates, settings, store).
-    func reload() {
+    /// `moved`: only the period is another one; the laid out days stay.
+    func reload(moved: Bool = false) {
         reloadCount += 1
-        let start = math.visibleStart(mode: viewMode, anchor: anchor, leftAligned: leftAligned)
-        if !math.isSameMonth(start, visibleStart) { miniMonth = math.startOfMonth(start) }
+        layoutGeneration += 1
+        if !moved { dayGeneration += 1 }
+        let oldStrip = strip
+        strip = DayStrip(math: math, hidesWeekends: settings.hideWeekends && viewMode != .day)
+        var start = math.visibleStart(mode: viewMode, anchor: anchor, leftAligned: leftAligned)
+        if viewMode != .month { start = strip.day(at: strip.index(of: start)) }      // a hidden Saturday gives way to the Monday
         visibleStart = start
-        let q = math.queryRange(mode: viewMode, start: start)
-        index.show(q)
+        visibleDays = viewMode == .month ? math.days(from: math.startOfWeek(start), count: 42)
+            : strip.days(from: strip.index(of: start), count: viewMode == .week ? strip.week : viewMode.dayCount)
+        if viewMode != .month, dayCount != visibleDays.count { dayCount = visibleDays.count }
+        let q = DateInterval(start: visibleDays[0], end: math.addDays(visibleDays[visibleDays.count - 1], 1))
+        index.show(viewMode == .month ? q : stripRange(from: strip.index(of: start)))
         heldEditsFollowTheStore()
-        let events = shownEvents(in: q)
-
-        visibleDays = viewMode == .month ? math.days(from: q.start, count: 42) : math.days(from: start, count: viewMode.dayCount)
         if viewMode == .month {
+            let events = shownEvents(in: q)
             monthGrid = math.monthGrid(for: start)
             let starts = visibleDays          // 42 day starts
             var cells = [[CalendarEvent]](repeating: [], count: 42)
@@ -398,20 +415,13 @@ final class AppModel {
             monthEvents = cells
             layout = .empty
         } else {
-            layout = gridLayout(RangeLayoutBuilder.build(events: events + [draft].compactMap { $0 }, days: visibleDays, math: math, columnWidth: gridGeometry.blockWidth))
+            layout = gridLayout(periodLayout(visibleDays, keepingLanes: false))
         }
-
-        var teamEvents: [CalendarEvent] = []
-        mateEvents = [:]
-        for t in shownTeammates {
-            for var e in store.teammateEvents(t.email, in: q) { e.ownerEmail = t.email; teamEvents.append(e); mateEvents[e.id] = e }
-        }
-        overlayLayout = viewMode == .month ? .empty : RangeLayoutBuilder.build(events: teamEvents, days: visibleDays, math: math,
-                                                                                         columnWidth: gridGeometry.blockWidth)
         flatTimed = layout.timed.flatMap { $0 }
-        flatOverlay = overlayLayout.timed.flatMap { $0 }
-        layoutGeneration += 1
         if let p = pendingEdit { patchLayout(p.event) }
+        showInMiniMonth()
+        syncStrip(jump: strip.hidesWeekends != oldStrip.hidesWeekends || strip.math.calendar != oldStrip.math.calendar || viewMode != stripMode)
+        stripMode = viewMode
     }
 
     /// Puts an edited event into the drawn layout without rebuilding it (text edits: title, place, notes).
@@ -420,10 +430,12 @@ final class AppModel {
             for i in layout.timed[d].indices where layout.timed[d][i].event.id == e.id { layout.timed[d][i].event = e }
         }
         if layout.allDayEvents[e.id] != nil { layout.allDayEvents[e.id] = e }
+        if stripAllDay.events[e.id] != nil { stripAllDay.events[e.id] = e }
         for c in monthEvents.indices {
             for i in monthEvents[c].indices where monthEvents[c][i].id == e.id { monthEvents[c][i] = e }
         }
         flatTimed = layout.timed.flatMap { $0 }
+        dayGeneration += 1
         layoutGeneration += 1
     }
 
@@ -496,7 +508,7 @@ final class AppModel {
         }
         if persist { settings.save() }
         if old.firstWeekday != settings.firstWeekday { localeChanged() }
-        if old.showDeclined != settings.showDeclined {
+        if old.showDeclined != settings.showDeclined || old.hideWeekends != settings.hideWeekends {
             reload()
         }
     }
@@ -513,31 +525,32 @@ final class AppModel {
         if let r = recurringEdit, r.edited.id == id { return r.edited }
         if let u = panelState.unsent[id] { return u.edited }
         if let p = pendingEdit, p.event.id == id { return p.event }
-        return index.event(id: id) ?? mateEvents[id] ?? opened.flatMap { $0.id == id ? $0 : nil }
+        return index.event(id: id) ?? opened.flatMap { $0.id == id ? $0 : nil }
     }
     var selectedEvent: CalendarEvent? { event(id: selectedEventID) }
 
     // MARK: Navigation
 
     /// Shows the day that contains `d` (the menu bar's "Show the day in Horion").
-    func goTo(day d: Date) { settleDraft(); let day = math.startOfDay(d); setDirection(to: day); anchor = day; leftAligned = false; reload() }
-    func goToToday() { settleDraft(); setDirection(to: math.startOfDay(now)); anchor = math.startOfDay(now); leftAligned = false; reload(); scrollToHourTick += 1 }
-    private func setDirection(to d: Date) { navDirection = d > anchor ? 1 : (d < anchor ? -1 : 0) }
+    func goTo(day d: Date) { showWeekend(of: d); go(to: d) }
+    func goToToday() { go(to: now); scrollToHourTick += 1 }
     /// Navigation settles the draft, except when the draft itself moves to another day (`settling: false`).
     func go(to date: Date, settling: Bool = true) {
         if settling { settleDraft() }
-        setDirection(to: math.startOfDay(date))
-        anchor = math.startOfDay(date)
+        let day = math.startOfDay(date)
+        navDirection = day > anchor ? 1 : (day < anchor ? -1 : 0)
+        anchor = day
         leftAligned = false
-        reload()
+        gridScroll.steer()
+        reload(moved: true)
     }
     func step(_ direction: Int) {
         settleDraft()
         navDirection = direction
-        let mode = viewMode
-        if mode == .week && leftAligned { anchor = math.addDays(anchor, 7 * direction) }
-        else { anchor = math.step(mode: mode, anchor: mode == .month ? anchor : (mode == .week ? visibleStart : anchor), direction: direction) }
-        reload()
+        if viewMode == .month { anchor = math.addMonths(math.startOfMonth(anchor), direction) }
+        else { lead(from: strip.day(at: strip.index(of: visibleStart) + direction * dayCount)) }
+        gridScroll.steer()
+        reload(moved: true)
     }
     func next() { step(1) }
     func previous() { step(-1) }
@@ -546,6 +559,7 @@ final class AppModel {
         if let day { go(to: day) }
         guard m != viewMode else { return }
         settleDraft()
+        endDrag()
         navDirection = 0
         if let d = day ?? selectedEvent?.start ?? visibleCursor?.day { anchor = math.startOfDay(d); leftAligned = false }
         viewMode = m
@@ -566,24 +580,6 @@ final class AppModel {
     var periodID: String { "\(viewMode.title)|\(visibleStart.timeIntervalSince1970)" }
 
     var isCurrentPeriodToday: Bool { visibleDays.contains { math.isSameDay($0, now) } }
-    var todayIndex: Int? { visibleDays.firstIndex { math.isSameDay($0, now) } }
-
-    /// The reference shows "September 2026" for Mon Sep 28 - Sun Oct 4, so the title follows the first visible day.
-    var headerTitle: String { fmt.monthTitle(visibleStart) }
-
-    // MARK: Teammates
-
-    func showTeammate(_ t: Teammate) {
-        if !shownTeammates.contains(t) { shownTeammates.append(t) }
-        overlay = nil
-        reload()
-    }
-    func removeTeammate(_ t: Teammate) { shownTeammates.removeAll { $0 == t }; reload() }
-
-    func filteredTeammates(_ q: String) -> [Teammate] {
-        let query = q.trimmingCharacters(in: .whitespaces)
-        return FuzzyMatcher.filter(store.teammates, query: query) { "\($0.name) \($0.email)" }
-    }
 
     // MARK: Selection & mutation
 
@@ -639,6 +635,7 @@ final class AppModel {
             .map { (start: $0.start < day ? 0 : math.minutesSinceMidnight($0.start),
                     end: $0.end >= math.addDays(day, 1) ? 1440 : math.minutesSinceMidnight($0.end)) }
         guard let startMin = FreeSlot.next(from: from + 1, duration: dur, busy: dayEvents) else { showToast("No free slot left today"); return }
+        showWeekend(of: day)
         if !visibleDays.contains(where: { math.isSameDay($0, day) }) { go(to: day) }
         let s = math.date(on: day, minutes: startMin)
         createEvent(start: s, end: s.addingTimeInterval(Double(dur) * 60))
@@ -770,6 +767,7 @@ final class AppModel {
     }
 
     func openSearchResult(_ e: CalendarEvent) {
+        showWeekend(of: e.start)
         go(to: e.start)
         if viewMode == .month { viewMode = .week; reload() }
         opened = e

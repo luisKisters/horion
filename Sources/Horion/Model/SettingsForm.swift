@@ -84,6 +84,7 @@ extension AppModel {
             SettingsGroupData(id: "calendar", title: "Calendar", rows: [
                 choice("week", "Week starts on", [(nil, "Follow the system"), (2, "Monday"), (1, "Sunday")], \.firstWeekday),
                 choice("length", "New events last", AppSettings.durationChoices.map { ($0, $0 == 60 ? "1 hour" : "\($0) min") }, \.defaultDurationMinutes),
+                toggle("weekends", "Hide weekends", \.hideWeekends),
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
                 toggle("declined", "Show declined events", \.showDeclined),
             ]),

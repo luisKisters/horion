@@ -19,273 +19,76 @@ struct DayHeaderView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @State private var hover: Int?
-    @State private var dragAnchor: Int?
+    @State private var dragAnchor: Date?
 
     var body: some View {
-        let days = model.visibleDays
-        let math = model.math
-        let fmt = model.fmt
-        let todayStart = math.startOfDay(model.now)
         let dark = scheme == .dark
-        let hovered = hover
-        let gw = Theme.gutterWidth
         GeometryReader { geo in
-            let colW = (geo.size.width - gw) / CGFloat(max(1, days.count))
-            Canvas { ctx, size in
-                let ink = EventPainter.Ink.of(dark)
-                ctx.withCGContext { cg in
-                    for (i, d) in days.enumerated() {
-                        let x0 = gw + CGFloat(i) * colW
-                        let today = math.isSameDay(d, todayStart)
-                        let past = d < todayStart
-                        let hot = hovered == i
-                        // `.dh .c.today`: the today column's tint continues into its header.
-                        if today { cg.setFillColor(ink.todayTint); cg.fill(CGRect(x: x0, y: 0, width: colW, height: size.height)) }
-                        let wd = fmt.weekdayShort(d), num = "\(math.day(d))"
-                        let x = x0 + Self.textInset
-                        let w1 = EventPainter.text(cg, wd, .header, x: x, top: 0, box: size.height,
-                                                   color: today || hot ? ink.fg : ink.fg2)
-                        let nx = x + w1 + Self.gap
-                        if today {
-                            // `.dh .c.today .n`: line-height 18, padding 0 5, Radius.small.
-                            let nw = TextCache.line(num, .headerNumToday).width
-                            let pill = Self.todayPill(x: nx, numeralWidth: nw, height: size.height)
-                            cg.addPath(EventPainter.roundedPath(pill, Radius.small)); cg.setFillColor(ink.act); cg.fillPath()
-                            EventPainter.text(cg, num, .headerNumToday, x: pill.minX + (pill.width - nw) / 2, top: pill.minY, box: pill.height, color: ink.onAct)
-                        } else {
-                            EventPainter.text(cg, num, .headerNum, x: nx, top: 0, box: size.height, color: past && !hot ? ink.fg2 : ink.fg)
-                        }
-                    }
-                }
-            }
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                if case .active(let p) = phase, p.x >= gw { hover = min(days.count - 1, Int((p.x - gw) / colW)) } else { hover = nil }
-            }
-            .gesture(DragGesture(minimumDistance: 4).onChanged { v in
-                // Dragging across the dates makes one all-day event over those days, like a drag in the all-day lane.
-                guard v.startLocation.x >= gw else { return }
-                let a = min(days.count - 1, Int((v.startLocation.x - gw) / colW))
-                let b = Int((max(gw, v.location.x) - gw) / colW)
-                model.dragAllDay(anchor: a, to: b, begin: dragAnchor == nil)
-                dragAnchor = a
-            }.onEnded { _ in dragAnchor = nil }
-            .exclusively(before: SpatialTapGesture(count: 1).onEnded { v in
-                let p = v.location
-                guard p.x >= gw else { return }
-                let i = min(days.count - 1, Int((p.x - gw) / colW))
-                model.createAllDay(on: days[i])
-            }))
-            .help(hover.map { "New all-day event on \(fmt.inspectorDate(days[min($0, days.count - 1)]))" } ?? "")
-        }
-        .frame(height: Self.height)
-        .id(model.periodID)
-        .transition(.periodSlide(model.navDirection))
-        .animation(Motion.base, value: model.periodID)
-        .animation(Motion.fast, value: hover)
-        .clipped()
-    }
-}
-
-/// All-day section (mockup-v11 `allDayLane`): 22 pt chips in 24 pt lanes, 3 pt above the first lane. Collapsed it shows two lanes and, per day,
-/// "+N more" in the third; the gutter's expand button (or "+N more") shows every lane, scrolling past 4.5 lanes, and collapse goes back.
-/// mockup-v19: a week with no all-day events keeps one empty row, chips end before the grid's create strip, and a single click
-/// on empty space (a gap or the strip) starts an all-day event on that day. Free space has no hover state.
-struct AllDayView: View {
-    /// Chip height and lane pitch (22 + 2 pt gap).
-    static let chip: CGFloat = 22
-    static let row: CGFloat = 24
-    static let topPad: CGFloat = 3
-    static let bottomPad: CGFloat = 6
-    /// Lanes before "+N more": two lanes and the "+N more" row.
-    static let shownLanes = 2
-    static let maxRows = shownLanes + 1
-    /// The "all-day" label: line 20, 4 pt from the lane's top, 8 pt before the first day column.
-    static let labelLine: CGFloat = 20
-    static let labelTop: CGFloat = 4
-    static let labelInset: CGFloat = 8
-    @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
-    @State private var hoverToggle = false
-    @State private var scroll = ScrollPosition(y: 0)
-    /// The day a drag-create started on, while it runs.
-    @State private var dragAnchor: Int?
-
-    /// Height of `rows` grid rows (the content, without scrolling).
-    static func contentHeight(rows: Int) -> CGFloat { rows == 0 ? 0 : topPad + CGFloat(rows) * row - 2 + bottomPad }
-    /// The expanded section: min(lanes, 4.5) lanes and the padding; taller content scrolls.
-    static func expandedHeight(lanes: Int) -> CGFloat { min(CGFloat(lanes), 4.5) * row + topPad - 2 + bottomPad }
-
-    var body: some View {
-        let n = max(1, model.visibleDays.count)
-        let all = model.layout.allDay
-        let expanded = model.gridState.allDayExpanded && all.laneCount > Self.shownLanes
-        let fold = model.allDayFold
-        let rows = fold.map { $0 + 1 } ?? all.laneCount
-        let height = all.laneCount == 0 ? Self.contentHeight(rows: 1) : expanded ? Self.expandedHeight(lanes: all.laneCount) : Self.contentHeight(rows: rows)
-        let dark = scheme == .dark
-        HStack(spacing: 0) {
-            VStack(alignment: .trailing, spacing: 2) {
-                // 11 / 400 text 3, line 20, right-aligned 8 pt before the first day, 4 pt from the top.
-                Text("all-day").font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg3)
-                    .frame(height: Self.labelLine).padding(.trailing, Self.labelInset)
-                if expanded || fold != nil {
-                    Button { model.toggleAllDayExpanded() } label: {
-                        AllDayToggleIcon(expand: !expanded).stroke(hoverToggle ? Theme.fg : Theme.fg2,
-                                                                     style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                            .frame(width: Dim.iconGlyphSmall, height: Dim.iconGlyphSmall)
-                            .frame(width: Dim.iconButtonSmall, height: Dim.iconButtonSmall)
-                            .background(RoundedRectangle(cornerRadius: Radius.small).fill(hoverToggle ? Theme.hover : .clear))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hoverToggle = $0 }
-                    .help(expanded ? "Collapse all-day section" : "Expand all-day section")
-                    .padding(.trailing, Self.labelInset - 4)
-                }
-            }
-            .padding(.top, Self.labelTop)
-            .frame(width: Theme.gutterWidth, alignment: .trailing)
-            .frame(maxHeight: .infinity, alignment: .top)
-            GeometryReader { geo in
-                let dw = geo.size.width / CGFloat(n)
-                let content = Self.contentHeight(rows: expanded ? all.laneCount : rows)
-                let lanes = fold ?? Int.max
-                let chips = all.placements.filter { $0.lane < lanes }
-                let hidden = fold.map { all.collapsed(maxLanes: $0).hiddenPerDay } ?? []
-                let hovered = model.gridState.pointer.hoveredAllDayMore
-                let canvas = Canvas { ctx, size in
-                    ctx.withCGContext { cg in
-                        let ink = EventPainter.Ink.of(dark)
-                        // The today column's tint runs through the all-day lane (mockup-v16 round 1: one unbroken column).
-                        if let t = model.visibleDays.firstIndex(where: { model.math.isSameDay($0, model.now) }) {
-                            cg.setFillColor(ink.todayTint); cg.fill(CGRect(x: CGFloat(t) * dw, y: 0, width: dw, height: size.height))
-                        }
-                        for p in chips {
-                            guard let e = model.layout.allDayEvents[p.id] else { continue }
-                            var s = model.style(for: e, dark: dark, now: model.now, selected: e.id == model.selectedEventID, overlapping: false)
-                            s.isDark = dark
-                            s.draft = e.id == model.draftEventID
-                            AllDayPainter.chip(cg, title: e.title, rect: Self.chipRect(p, dw), style: s, openLeft: p.clippedLeft, openRight: p.clippedRight)
-                        }
-                        for (d, count) in hidden.enumerated() where count > 0 {
-                            let r = Self.moreRect(d, fold!, dw)
-                            let hot = hovered == d
-                            if hot { cg.addPath(EventPainter.roundedPath(r, Radius.small)); cg.setFillColor(ink.hover); cg.fillPath() }
-                            EventPainter.text(cg, "+\(count) more", .more, x: r.minX + 10, top: r.minY, box: r.height, color: hot ? ink.fg : ink.fg2)
-                        }
-                    }
-                }
-                .frame(width: geo.size.width, height: max(content, geo.size.height))
+            let dw = max(1, geo.size.width / CGFloat(model.dayCount))
+            DayColumns(dayWidth: dw) { [hover] in DayHeaderCell(column: $0, width: dw, dark: dark, hot: hover == $0) }
+                .frame(width: geo.size.width, height: Self.height, alignment: .topLeading)
+                .clipped()
                 .contentShape(Rectangle())
-                .overlay(RightClickMenu { p in
-                    if let c = chips.last(where: { Self.chipRect($0, dw).contains(p) }) { return model.layout.allDayEvents[c.id].map(model.clickMenu) ?? [] }
-                    let d = Int(p.x / dw)
-                    return model.visibleDays.indices.contains(d) ? model.emptyMenu(at: model.visibleDays[d], allDay: true) : []
-                })
+                .overlay(RightClickMenu { p in model.emptyMenu(at: model.stripDay(atX: p.x, width: dw), allDay: true) })
                 .onContinuousHover { phase in
                     var over: Int?
-                    if case .active(let p) = phase, let f = fold {
-                        let d = Int(p.x / dw)
-                        if hidden.indices.contains(d), hidden[d] > 0, Self.moreRect(d, f, dw).contains(p) { over = d }
-                    }
-                    if over != model.gridState.pointer.hoveredAllDayMore { model.gridState.pointer.hoveredAllDayMore = over }
+                    if case .active(let p) = phase { over = model.stripColumn(atX: p.x, width: dw) }
+                    if hover != over { hover = over }
                 }
+                .onChange(of: model.gridScroll.moving) { _, moving in if moving { hover = nil } }
                 .gesture(DragGesture(minimumDistance: 4).onChanged { v in
-                    // A drag from a free spot across days makes one multi-day all-day event (mockup-v19 round 1 build notes).
-                    let s = v.startLocation
-                    let a = Int(s.x / dw)
-                    guard model.visibleDays.indices.contains(a) else { return }
-                    if dragAnchor == nil {
-                        if chips.contains(where: { Self.chipRect($0, dw).contains(s) }) { return }
-                        if let f = fold, hidden.indices.contains(a), hidden[a] > 0, Self.moreRect(a, f, dw).contains(s) { return }
-                    }
-                    model.dragAllDay(anchor: a, to: Int(max(0, v.location.x) / dw), begin: dragAnchor == nil)
-                    dragAnchor = a
+                    // Dragging across the dates makes one all-day event over those days, like a drag in the all-day lane.
+                    let anchor = dragAnchor ?? model.stripDay(atX: v.startLocation.x, width: dw)
+                    model.dragAllDay(anchor: anchor, to: model.stripDay(atX: v.location.x, width: dw), begin: dragAnchor == nil)
+                    dragAnchor = anchor
                 }.onEnded { _ in dragAnchor = nil }
                 .exclusively(before: SpatialTapGesture(count: 1).onEnded { v in
-                    let p = v.location
-                    if let c = chips.last(where: { Self.chipRect($0, dw).contains(p) }), let e = model.layout.allDayEvents[c.id] {
-                        model.select(eventID: e.id, focusTitle: NSApp.currentEvent?.clickCount == 2)
-                    } else if let f = fold, hidden.indices.contains(Int(p.x / dw)), hidden[Int(p.x / dw)] > 0, Self.moreRect(Int(p.x / dw), f, dw).contains(p) {
-                        model.toggleAllDayExpanded()
-                    } else if model.visibleDays.indices.contains(Int(p.x / dw)) {
-                        model.createAllDay(on: model.visibleDays[Int(p.x / dw)])
-                    }
+                    model.createAllDay(on: model.stripDay(atX: v.location.x, width: dw))
                 }))
-                Group {
-                    if expanded {
-                        ScrollView(.vertical, showsIndicators: true) { canvas }.scrollPosition($scroll)
-                    } else {
-                        canvas
-                    }
+                .help(hover.map { "New all-day event on \(model.fmt.inspectorDate(model.strip.day(at: $0)))" } ?? "")
+        }
+        .padding(.leading, Theme.gutterWidth)
+        .frame(height: Self.height)
+    }
+}
+
+/// One date of the header. The first of a month carries the month: "Thu Oct 1".
+private struct DayHeaderCell: View {
+    @Environment(AppModel.self) private var model
+    let column: Int
+    let width: CGFloat
+    let dark: Bool
+    let hot: Bool
+
+    var body: some View {
+        let d = model.strip.day(at: column), math = model.math, fmt = model.fmt
+        let today = math.isSameDay(d, model.now), past = !today && d < model.now, first = math.day(d) == 1
+        Canvas { ctx, size in
+            let ink = EventPainter.Ink.of(dark)
+            ctx.withCGContext { cg in
+                // The today column's tint and the line at the start of a month run through from the header to the last hour.
+                DayTile.ground(cg, size: size, today: today, firstOfMonth: first, ink: ink)
+                let x = DayHeaderView.textInset
+                let weekday = fmt.weekdayShort(d)
+                var nx = x
+                // A narrow column has no room for weekday, month and date: the first then reads "Oct 1".
+                if !first || x + TextCache.line("\(weekday) \(fmt.monthShort(d)) 1", .headerNumToday).width + 2 * DayHeaderView.gap < size.width {
+                    nx += EventPainter.text(cg, weekday, .header, x: x, top: 0, box: size.height, color: today || hot ? ink.fg : ink.fg2) + DayHeaderView.gap
                 }
-                    .onChange(of: expanded) { _, _ in scroll = ScrollPosition(y: 0) }
-                    .onChange(of: model.gridState.allDayScrollTick) { _, _ in scroll = ScrollPosition(y: model.gridState.allDayScrollTarget) }
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { model.gridState.allDayFrame = $0 }
+                let num = "\(math.day(d))"
+                if first {
+                    nx += EventPainter.text(cg, fmt.monthShort(d), .headerNumToday, x: nx, top: 0, box: size.height, color: ink.fg) + (today ? DayHeaderView.gap : 4)
+                }
+                if today {
+                    let nw = TextCache.line(num, .headerNumToday).width
+                    let pill = DayHeaderView.todayPill(x: nx, numeralWidth: nw, height: size.height)
+                    cg.addPath(EventPainter.roundedPath(pill, Radius.small)); cg.setFillColor(ink.act); cg.fillPath()
+                    EventPainter.text(cg, num, .headerNumToday, x: pill.minX + (pill.width - nw) / 2, top: pill.minY, box: pill.height, color: ink.onAct)
+                } else {
+                    EventPainter.text(cg, num, first ? .headerNumToday : .headerNum, x: nx, top: 0, box: size.height, color: past && !hot ? ink.fg2 : ink.fg)
+                }
             }
-            .id(model.periodID)
-            .transition(.periodSlide(model.navDirection))
-            .animation(Motion.base, value: model.periodID)
         }
-        .frame(height: height)
-        .clipped()
-    }
-
-    /// `.ad .more`: the day's slot in the third row.
-    static func moreRect(_ d: Int, _ fold: Int, _ dw: CGFloat) -> CGRect {
-        CGRect(x: CGFloat(d) * dw + 2, y: topPad + CGFloat(fold) * row, width: dw - 6, height: chip)
-    }
-
-    /// `.adi`: margin 0 4 0 2 inside its grid columns (a chip sits 1 pt left of the blocks below it, which start after the divider),
-    /// and it stops before the create strip of its last day, like a timed block (mockup-v19 round 2).
-    static func chipRect(_ p: AllDayPlacement, _ dw: CGFloat) -> CGRect {
-        let strip = CGFloat(GridGeometry.createStrip(Double(dw - 1)))
-        return CGRect(x: CGFloat(p.firstDay) * dw + 2, y: topPad + CGFloat(p.lane) * row, width: max(4, CGFloat(p.span) * dw - 6 - strip), height: chip)
-    }
-}
-
-/// The mockup's `expand` (two chevrons apart) and `collapse` (two chevrons together) glyphs, 16 unit box.
-struct AllDayToggleIcon: Shape {
-    var expand: Bool
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        let k = r.width / 16
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * k, y: r.minY + y * k) }
-        if expand {
-            p.move(to: pt(5, 6)); p.addLine(to: pt(8, 3)); p.addLine(to: pt(11, 6))
-            p.move(to: pt(5, 10)); p.addLine(to: pt(8, 13)); p.addLine(to: pt(11, 10))
-        } else {
-            p.move(to: pt(5, 3)); p.addLine(to: pt(8, 6)); p.addLine(to: pt(11, 3))
-            p.move(to: pt(5, 13)); p.addLine(to: pt(8, 10)); p.addLine(to: pt(11, 13))
-        }
-        return p
-    }
-}
-
-enum AllDayPainter {
-    /// An all-day chip: the colours of a block in one line of 22 pt, title 12 / 500; square ends where it continues past the visible range.
-    @MainActor
-    static func chip(_ cg: CGContext, title raw: String, rect r: CGRect, style: EventStyle, openLeft: Bool, openRight: Bool) {
-        let ink = EventPainter.Ink.of(style.isDark)
-        let path = { (inset: CGFloat) in EventPainter.chipPath(r.insetBy(dx: inset, dy: inset), Radius.event - inset, squareLeft: openLeft, squareRight: openRight) }
-        let c = style.colors
-        cg.saveGState()
-        defer { cg.restoreGState() }
-        cg.addPath(path(0)); cg.setFillColor(style.draft ? ink.actWash : c.fill.cg); cg.fillPath()
-        if style.draft {
-            cg.saveGState()
-            cg.addPath(path(0.75)); cg.setStrokeColor(ink.ring); cg.setLineWidth(1.5); cg.setLineDash(phase: 0, lengths: [4.5, 3]); cg.strokePath()
-            cg.restoreGState()
-        }
-        cg.addPath(path(0)); cg.clip()
-        if !style.draft {
-            if let h = c.stripe { EventPainter.stripes(cg, r, color: h.cg) }
-            if let o = c.outline { cg.addPath(path(0.5)); cg.setStrokeColor(o.cg); cg.setLineWidth(1); cg.strokePath() }
-        }
-        let title = raw.isEmpty ? (style.draft ? "New event" : "(No title)") : raw
-        let color: CGColor = style.draft ? ink.fg : c.title.cg
-        let x = r.minX + EventPainter.textInset(width: r.width)
-        EventPainter.truncated(cg, title, .title, x: x, top: r.minY + (r.height - TypeSize.textLine) / 2, box: TypeSize.textLine, color: color, maxWidth: max(1, r.maxX - EventPainter.textInset(width: r.width) - x), strike: c.strike && !style.draft)
+        .frame(width: width, height: DayHeaderView.height)
     }
 }

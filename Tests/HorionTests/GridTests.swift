@@ -28,6 +28,7 @@ struct GridTests {
     @Test func emptyPeriodFitsNineToSix() {
         let m = model()
         m.go(to: DemoDataV4.day(6, 7, year: 2028))
+        m.fitHourScale()
         #expect(m.gridState.fit?.lo == 9 * 60 && m.gridState.fit?.hi == 18 * 60)
         #expect(m.gridHourHeight == 680.0 / 9)
     }
@@ -144,10 +145,10 @@ struct GridTests {
         let m = model()
         m.setMode(.week)
         let days = m.visibleDays
-        m.dragAllDay(anchor: 3, to: 3, begin: true)
+        m.dragAllDay(anchor: days[3], to: days[3], begin: true)
         let id = m.draftEventID
-        m.dragAllDay(anchor: 3, to: 5, begin: false)
-        m.dragAllDay(anchor: 3, to: 1, begin: false)   // back past the anchor: the range flips
+        m.dragAllDay(anchor: days[3], to: days[5], begin: false)
+        m.dragAllDay(anchor: days[3], to: days[1], begin: false)   // back past the anchor: the range flips
         let e = m.selectedEvent!
         #expect(e.isAllDay && m.draftEventID == id && e.id == id)
         #expect(e.start == m.math.startOfDay(days[1]) && e.end == m.math.addDays(m.math.startOfDay(days[3]), 1))

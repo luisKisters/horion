@@ -130,14 +130,14 @@ enum EventPainter {
     static func textInset(width: CGFloat) -> CGFloat { CGFloat(BlockText.padX(width: Double(width))) }
 
     @MainActor
-    static func draw(_ cg: CGContext, event p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt, dayView: Bool) {
-        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, dayView: dayView, plan: plan(p, rect: r, style: style))
+    static func draw(_ cg: CGContext, event p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt) {
+        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, plan: plan(p, rect: r, style: style))
     }
 
     /// One event block: its fill (solid when selected), title and time as `BlockText.plan` lays them out. A block that lies on
     /// another one is cut out of it by 1.5 pt in the sheet colour.
     @MainActor
-    static func draw(_ cg: CGContext, event e: CalendarEvent, start: Int, end: Int, rect r: CGRect, style: EventStyle, fmt: Fmt, dayView: Bool,
+    static func draw(_ cg: CGContext, event e: CalendarEvent, start: Int, end: Int, rect r: CGRect, style: EventStyle, fmt: Fmt,
                      plan: BlockTextPlan? = nil) {
         let ink = Ink.of(style.isDark)
         let radius = Radius.event

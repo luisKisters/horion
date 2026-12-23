@@ -49,7 +49,7 @@ extension CommandID {
     var icon: ChromeIcon.Name {
         switch self {
         case .newEvent: .plus
-        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth: .cal
+        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth, .toggleWeekends: .cal
         case .nextPeriod: .right
         case .previousPeriod: .left
         case .toggleRightColumn: .sideRight
@@ -213,6 +213,7 @@ extension AppModel {
         case .viewMonth: setMode(.month)
         case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
+        case .toggleWeekends: settings.hideWeekends.toggle()
         case .undo: undo()
         case .duplicate: duplicateEvent()
         case .copy: copyEvent()
@@ -246,6 +247,7 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
+        case .viewDays(let n): setMode(.custom(n))
         case .toggleRightColumn: toggleRightColumn()
         case .menuBarCalendar: if !MenuBarControl.open() { showToast("Menu bar calendar: click the menu bar item") }
         case .mainWindow: NSApp.activate(ignoringOtherApps: true)
@@ -273,6 +275,12 @@ extension AppModel {
 
     // MARK: Header
 
+    /// A day of the month most days of the period are in, for the title and the mini month; a tie goes to the later month.
+    var periodMonth: Date {
+        guard viewMode != .month, let a = visibleDays.first, let b = visibleDays.last else { return visibleStart }
+        return visibleDays.filter { !math.isSameMonth($0, b) }.count > visibleDays.count / 2 ? a : b
+    }
+
     /// The month for a week (the one most of its days fall in, as the mockup's "October 2026" for Mon 28 Sep - Sun 4 Oct),
     /// "Tuesday, 29 September" for a day, the month for a month; the year of that month.
     var chromeTitle: (main: String, year: String) {
@@ -280,10 +288,7 @@ extension AppModel {
         case .month: return (fmt.monthLong(visibleStart), String(math.year(visibleStart)))
         case .day: return ("\(fmt.weekdayLong(visibleStart)), \(math.day(visibleStart)) \(fmt.monthLong(visibleStart))", String(math.year(visibleStart)))
         default:
-            let days = visibleDays.isEmpty ? [visibleStart] : visibleDays
-            let b = days.last!
-            // ties (an even number of custom days) go to the later month
-            let m = days.filter { !math.isSameMonth($0, b) }.count > days.count / 2 ? days[0] : b
+            let m = periodMonth
             return (fmt.monthLong(m), String(math.year(m)))
         }
     }

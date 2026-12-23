@@ -54,16 +54,16 @@ struct KeyboardFocusGuardTests {
         let y = r.midY
         for x in stride(from: r.maxX + 0.5, to: columnRight, by: 1) {
             guard case .empty(let d, _)? = m.hitTest(CGPoint(x: x, y: y)) else { Issue.record("x \(x) is not empty grid"); return }
-            #expect(d == 1)
+            #expect(d == m.visibleDays[1])
         }
         let p = CGPoint(x: columnRight - 5, y: y)
         m.gridMouseDown(p)
         m.gridMouseDragged(CGPoint(x: p.x, y: p.y + g.hourHeight))
-        #expect(m.dragPreview?.kind == .create && m.dragPreview?.dayIndex == 1)
+        #expect(m.dragPreview?.kind == .create && m.dragPreview?.day == m.visibleDays[1])
 
         let empty = g.yPos(3 * 60 + 30)      // 03:30, nothing on Tuesday
         for x in stride(from: g.dayWidth + 0.5, to: columnRight, by: 1) {
-            guard case .empty(1, _)? = m.hitTest(CGPoint(x: x, y: empty)) else { Issue.record("x \(x) of an empty slot is not empty grid"); return }
+            guard case .empty(m.visibleDays[1], _)? = m.hitTest(CGPoint(x: x, y: empty)) else { Issue.record("x \(x) of an empty slot is not empty grid"); return }
         }
     }
 

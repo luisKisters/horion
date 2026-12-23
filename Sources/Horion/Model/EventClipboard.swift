@@ -140,8 +140,7 @@ extension AppModel {
         switch hitTest(p) {
         case .event(let id, _, _, _, _)?: return event(id: id).map(clickMenu) ?? []
         case .empty(let d, let m)?:
-            guard visibleDays.indices.contains(d) else { return [] }
-            return emptyMenu(at: math.date(on: visibleDays[d], minutes: min(1410, Int(m) / 30 * 30)))
+            return emptyMenu(at: math.date(on: d, minutes: min(1410, Int(m) / 30 * 30)))
         case nil: return []
         }
     }

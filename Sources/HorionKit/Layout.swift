@@ -68,6 +68,18 @@ public struct AllDayLayout: Equatable, Sendable {
     public var dayCount: Int
     public static let empty = AllDayLayout(placements: [], laneCount: 0, dayCount: 0)
 
+    public var lanes: [String: Int] { Dictionary(placements.map { ($0.id, $0.lane) }, uniquingKeysWith: { a, _ in a }) }
+
+    /// The part over `count` days from `first` on, in the same lanes.
+    public func slice(_ first: Int, count: Int) -> AllDayLayout {
+        let part = placements.compactMap { p -> AllDayPlacement? in
+            guard p.lastDay >= first, p.firstDay < first + count else { return nil }
+            return AllDayPlacement(id: p.id, lane: p.lane, firstDay: max(0, p.firstDay - first), lastDay: min(count - 1, p.lastDay - first),
+                                   clippedLeft: p.clippedLeft || p.firstDay < first, clippedRight: p.clippedRight || p.lastDay > first + count - 1)
+        }
+        return AllDayLayout(placements: part, laneCount: (part.map(\.lane).max() ?? -1) + 1, dayCount: count)
+    }
+
     /// Items visible with at most `maxLanes` lanes, and the number hidden per day.
     public func collapsed(maxLanes: Int) -> (visible: [AllDayPlacement], hiddenPerDay: [Int]) {
         var hidden = [Int](repeating: 0, count: dayCount)
@@ -82,8 +94,9 @@ public struct AllDayLayout: Equatable, Sendable {
 }
 
 public enum AllDayPacker {
-    /// First-fit packing: longer spans first within the same start day, no gaps between lanes.
-    public static func pack(_ items: [AllDayItem], dayCount: Int) -> AllDayLayout {
+    /// First-fit packing: longer spans first within the same start day, no gaps between lanes. An item with an entry in `lanes` keeps
+    /// that lane; the others take the first one with room.
+    public static func pack(_ items: [AllDayItem], dayCount: Int, lanes held: [String: Int] = [:]) -> AllDayLayout {
         guard dayCount > 0 else { return .empty }
         let clipped: [(idx: Int, id: String, a: Int, b: Int, cl: Bool, cr: Bool)] = items.enumerated().compactMap { i, it in
             guard it.lastDay >= 0, it.firstDay < dayCount else { return nil }
@@ -94,14 +107,16 @@ public enum AllDayPacker {
             if l0 != l1 { return l0 > l1 }
             return $0.idx < $1.idx
         }
-        var laneEnds: [Int] = []   // last occupied day per lane
+        var taken: [[ClosedRange<Int>]] = []   // occupied days per lane
         var out: [AllDayPlacement] = []
-        for c in clipped {
-            var lane = laneEnds.firstIndex { $0 < c.a } ?? -1
-            if lane < 0 { laneEnds.append(c.b); lane = laneEnds.count - 1 } else { laneEnds[lane] = c.b }
+        for c in clipped.filter({ held[$0.id] != nil }) + clipped.filter({ held[$0.id] == nil }) {
+            func free(_ l: Int) -> Bool { l >= taken.count || !taken[l].contains { $0.overlaps(c.a...c.b) } }
+            let lane = held[c.id].flatMap { free($0) ? $0 : nil } ?? (0...taken.count).first(where: free)!
+            while taken.count <= lane { taken.append([]) }
+            taken[lane].append(c.a...c.b)
             out.append(AllDayPlacement(id: c.id, lane: lane, firstDay: c.a, lastDay: c.b, clippedLeft: c.cl, clippedRight: c.cr))
         }
-        return AllDayLayout(placements: out, laneCount: laneEnds.count, dayCount: dayCount)
+        return AllDayLayout(placements: out, laneCount: taken.count, dayCount: dayCount)
     }
 }
 
@@ -130,6 +145,9 @@ public struct RangeLayout: Sendable {
     public var allDayEvents: [String: CalendarEvent]
     /// Hour height on screen. The v5 layout is in minutes, so it does not depend on it.
     public var pointsPerHour: Double = 56
+    public init(days: [Date], timed: [[PlacedEvent]], allDay: AllDayLayout, allDayEvents: [String: CalendarEvent], pointsPerHour: Double = 56) {
+        self.days = days; self.timed = timed; self.allDay = allDay; self.allDayEvents = allDayEvents; self.pointsPerHour = pointsPerHour
+    }
     public static let empty = RangeLayout(days: [], timed: [], allDay: .empty, allDayEvents: [:])
 
     public var timedCount: Int { timed.reduce(0) { $0 + $1.count } }

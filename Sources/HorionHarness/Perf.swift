@@ -32,6 +32,7 @@ enum Perf {
         w.settle(6)
         _ = w.image(scale: 1)
 
+        if ProcessInfo.processInfo.environment["HORION_PERF_LOOP"] != nil { _ = PerfScroll.run(model, w); return 0 }
         // Events per visible week
         var perWeek: [Int] = []
         var times: [Double] = []
@@ -78,6 +79,7 @@ enum Perf {
         for _ in 0..<20 { nav(true) }; for _ in 0..<20 { nav(false) }
         print(String(format: "week navigation with animations on (x40): p50 %.1f ms, p95 %.1f ms", percentile(animated, 0.5), percentile(animated, 0.95)))
         times = weekTimes
+        let scrolls = PerfScroll.run(model, w)
         // Month view too.
         model.setMode(.month)
         w.settle(4)
@@ -95,8 +97,8 @@ enum Perf {
         }
         print(String(format: "month navigation x40: p50 %.1f ms, p95 %.1f ms", percentile(mt, 0.5), percentile(mt, 0.95)))
         print(String(format: "  month breakdown p50: model %.1f ms, runloop/update %.1f ms, layout+draw %.1f ms", percentile(mModel, 0.5), percentile(mUpdate, 0.5), percentile(mDraw, 0.5)))
-        let ok = percentile(times, 0.95) < 16.7 && percentile(mt, 0.95) < 16.7 && cold < 500
-        print(ok ? "PERF OK (budget: p95 < 16.7 ms per navigation, cold < 500 ms)" : "PERF OVER BUDGET (p95 < 16.7 ms per navigation, cold < 500 ms)")
+        let ok = percentile(times, 0.95) < 16.7 && percentile(mt, 0.95) < 16.7 && cold < 500 && scrolls
+        print(ok ? "PERF OK (budget: p95 < 16.7 ms per navigation, 8 ms per scroll frame, cold < 500 ms)" : "PERF OVER BUDGET (p95 < 16.7 ms per navigation, 8 ms per scroll frame, cold < 500 ms)")
         if ProcessInfo.processInfo.environment["HORION_PERF_STRICT"] != nil && !ok { return 1 }
         return 0
     }
