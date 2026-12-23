@@ -21,6 +21,23 @@ struct GoogleMappingTests {
         GoogleMapping.event(g, id: "g:" + (g.id ?? ""), calendarID: "cal", defaultReminders: defaults, zone: berlin)
     }
 
+    /// The fast reader gives what Foundation's gives, and leaves the rest to it.
+    @Test func datesAreReadAsFoundationReadsThem() {
+        let f = ISO8601DateFormatter()
+        for day in stride(from: -40_000, to: 60_000, by: 13) {
+            let d = Date(timeIntervalSince1970: Double(day) * 86400 + Double(abs(day) * 7919 % 86400))
+            for zone in ["GMT", "Europe/Berlin", "Asia/Kolkata", "America/St_Johns"] {
+                f.timeZone = TimeZone(identifier: zone)!
+                let s = f.string(from: d)
+                // before about 1935 some zones were off by seconds: not in this form
+                #expect(RFC3339.plain(s) == d || day < -12_000 && zone != "GMT" && RFC3339.plain(s) == nil, "\(s)")
+            }
+        }
+        for s in ["2024-02-29T00:00:00Z", "2000-02-29T23:59:59-11:30"] { #expect(RFC3339.plain(s) == f.date(from: s) && RFC3339.plain(s) != nil) }
+        for s in ["2026-02-29T00:00:00Z", "2026-10-04", "2026-10-04T15:10:00.123Z", "2026-1a-04T15:10:00Z", "", "2026-10-04T15:10:00+0200"] { #expect(RFC3339.plain(s) == nil, "\(s)") }
+        #expect(RFC3339.date("2026-10-04T15:10:00.500Z") == Date(timeIntervalSince1970: 1_791_126_600.5))
+    }
+
     @Test func attendeesSelfOrganizerAndStatuses() throws {
         let e = try #require(map(events()[0]))
         #expect(e.title == "Flat dinner" && e.location == "Kitchen, 12 Harbour Street" && e.notes == "Everyone brings something to eat.")

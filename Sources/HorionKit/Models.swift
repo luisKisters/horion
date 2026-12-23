@@ -217,4 +217,15 @@ public struct UndoStack: Sendable {
         if changes.count > limit { changes.removeFirst(changes.count - limit) }
     }
     public mutating func pop() -> EventChange? { changes.popLast() }
+    public mutating func map(_ f: (CalendarEvent) -> CalendarEvent) {
+        changes = changes.map {
+            switch $0 {
+            case .created(let e): .created(f(e))
+            case .deleted(let e): .deleted(f(e))
+            case .deletedSeries(let e): .deletedSeries(f(e))
+            case .updated(let old, let new): .updated(old: f(old), new: f(new))
+            case .discarded(let e): .discarded(f(e))
+            }
+        }
+    }
 }

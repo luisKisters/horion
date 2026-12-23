@@ -8,6 +8,18 @@ let now = d(2026, 9, 29, 2, 32)  // Tuesday
 
 @Suite("Date math")
 struct DateMathTests {
+    /// HORION-77: after a trip an all-day event of this Mac keeps its id, and the id leads to its day in the new zone.
+    @Test func anAllDayEventsIdIsItsDay() throws {
+        let home = CalendarMath(timeZone: TimeZone(identifier: "Europe/Berlin")!), away = CalendarMath(timeZone: TimeZone(identifier: "America/New_York")!)
+        let day = home.date(year: 2026, month: 10, day: 5), there = away.date(year: 2026, month: 10, day: 5)
+        let id = EventKitMapping.id("a@b:1", start: day, isAllDay: true, math: home)
+        #expect(id == EventKitMapping.id("a@b:1", start: there, isAllDay: true, math: away))
+        let p = try #require(EventKitMapping.parts(id, math: away))
+        #expect(p.base == "a@b:1" && p.start == there)
+        let timed = EventKitMapping.id("a@b:1", start: day, isAllDay: false, math: home)
+        #expect(EventKitMapping.parts(timed, math: away)?.start == day && EventKitMapping.parts("none", math: home) == nil)
+    }
+
     @Test func weekStartsOnMonday() {
         #expect(berlin.startOfWeek(d(2026, 9, 29, 15)) == d(2026, 9, 28))
         #expect(berlin.startOfWeek(d(2026, 10, 4, 23, 59)) == d(2026, 9, 28))   // Sunday belongs to the week before

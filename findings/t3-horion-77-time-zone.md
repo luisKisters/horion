@@ -1,0 +1,5 @@
+- 2026-12-23 | health check | medium | time zones | After travel to another time zone the grid, the now line and new events kept the old zone until a restart (HORION-50, T2) | fixed: yes, with a test
+- 2026-12-23 | review | high | Google sync | An all-day event whose change was on its way to Google when the zone changed could be written one day off | fixed: yes, with a test
+- 2026-12-23 | review | medium | time zones | An all-day event of this Mac got another id in another zone, so undo, an open event or a waiting question lost it | fixed: yes, its id is made from its day, with a test
+- 2026-12-23 | review | medium | event editor | A sent change of an all-day event stayed "not sent" when the zone changed before the answer | fixed: yes, no test
+- 2026-12-23 | review | low | time zones | The menu bar item, the date picker, a read on its way and an open event far away kept the old zone | fixed: yes, no test

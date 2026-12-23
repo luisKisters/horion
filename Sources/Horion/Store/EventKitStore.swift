@@ -8,7 +8,7 @@ import HorionKit
 @MainActor
 final class EventKitStore: CalendarStore {
     private let store = EKEventStore()
-    private let math: CalendarMath
+    private var math: CalendarMath
     private(set) var accounts: [CalendarAccount] = []
     var teammates: [Teammate] { [] }
     var onChange: (() -> Void)?
@@ -51,6 +51,8 @@ final class EventKitStore: CalendarStore {
         reloadCalendars()
         onChange?()
     }
+
+    func timeZoneChanged(to zone: TimeZone) { math.calendar.timeZone = zone }
 
     func refresh() {
         store.refreshSourcesIfNecessary()
@@ -190,18 +192,18 @@ final class EventKitStore: CalendarStore {
 
     /// The EventKit event behind one of our ids ("<identifier>@<start>"), read again each time: nothing is kept between calls.
     private func ekEvent(_ id: String) -> EKEvent? {
-        guard let at = id.lastIndex(of: "@"), let seconds = TimeInterval(id[id.index(after: at)...]) else { return nil }
-        let start = Date(timeIntervalSince1970: seconds), base = String(id[..<at])
+        guard let (_, start) = EventKitMapping.parts(id, math: math) else { return nil }
         let p = store.predicateForEvents(withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(2), calendars: nil)
-        return store.events(matching: p).first { Self.baseID($0) == base && Int($0.startDate.timeIntervalSince1970) == Int(seconds) }
+        return store.events(matching: p).first { Self.id($0, math: math) == id }
     }
+    nonisolated private static func id(_ ev: EKEvent, math: CalendarMath) -> String { EventKitMapping.id(baseID(ev), start: ev.startDate, isAllDay: ev.isAllDay, math: math) }
     nonisolated private static func baseID(_ ev: EKEvent) -> String { ev.eventIdentifier ?? ev.calendarItemIdentifier }
 
     private func convert(_ ev: EKEvent) -> CalendarEvent { Self.makeEvent(ev, math: math) }
 
     nonisolated static func makeEvent(_ ev: EKEvent, math: CalendarMath) -> CalendarEvent {
         let baseID = baseID(ev)
-        let id = "\(baseID)@\(Int(ev.startDate.timeIntervalSince1970))"
+        let id = id(ev, math: math)
         let attendees = EventKitMapping.attendees((ev.attendees ?? []).map(Self.raw), organizer: ev.organizer.map(Self.raw))
         let mine = (ev.attendees ?? []).first(where: { $0.isCurrentUser }).map { Self.map($0.participantStatus) }
         let status = EventKitMapping.responseStatus(myStatus: mine, iAmOrganizer: ev.organizer?.isCurrentUser == true,

@@ -169,8 +169,9 @@ final class EventIndex {
         isReading = true
         Task { @MainActor [weak self] in
             while let self, let r = self.mostUrgent() {
-                let (changes, writes) = (self.changes, self.writes)
+                let (changes, writes, zone) = (self.changes, self.writes, self.math.timeZone)
                 let list = await self.store.loadEvents(in: r)
+                if zone != self.math.timeZone { continue }      // days of the old zone
                 if self.apply(list, to: r, changes: changes, writes: writes) { self.version += 1; self.onChange?() }
             }
             self?.isReading = false

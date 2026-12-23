@@ -30,7 +30,7 @@ extension GoogleStore {
     struct Cache: Codable, Sendable { var calendars: [GCalendarListEntry]; var syncs: [String: GoogleCalendarSync] }
 
     /// What a series delete took away. `taken`: Google answered it. `rule`: the lines "This and following" replaced.
-    struct DeletedSeries { let cal: String, master: String, events: [CalendarEvent], items: [GEvent]; var rule: [String]?, taken = false, undone = false }
+    struct DeletedSeries { let cal: String, master: String, items: [GEvent]; var events: [CalendarEvent], rule: [String]? = nil, taken = false, undone = false }
 
     /// ~/Library/Application Support/Horion/google/<address>.json
     static func cacheURL(for email: String) -> URL? {
@@ -67,9 +67,26 @@ struct GoogleCacheFile: Sendable {
 }
 
 extension GoogleStore {
+    var accounts: [CalendarAccount] {
+        [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { $0.accessRole != "freeBusyReader" }.map { c in
+            CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.summaryOverride ?? c.summary ?? c.id, colorHex: c.backgroundColor ?? "#5B8DEF",
+                         icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
+                         isVisibleByDefault: c.primary == true || c.selected == true && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
+        })]
+    }
+
     /// The calendar's own notifications; its email reminders are Google's business.
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] {
         let cal = calendars.first { calendarKey($0.id) == calendarID }
         return Array(Set(GoogleMapping.popupMinutes(cal?.defaultReminders ?? []))).sorted()
+    }
+}
+
+extension Array {
+    /// The first place whose element fits, in a list where every one after it fits too.
+    func partitionIndex(where fits: (Element) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high { let mid = (low + high) / 2; if fits(self[mid]) { high = mid } else { low = mid + 1 } }
+        return low
     }
 }

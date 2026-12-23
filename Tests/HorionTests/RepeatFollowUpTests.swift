@@ -336,6 +336,19 @@ struct RepeatFollowUpTests {
         #expect(wg(s)?.recurrence?.frequency == .daily)
     }
 
+    /// A changed occurrence makes Horion read the series' rule again. The same rule is no second change of the events.
+    @Test func readingTheSameRuleAgainIsNoNews() async throws {
+        let (s, server, _) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"))
+        s.loadRecurrence(try #require(wg(s))); await s.idle()
+        try #require(wg(s)?.recurrence != nil)
+        let body = try JSONEncoder().encode(GEvent(location: "The new flat"))
+        _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
+        var told = 0
+        s.onChange = { told += 1 }
+        s.sync(); await s.idle()
+        #expect(told == 1 && wg(s)?.location == "The new flat" && wg(s)?.recurrence != nil)
+    }
+
     /// G19: a new series is shown once on its first day: Google's answer to the insert (the main event) gives way to the
     /// occurrences the next sync brings (`singleEvents`).
     @Test func newSeriesShowsItsFirstDayOnce() async throws {

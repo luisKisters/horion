@@ -264,11 +264,39 @@ public enum GoogleColors {
 /// RFC 3339 times ("2026-10-04T19:00:00+02:00", "...Z", with or without fractions) and all-day dates ("2026-10-04").
 public enum RFC3339 {
     public static func date(_ s: String) -> Date? {
+        // a formatter costs about 0.1 ms, and a sync has thousands of dates
+        if let d = plain(s) { return d }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: s)
+    }
+
+    /// What Google sends: "2026-10-04T15:10:00+02:00" or "...Z". Nil for anything else.
+    public static func plain(_ s: String) -> Date? {
+        let b = Array(s.utf8)
+        guard b.count == 20 && b[19] == UInt8(ascii: "Z") || b.count == 25 && b[22] == UInt8(ascii: ":"),
+              b[4] == UInt8(ascii: "-"), b[7] == UInt8(ascii: "-"), b[10] == UInt8(ascii: "T"), b[13] == UInt8(ascii: ":"), b[16] == UInt8(ascii: ":") else { return nil }
+        var ok = true
+        func n(_ from: Int, _ count: Int = 2) -> Int {
+            b[from..<from + count].reduce(0) { v, c in
+                if c < 48 || c > 57 { ok = false }
+                return v * 10 + Int(c) - 48
+            }
+        }
+        let year = n(0, 4), month = n(5), day = n(8), hour = n(11), minute = n(14), second = n(17)
+        var offset = 0
+        if b.count == 25 {
+            guard b[19] == UInt8(ascii: "+") || b[19] == UInt8(ascii: "-") else { return nil }
+            offset = (n(20) * 60 + n(23)) * (b[19] == UInt8(ascii: "+") ? 60 : -60)
+        }
+        guard ok, year >= 1600, 1...12 ~= month, 1...28 ~= day || 1...31 ~= day && day <= [31, year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1],
+              hour < 24, minute < 60, second < 60 else { return nil }
+        // the days since 1970, in years that begin in March (so a leap day is the last day)
+        let y = month > 2 ? year : year - 1, m = (month + 9) % 12
+        let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 1 - 719_468
+        return Date(timeIntervalSince1970: Double(days * 86400 + hour * 3600 + minute * 60 + second - offset))
     }
 
     public static func string(_ d: Date, zone: TimeZone) -> String {

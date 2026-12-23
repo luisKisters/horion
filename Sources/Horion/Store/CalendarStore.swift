@@ -28,6 +28,8 @@ protocol CalendarStore: AnyObject {
     func requestAccess() async
     /// Cmd-R: asks the system to re-sync remote sources (Google, iCloud) and reloads.
     func refresh()
+    /// The Mac is in another time zone now: all-day events begin at other instants. The caller reads the events again.
+    func timeZoneChanged(to zone: TimeZone)
     func events(in range: DateInterval) -> [CalendarEvent]
     /// The same, off the main thread.
     func loadEvents(in range: DateInterval) async -> [CalendarEvent]
@@ -65,6 +67,7 @@ protocol CalendarStore: AnyObject {
 }
 
 extension CalendarStore {
+    func timeZoneChanged(to zone: TimeZone) {}
     var coalescesTextEdits: Bool { false }
     var readsInBackground: Bool { false }
     var canSendUpdates: Bool { false }
