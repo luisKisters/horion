@@ -436,14 +436,12 @@ final class AppModel {
             if self?.toast?.id == t.id { self?.toast = nil }
         }
     }
-    func dismissToast() { toast = nil }
 
     /// ISO week number of the first visible day's week row ("Week 40", as the mockup's header).
     var weekLabel: String { "Week \(math.weekNumber(visibleStart))" }
 
     // MARK: Commands
 
-    func closeOverlay() { overlay = nil }
 
     /// Bumped to make every focus-owning field resign (Esc while typing).
     var blurTick = 0

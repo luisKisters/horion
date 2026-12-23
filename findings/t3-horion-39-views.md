@@ -1,0 +1,2 @@
+- 2026-12-23 | ticket | low | code structure | The app had two readers for the same path format, and the picture tool drew a desktop behind the menu bar menu | fixed: yes, one reader, a plain background
+- 2026-12-23 | ticket | low | code structure | The all-day row listened for a scroll target that nothing set; four model functions, two styles and a number were unused or only another name | fixed: yes, removed

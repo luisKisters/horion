@@ -15,17 +15,12 @@ enum SnapshotMenuBar {
     /// Renders a menu bar screen (`MenuBarScreenPreview`) instead of the window. Nil for every other state.
     static func run(_ state: String, _ m: AppModel, _ o: HarnessOptions, out: String) -> Int32? {
         guard screens.contains(state) else { return nil }
-        let behind = OffscreenWindow(RootView().environment(m), size: CGSize(width: 1440, height: 900), dark: true)
-        behind.settle(8)
-        let backdrop = behind.image(scale: o.scale).map { NSImage(cgImage: $0, size: NSSize(width: 1440, height: 900)) }
-        behind.close()
-
         if state == "menubar-empty" { m.setNow(m.math.date(on: m.math.startOfDay(m.now), minutes: 23 * 60 + 30)) }
         let menu = m.menuBarMenu
         let highlight: Int? = menu.rows.isEmpty ? nil : 0
         let f = m.fmt
         let clock = "\(f.weekdayShort(m.now)) \(m.math.day(m.now)) \(f.monthShort(m.now))  \(f.time(m.now))"
-        let view = MenuBarScreenPreview(menu: menu, display: m.settings.menuBarDisplay, clock: clock, backdrop: backdrop,
+        let view = MenuBarScreenPreview(menu: menu, display: m.settings.menuBarDisplay, clock: clock,
                                         use24h: m.use24h, highlight: highlight, submenu: state == "menubar-rowmenu" ? menu.rows.first.map { m.menuBarSubmenu(for: $0.event) } : nil)
         let w = OffscreenWindow(view, size: CGSize(width: 1440, height: 900), chrome: false)
         w.settle(6)

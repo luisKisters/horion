@@ -153,7 +153,6 @@ extension Font {
 
     /// Secondary text, labels, hints (`small`): Geist 11 / 400.
     static let small = geist(TypeSize.small)
-    static let smallMedium = geist(TypeSize.small, 500)
     static let smallTab = geist(TypeSize.small, tabular: true)
     static let smallTabMedium = geist(TypeSize.small, 500, tabular: true)
     static let smallTabSemibold = geist(TypeSize.small, 600, tabular: true)

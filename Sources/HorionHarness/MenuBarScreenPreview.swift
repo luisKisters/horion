@@ -30,9 +30,9 @@ struct MenuBarMenuPreview: View {
     /// Highlighted row (index into `menu.rows`).
     var highlight: Int?
     /// Half the 900 pt preview screen, as the real menu uses half of its screen.
-    var maxHeight: CGFloat = 450
+    static let maxHeight: CGFloat = 450
 
-    var lines: [MenuBarLine] { MenuBarMenu.lines(menu, maxHeight: maxHeight) }
+    var lines: [MenuBarLine] { MenuBarMenu.lines(menu, maxHeight: Self.maxHeight) }
 
     static func height(_ l: MenuBarLine) -> CGFloat { l == .separator ? NativeMenu.separatorHeight : NativeMenu.rowHeight }
 
@@ -40,7 +40,7 @@ struct MenuBarMenuPreview: View {
     static func rowTop(_ i: Int, in m: MenuBarMenuModel) -> CGFloat {
         let id = m.rows.indices.contains(i) ? m.rows[i].id : nil
         var y = NativeMenu.padding
-        for l in MenuBarMenu.lines(m, maxHeight: 450) {
+        for l in MenuBarMenu.lines(m, maxHeight: maxHeight) {
             if case .row(let r) = l, r.id == id { return y }
             if case .fold(_, _, let s) = l, s.contains(where: { $0.rows.contains { $0.id == id } }) { return y }
             y += height(l)
@@ -248,12 +248,11 @@ struct MenuBarItemPreview: View {
     }
 }
 
-/// The 1440 x 900 screen of menubar.html: desktop, menu bar, the app window behind, and the open menu under the item.
+/// A 1440 x 900 screen with the menu bar and the open menu under the item.
 struct MenuBarScreenPreview: View {
     let menu: MenuBarMenuModel
     let display: MenuBarDisplay
     let clock: String
-    var backdrop: NSImage?
     var use24h = true
     var highlight: Int?
     /// Row (index into `menu.rows`) whose menu is open.
@@ -264,15 +263,7 @@ struct MenuBarScreenPreview: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            desktop
-            if let backdrop {
-                Image(nsImage: backdrop).resizable().frame(width: 1150, height: 1150 * 900 / 1440)
-                    .clipShape(RoundedRectangle(cornerRadius: NativeMenu.radius))
-                    .overlay(RoundedRectangle(cornerRadius: NativeMenu.radius).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-                    .saturation(0.8).opacity(0.5)
-                    .shadow(color: .black.opacity(0.6), radius: 40, y: 30)
-                    .offset(x: 80, y: 64)
-            }
+            Color(hex: "#1D1A2B")
             bar
             menus
         }
@@ -304,38 +295,6 @@ struct MenuBarScreenPreview: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-    }
-
-    /// menubar.html `.screen` background. CSS paints the first layer on top, so the blobs are stacked in reverse.
-    private var desktop: some View {
-        let line = Self.cssLinear(degrees: 160)
-        return ZStack {
-            LinearGradient(stops: [.init(color: Color(hex: "#13111C"), location: 0), .init(color: Color(hex: "#1D1A2B"), location: 0.5), .init(color: Color(hex: "#0D0C13"), location: 1)],
-                           startPoint: line.start, endPoint: line.end)
-            Self.blob("#5B2C48", at: CGPoint(x: 0.6, y: 1.1), radii: CGSize(width: 1.1, height: 0.9), fade: 0.6)
-            Self.blob("#16405C", at: CGPoint(x: 0.92, y: 0.08), radii: CGSize(width: 0.8, height: 0.7), fade: 0.58)
-            Self.blob("#3B2A6B", at: CGPoint(x: 0.12, y: 0), radii: CGSize(width: 0.9, height: 0.8), fade: 0.6)
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-    }
-
-    /// CSS `linear-gradient(<angle>deg, ...)`: the gradient line runs through the centre and is long enough that the corners get the end colours.
-    static func cssLinear(degrees: Double) -> (start: UnitPoint, end: UnitPoint) {
-        let a = degrees * .pi / 180, dx = sin(a), dy = -cos(a)
-        let half = (abs(size.width * dx) + abs(size.height * dy)) / 2
-        let ux = dx * half / size.width, uy = dy * half / size.height
-        return (UnitPoint(x: 0.5 - ux, y: 0.5 - uy), UnitPoint(x: 0.5 + ux, y: 0.5 + uy))
-    }
-
-    /// CSS `radial-gradient(rx ry at x y, color 0%, transparent fade)`.
-    private static func blob(_ hex: String, at c: CGPoint, radii r: CGSize, fade: CGFloat) -> some View {
-        let rx = r.width * size.width, ry = r.height * size.height
-        return Rectangle()
-            .fill(RadialGradient(stops: [.init(color: Color(hex: hex), location: 0), .init(color: Color(hex: hex).opacity(0), location: fade)],
-                                 center: .center, startRadius: 0, endRadius: rx))
-            .frame(width: 2 * rx, height: 2 * rx)
-            .scaleEffect(x: 1, y: ry / rx)
-            .position(x: c.x * size.width, y: c.y * size.height)
     }
 
     private var bar: some View {

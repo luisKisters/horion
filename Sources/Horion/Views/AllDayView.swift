@@ -14,7 +14,6 @@ struct AllDayView: View {
     static let bottomPad: CGFloat = 6
     /// Lanes before "+N more": two lanes and the "+N more" row.
     static let shownLanes = 2
-    static let maxRows = shownLanes + 1
     /// The "all day" label: line 20, 4 pt from the lane's top, 8 pt before the first day column.
     static let labelLine: CGFloat = 20
     static let labelTop: CGFloat = 4
@@ -86,7 +85,6 @@ struct AllDayView: View {
                 // Always the same view: a drag that is under way must not lose it when the lane folds.
                 ScrollView(.vertical, showsIndicators: expanded) { content }.scrollPosition($scroll).scrollDisabled(!expanded)
                 .onChange(of: expanded) { _, _ in scroll = ScrollPosition(y: 0) }
-                .onChange(of: model.gridState.allDayScrollTick) { _, _ in scroll = ScrollPosition(y: model.gridState.allDayScrollTarget) }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { model.gridState.allDayFrame = $0 }
             }
         }

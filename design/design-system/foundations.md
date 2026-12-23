@@ -15,11 +15,11 @@ Values: `Sources/Horion/Views/Theme.swift`. Sizes are in points.
 | `selected`, `track` | `#2D2D31` | `#E6E6E8` | selected row, track of a segmented control |
 | `thumb` | `#434348` | `#FFFFFF` | the chosen segment |
 | `hair` | `#2A2A2D` | `#EBEBEC` | hour lines |
-| `hair2`, `chip` | `#3A3A3E` | `#D4D4D6` | month seam, edge of floating surfaces; pills |
+| `chip` | `#3A3A3E` | `#D4D4D6` | edge of floating surfaces; pills |
 | `live` | `#FF6B5F` | `#C9372C` | now, and nothing else |
 | `focus` | `#6E9BF5` | `#2F6BDC` | the 2 pt focus ring |
 
-"Increase contrast" of macOS: `fg2` `#DCDCDC` / `#333335`, `fg3` `#C8C8CA` / `#434346` (7:1), `hair` `#4C4C51` / `#BBBBBF`, `hair2` `#7E7E84` / `#7C7C81` (3:1), and Dark gets the 0.5 edge of raised things too.
+"Increase contrast" of macOS: `fg2` `#DCDCDC` / `#333335`, `fg3` `#C8C8CA` / `#434346` (7:1), `hair` `#4C4C51` / `#BBBBBF`, the edge of floating surfaces `#7E7E84` / `#7C7C81` (3:1), and Dark gets the 0.5 edge of raised things too.
 
 Today's column is the sheet 4 % toward `fg`. Today's date and a switch that is on are `fg` with `sheet` on it.
 

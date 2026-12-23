@@ -265,8 +265,7 @@ struct SegmentButton: View {
 }
 
 struct Hairline: View {
-    var color: Color = Theme.hair
-    var body: some View { Rectangle().fill(color).frame(height: 1) }
+    var body: some View { Rectangle().fill(Theme.hair).frame(height: 1) }
 }
 
 // MARK: Surfaces and rows

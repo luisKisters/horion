@@ -17,7 +17,7 @@ struct SettingsSheet: View {
                     HStack {
                         Text("Settings").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
                         Spacer()
-                        IconButton(icon: .x, name: "Close  esc") { model.closeOverlay() }
+                        IconButton(icon: .x, name: "Close  esc") { model.overlay = nil }
                     }
                 }
                 .padding(.leading, Space.xl).padding(.trailing, Space.l).padding(.vertical, Space.l)

@@ -152,9 +152,8 @@ enum Theme {
     static let switchOff = Color.dyn(Color(hex: "#55555A"), Color(hex: "#C4C4C8"))
     static let knob = Color.white
 
-    /// Hour lines and the few rules there are. `hair2`: the month seam, stronger edges.
+    /// Hour lines and the few rules there are.
     static let hair = Color.ink(\.hair)
-    static let hair2 = Color.ink(\.hairStrong)
     /// A small filled pill or avatar with text 1 on it.
     static let chip = Color.ink(\.chip)
     static let scrim = Color.dyn(InkRGB.black.color.opacity(0.45), InkRGB.black.color.opacity(0.22))
@@ -237,7 +236,6 @@ enum Radius {
     static let mark: CGFloat = 4
     static let check: CGFloat = mark
     static let swatch: CGFloat = mark
-    static let bar: CGFloat = 1.5
 }
 
 /// Shadows only exist on surfaces above the window.
