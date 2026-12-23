@@ -1,0 +1,11 @@
+- 2026-12-23 | health check | medium | undo | Undo of a deleted Google series was refused, and other stores without their own undo listed every occurrence before the delete | fixed: yes, every store undoes its own series delete
+- 2026-12-23 | health check | medium | event editor | The step to the next or previous occurrence read two years of events | fixed: yes, it reads one rule period, then twice as far
+- 2026-12-23 | health check | medium | Google sync | A sync that brought nothing mapped every event, wrote the cache file and redrew, each minute, on the main thread (HORION-42 V2) | fixed: yes
+- 2026-12-23 | health check | medium | macOS calendars | EventKitStore kept every event it ever showed, and an edit of an event that is gone did nothing and said nothing (HORION-61) | fixed: yes, events are read again by id, a missing one gives a message
+- 2026-12-23 | health check | high | undo | Undo of a new repeating Google event did nothing after the next sync (HORION-62) | fixed: yes
+- 2026-12-23 | review | low | Google sync | A delete of an event that another device deleted already gave an error and held quit open | fixed: yes
+- 2026-12-23 | review | low | Google sync | After a move to another calendar, the old calendar's id could still be used for a delete | fixed: yes
+- 2026-12-23 | review | low | Google sync | Quit could end before the last cache write | fixed: yes, quit waits for the file
+- 2026-12-23 | review | low | macOS calendars | The search for the next occurrence could read past its limit | fixed: yes
+- 2026-12-23 | review | low | undo | After Cmd-Z the series shows once EventKit or Google saved it, not at once | no: about a tenth of a second for macOS calendars, and it saves a second list of events to keep right
+- 2026-12-23 | review | low | undo | What a series delete took away is kept until quit | no: a few kilobytes per deleted series

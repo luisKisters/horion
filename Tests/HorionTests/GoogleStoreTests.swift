@@ -553,7 +553,7 @@ extension GoogleStoreTests {
         #expect((trim.json?["recurrence"] as? [String])?.first?.contains("COUNT") == false)
     }
 
-    @Test func undoOfADeleteEmailsNobodyAndGoogleSeriesHaveNoUndo() async throws {
+    @Test func undoOfADeleteEmailsNobody() async throws {
         let m = makeModelV4Composite()
         let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
@@ -564,11 +564,106 @@ extension GoogleStoreTests {
         let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
         #expect(post.query["sendUpdates"] == "none")
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
-        // a whole Google series: deleted, no undo offered (undo would make one event per occurrence)
-        let run = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Long run" })
-        let before = m.undoStack.changes.count
-        #expect(m.delete(run, span: .all, notify: false) && m.toast?.undo == false && m.undoStack.changes.count == before)
-        #expect(m.toast?.text.contains("cannot be undone") == true)
+    }
+
+    /// HORION-67: "All events" of a Google series can be undone: the deleted main event is confirmed again, without mail. The undo
+    /// also works while the delete is still on its way.
+    @Test(arguments: [false, true]) func undoOfADeletedSeriesConfirmsItAgain(atOnce: Bool) async throws {
+        let (s, http) = await seriesStore()
+        let all = s.series(of: try #require(event(s, "yoga_1"))).count
+        let e = try #require(event(s, "yoga_2"))
+        try s.delete(e, span: .all, notify: true)
+        #expect(s.series(of: e).isEmpty)
+        if !atOnce { await s.idle() }
+        s.restoreDeletedSeries(e)
+        await s.idle()
+        let patch = try #require(http.sent.last { $0.method == "PATCH" })
+        #expect(patch.path.hasSuffix("/events/yoga") && patch.json?["status"] as? String == "confirmed" && patch.query["sendUpdates"] == "none")
+        #expect(s.series(of: e).count == all && all == 3)
+        s.sync(); await s.idle()
+        #expect(s.series(of: e).count == all)
+    }
+
+    /// "This and following": the old series gets its old rule back.
+    @Test func undoOfThisAndFollowingPutsTheRuleBack() async throws {
+        let (s, http) = await seriesStore()
+        let e = try #require(event(s, "yoga_2"))
+        try s.delete(e, span: .future, notify: false)
+        #expect(s.series(of: e).map(\.id).allSatisfy { $0.hasSuffix("yoga_1") })
+        await s.idle()
+        s.restoreDeletedSeries(e)
+        await s.idle()
+        let rules = http.sent.filter { $0.method == "PATCH" }.compactMap { ($0.json?["recurrence"] as? [String])?.first }
+        #expect(rules.count == 2 && rules[0].contains("UNTIL=") && rules[1] == "RRULE:FREQ=WEEKLY")
+        #expect(s.series(of: e).count == 3)
+    }
+
+    /// HORION-62: undo of a new repeating event after the next sync brought its occurrences deletes the series at Google.
+    @Test func undoOfANewSeriesAfterTheNextRoundDeletesIt() async throws {
+        let (s, http) = await seriesStore(seeded: false)
+        let start = DemoDataV4.now.addingTimeInterval(86400)
+        let made = try s.create(CalendarEvent(calendarID: s.calendarKey(DemoDataV4.personal), title: "Yoga", start: start, end: start.addingTimeInterval(3600),
+                                              recurrence: Recurrence(frequency: .weekly)), notify: false)
+        await s.idle()
+        s.sync(); await s.idle()
+        try #require(event(s, "yoga_1") != nil && !s.events(in: DateInterval(start: start, duration: 60)).contains { $0.id == made.id })
+        try s.delete(made, span: .all, notify: false)
+        await s.idle()
+        let del = try #require(http.sent.last { $0.method == "DELETE" })
+        #expect(del.path.hasSuffix("/events/yoga") && del.query["sendUpdates"] == "none")
+        #expect(!s.searchCorpus(around: .now).contains { $0.title == "Yoga" })
+    }
+
+    /// Deleted on another device meanwhile: nothing left to do, and no error.
+    @Test func deletingWhatIsGoneAlreadyIsNoError() async throws {
+        let (s, _) = await store { $0.method == "DELETE" ? (Data(), 410) : nil }
+        var refused = 0
+        s.onRefused = { refused += 1 }
+        try s.delete(try #require(event(s, "wg")), span: .this, notify: false)
+        await s.idle()
+        #expect(refused == 0 && event(s, "wg") == nil)
+    }
+
+    /// HORION-42: a sync that brought nothing maps nothing, writes no file and tells nobody.
+    @Test func aRoundWithoutNewsWritesNothing() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("horion-google-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("cache.json")
+        let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: DemoGoogleServer().client, token: { "t" }), zone: zone, cacheURL: url)
+        s.deliver = GoogleStore.taskDeliver
+        s.sync(); await s.idle()
+        try FileManager.default.removeItem(at: url)
+        var changes = 0
+        s.onChange = { changes += 1 }
+        s.sync(); await s.idle()
+        #expect(changes == 0 && !FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// A small Google with one weekly series, "yoga", of three occurrences. An insert makes that series (like Google, the next
+    /// round then lists the occurrences and not the main event).
+    func seriesStore(seeded: Bool = true) async -> (GoogleStore, FakeHTTPClient) {
+        let there = LockedRule(seeded ? "yes" : ""), zone = zone
+        let main = GEvent(id: "yoga", status: "confirmed", summary: "Yoga", start: GDateTime(dateTime: "2026-10-01T08:00:00+02:00", timeZone: zone.identifier),
+                          end: GDateTime(dateTime: "2026-10-01T09:00:00+02:00", timeZone: zone.identifier), recurrence: ["RRULE:FREQ=WEEKLY"])
+        let http = FakeHTTPClient { r in
+            func json<T: Encodable>(_ v: T) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), 200) }
+            if r.path.hasSuffix("/calendarList") { return json(GCalendarList(items: [GCalendarListEntry(id: DemoDataV4.personal, summary: "Personal", accessRole: "owner", primary: true)])) }
+            switch r.method {
+            case "GET" where r.path.hasSuffix("/events"):
+                let items = there.value.isEmpty ? [] : [1, 8, 15].enumerated().map { i, day in
+                    GEvent(id: "yoga_\(i + 1)", status: "confirmed", summary: "Yoga", start: GDateTime(dateTime: String(format: "2026-10-%02dT08:00:00+02:00", day)),
+                           end: GDateTime(dateTime: String(format: "2026-10-%02dT09:00:00+02:00", day)), recurringEventId: "yoga")
+                }
+                return json(GEventsPage(items: items, nextSyncToken: "t"))
+            case "DELETE": there.value = ""; return (Data(), 204)
+            case "POST", "PATCH": there.value = "yes"; return json(main)
+            default: return json(main)
+            }
+        }
+        let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: http, token: { "t" }), zone: zone)
+        s.deliver = GoogleStore.taskDeliver
+        s.sync(); await s.idle()
+        return (s, http)
     }
 
     @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {

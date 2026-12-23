@@ -234,7 +234,7 @@ struct SearchUndoTests {
     @Test func undoStackCapsAndPopsNewestFirst() {
         var u = UndoStack(limit: 2)
         let e = CalendarEvent(calendarID: "c", title: "x", start: now, end: now)
-        u.push(.created(e)); u.push(.deleted([e])); u.push(.updated(old: e, new: e))
+        u.push(.created(e)); u.push(.deleted(e)); u.push(.updated(old: e, new: e))
         #expect(u.changes.count == 2)
         if case .updated = u.pop()! {} else { Issue.record("expected updated first") }
     }
