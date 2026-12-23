@@ -3,6 +3,9 @@
 # It reads AGENTS.md and CLAUDE.md as the repo's rules by default (knowledge_base.code_guidelines).
 reviews:
   profile: chill
+  auto_review:
+    # PRs into `next` too, not only into main.
+    base_branches: ["^next$"]
   path_filters:
     # Mockups and renders are not code.
     - "!design/**"
