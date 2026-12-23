@@ -10,6 +10,16 @@ extension GoogleStore {
     /// For tests: a main-actor Task.
     nonisolated static let taskDeliver: @Sendable (@escaping @MainActor () -> Void) -> Void = { block in Task { @MainActor in block() } }
 
+    // What a Google account can do
+    var teammates: [Teammate] { [] }
+    var authorization: StoreAuthorization { .authorized }
+    var canEditParticipants: Bool { true }
+    var canSendUpdates: Bool { true }
+    var canRespond: Bool { true }
+    func canCreateMeetLinks(calendarID: String) -> Bool { true }
+    var coalescesTextEdits: Bool { true }
+    func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
+
     var accountID: String { "google:\(email)" }
     func calendarKey(_ gcal: String) -> String { "google:\(email)/\(gcal)" }
     func googleCalendar(_ calendarID: String) -> String? {
@@ -90,14 +100,6 @@ struct GoogleCacheFile: Sendable {
 }
 
 extension GoogleStore {
-    var accounts: [CalendarAccount] {
-        [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { $0.accessRole != "freeBusyReader" }.map { c in
-            CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.summaryOverride ?? c.summary ?? c.id, colorHex: c.backgroundColor ?? "#5B8DEF",
-                         icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
-                         isVisibleByDefault: c.primary == true || c.selected == true && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
-        })]
-    }
-
     /// The calendar's own notifications; its email reminders are Google's business.
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] {
         let cal = calendars.first { calendarKey($0.id) == calendarID }

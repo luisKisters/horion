@@ -85,14 +85,7 @@ final class GoogleStore: CalendarStore {
 
     // MARK: CalendarStore
 
-    var teammates: [Teammate] { [] }
-    var authorization: StoreAuthorization { .authorized }
     var defaultCalendarID: String? { calendars.first { $0.primary == true }.map { calendarKey($0.id) } }
-    var canEditParticipants: Bool { true }
-    var canSendUpdates: Bool { true }
-    var canRespond: Bool { true }
-    func canCreateMeetLinks(calendarID: String) -> Bool { true }
-    var coalescesTextEdits: Bool { true }
 
     func requestAccess() async {}
     func refresh() { sync() }      // ⌘R, focus and the 60 s poll
@@ -110,7 +103,6 @@ final class GoogleStore: CalendarStore {
         let end = events.partitionIndex { $0.start > range.end }
         return first < end ? events[first..<end].filter { $0.touches(range) } : []
     }
-    func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
     /// Whether an event with this iCalUID is in a calendar outside `hidden` (the composite store hides EventKit's CalDAV copy of it).
     func has(externalID uid: String, hiding hidden: Set<String>) -> Bool { uidCache.contains { $0.value.contains(uid) && !hidden.contains($0.key) } }
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
