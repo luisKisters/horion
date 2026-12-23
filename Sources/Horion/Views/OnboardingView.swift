@@ -22,7 +22,7 @@ struct OnboardingHost: View {
                     .transition(.opacity)
             }
         }
-        .animation(Motion.sheet, value: step)
+        .animation(Motion.base, value: step)
     }
 }
 
@@ -137,7 +137,7 @@ private struct WideButton: View {
         Button(action: action) {
             HStack(spacing: Space.s) {
                 if google { GoogleMark(size: 16) }
-                Text(title).font(ButtonColors.filled(kind) ? .textSemibold : .textMedium)
+                Text(title).font((kind == .primary || kind == .danger) ? .textSemibold : .textMedium)
                 if !keys.isEmpty { Keycaps(keys: keys, onAct: kind == .primary) }
             }
             .buttonFace(kind, hot: hover, fullWidth: true, height: OnboardingDim.button)
@@ -214,7 +214,7 @@ private struct EmptyCalendar: View {
                 Canvas { ctx, size in
                     var lines = Path()
                     for y in stride(from: top, to: size.height, by: Self.hour) { lines.move(to: CGPoint(x: gutter, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y)) }
-                    ctx.stroke(lines, with: .color(Theme.hourLine), lineWidth: 1)
+                    ctx.stroke(lines, with: .color(Theme.hair), lineWidth: 1)
                 }
                 ForEach(Self.events.indices, id: \.self) { i in
                     let e = Self.events[i]
@@ -222,7 +222,7 @@ private struct EmptyCalendar: View {
                         .frame(width: width - Space.xs, height: e.length * Self.hour - 2)
                         .offset(x: gutter + e.day * width, y: top + e.hour * Self.hour + 1)
                         .opacity(shown ? 1 : 0)
-                        .animation(Motion.sheet?.delay(Double(i) * 0.06), value: shown)
+                        .animation(Motion.base?.delay(Double(i) * 0.06), value: shown)
                 }
             }
             .background(Theme.bg)
