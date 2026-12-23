@@ -61,7 +61,7 @@ extension CommandID {
         case .duplicate, .copy, .cut, .paste: .calendar
         case .deleteSelected: .trash
         case .settings: .gear
-        case .fitWeek: .clock
+        case .fitWeek, .copyFreeTimes: .clock
         case .shortcuts: .keys
         }
     }
@@ -239,6 +239,7 @@ extension AppModel {
         case .cut: return cutEvent()
         case .paste: return pasteEvent()
         case .joinCall: return joinLeadCall()
+        case .copyFreeTimes: copyFreeTimes()
         case .deleteSelection: requestDeleteSelected()
         }
         return true

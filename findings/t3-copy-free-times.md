@@ -1,0 +1,6 @@
+- 2026-12-23 | manual | medium | copy free times | days that are not read yet (far from today, a slow account) would have counted as free | fixed: yes, it says that the days are still loading and copies nothing
+- 2026-12-23 | review | medium | copy free times | a meeting I organise and declined still took its time | fixed: yes, with a test
+- 2026-12-23 | review | low | copy free times | an event without a length cut a free time in two | fixed: yes, with a test
+- 2026-12-23 | review | low | copy free times | a new event that is drawn but not saved did not count | fixed: yes
+- 2026-12-23 | review | low | keys | on the layout "Dvorak - QWERTY ⌘", ⇧⌘C is read as ⌘J, because ⇧ with ⌘ reads the typed letter on every key | fixed: no, very rare; the command menu has the command
+- 2026-12-23 | review | low | copy free times | events in a shared calendar of somebody else count as mine while that calendar is shown | fixed: no, what is on screen counts; hiding the calendar leaves it out
