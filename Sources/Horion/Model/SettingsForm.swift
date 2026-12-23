@@ -13,6 +13,8 @@ struct SettingsControl: Identifiable {
     }
     let id: String
     var enabled = true
+    /// A choice from a list that opens, for more titles than fit side by side.
+    var opens = false
     let kind: Kind
 }
 
@@ -83,6 +85,7 @@ extension AppModel {
             ]),
             SettingsGroupData(id: "calendar", title: "Calendar", rows: [
                 choice("week", "Week starts on", [(nil, "Follow the system"), (2, "Monday"), (1, "Sunday")], \.firstWeekday),
+            ] + newEventCalendar + [
                 choice("length", "New events last", AppSettings.durationChoices.map { ($0, $0 == 60 ? "1 hour" : "\($0) min") }, \.defaultDurationMinutes),
                 toggle("weekends", "Hide weekends", \.hideWeekends),
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
@@ -95,6 +98,17 @@ extension AppModel {
                 toggle("invitations", "New invitations", detail: "Each one once, with Yes, Maybe and No.", \.showsInvitations),
             ]),
         ]
+    }
+
+    /// Where a new event goes: asked only when there is a choice.
+    private var newEventCalendar: [SettingsRowData] {
+        _ = storeVersion
+        let all = store.accounts.flatMap { a in a.calendars.filter(\.isWritable).map { (id: $0.id, title: $0.title, account: AccountName.display(a.name)) } }
+        guard all.count > 1 else { return [] }
+        let titles = all.map { c in all.filter { $0.title == c.title }.count > 1 ? "\(c.title) (\(c.account))" : c.title }
+        return [SettingsRowData(title: "New events go to", controls: [SettingsControl(id: "newcal", opens: true, kind: .choice(titles, all.firstIndex { $0.id == newEventCalendarID }) { [weak self] in
+            self?.settings.defaultCalendarID = all[$0].id
+        })])]
     }
 
     /// Accounts with their calendars. Google accounts come first and can be removed; then the calendars of this Mac, all at once.

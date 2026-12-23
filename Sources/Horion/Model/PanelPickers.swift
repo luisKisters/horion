@@ -178,7 +178,7 @@ extension AppModel {
         return TimeZoneList.filter(ZoneListCache.list(at: math.startOfDay(e.start)), panelMenus.zoneQuery)
     }
 
-    /// The zone button: the menu opens on the event's zone, the keyboard drives it either way.
+    /// The menu opens on the event's zone, the keyboard drives it either way.
     func openZonePicker(byKeyboard: Bool = false) {
         if panelMenus.open == .timeZone && !byKeyboard { closePanelMenu(); return }
         panelMenus.zoneQuery = ""
@@ -196,13 +196,6 @@ extension AppModel {
     func setSelectedTimeZone(_ id: String) {
         guard TimeZone(identifier: id) != nil else { return }
         updateSelected { $0.timeZoneID = id }
-    }
-
-    /// The zone button's text (v21: always the zone): "GMT+2" and "Berlin", also while the event is in the calendar's own zone.
-    func zoneLabel(_ e: CalendarEvent) -> (offset: String, city: String) {
-        let id = TimeZone(identifier: e.timeZoneID) != nil ? e.timeZoneID : math.timeZone.identifier
-        let tz = TimeZone(identifier: id) ?? math.timeZone
-        return (TimeZoneList.shortOffset(tz.secondsFromGMT(for: e.start)), TimeZoneList.city(id))
     }
 }
 
@@ -358,11 +351,23 @@ extension AppModel {
         settleGuestQuery()
     }
 
-    /// The guest field is left with a whole address typed: that guest is added.
+    /// The guest field is left: a whole address is added; a name nobody is known by cannot be invited, and that is said.
     func settleGuestQuery() {
         let q = panelMenus.guestQuery.trimmingCharacters(in: .whitespaces)
         panelMenus.guestQuery = ""
-        if q.contains("@") { addGuest(q) }
+        if !q.isEmpty { inviteTyped(q) }
+    }
+
+    /// Adds the typed address. Text without one is refused with a word on why (returns false).
+    @discardableResult
+    func inviteTyped(_ q: String) -> Bool {
+        let mail = Attendee.parse(q)?.email ?? ""
+        guard mail.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil else {
+            showToast("\u{201C}\(q)\u{201D} was not invited: type an email address")
+            return false
+        }
+        addGuest(q)
+        return true
     }
 
     func guestQueryChanged(_ q: String) {

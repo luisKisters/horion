@@ -57,22 +57,22 @@ struct PanelDetailView: View {
                 if canEdit {
                     TextField("", text: Binding(get: { (model.event(id: e.id) ?? e).title }, set: { if isOpen { model.setSelectedTitle($0) } }), prompt: nil, axis: .vertical)
                         .textFieldStyle(.plain)
-                        // a sentence in a new event stays readable while its words are on offer
-                        .lineLimit(model.isDraftOpen ? 1...2 : 1...1)
+                        .lineLimit(1...5)
+                        .accessibilityLabel("Title")
                         .panelPlaceholder(model.isDraftOpen ? "New event" : "(No title)", when: e.title.isEmpty, font: .title15)
                         .focused($focus, equals: .title)
                         .onSubmit { submit() }
                         .editorField(focused: focus == .title, editable: true)
                         .panelStop(.title)
                 } else {
-                    Text(e.title.isEmpty ? "(No title)" : e.title).lineLimit(1).truncationMode(.tail).help(e.title)
+                    Text(e.title.isEmpty ? "(No title)" : e.title).lineLimit(5).truncationMode(.tail).help(e.title)
                 }
             }
             .font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
             .padding(.vertical, (PanelMetrics.row - 20) / 2)      // the first line is level with the dot and the buttons
             HStack(spacing: 2) {
-                if !model.isWritable(e) { PanelIcon(name: .lock).padding(.trailing, 4).help("This calendar is read-only") }
+                if let why = model.lockedReason(e) { PanelIcon(name: .lock).padding(.trailing, 4).help(why).accessibilityElement().accessibilityLabel(why) }
                 if !model.panelMenuChoices(.more).isEmpty {
                     PanelIconButton(icon: .more) { model.openPanelMenu(.more) }.help("More").accessibilityLabel("More")
                         .panelStop(.more, radius: Radius.small, inset: 0)
@@ -147,7 +147,7 @@ struct PanelDetailView: View {
         let days = model.isMultiDay(e) ? m.daysBetween(e.start, e.end) : 1
         let dateText = days > 1 ? "\(PanelText.day(e.start, model.fmt)) \u{2013} \(PanelText.day(m.addDays(e.start, days - 1), model.fmt))" : PanelText.day(e.start, model.fmt)
         return HStack(spacing: 0) {
-            PanelCommitField(value: dateText, editable: canEdit && days == 1, focusKey: .date, focus: $focus,
+            PanelCommitField(name: "Date", value: dateText, editable: canEdit && days == 1, focusKey: .date, focus: $focus,
                              commit: { model.setSelectedDay($0) }, onReturn: submit,
                              onType: { model.fieldPickerTyped(.date, $0) }, resync: model.panelMenus.pickTick)
                 .panelStop(.date)
@@ -165,7 +165,6 @@ struct PanelDetailView: View {
                         .editorField(focused: false, editable: true, held: model.panelMenus.open == .datePicker && model.panelMenus.stop == .allDay)
                 }
                 .buttonStyle(.plain).help("All day").padding(.leading, 10)
-                if !e.isAllDay && PanelTabOrder.showsTimeZone { zoneButton().padding(.leading, 10) }
             } else {
                 length.padding(.leading, 10)
             }
@@ -175,7 +174,7 @@ struct PanelDetailView: View {
     }
 
     private func time(_ d: Date, _ f: PanelFocus, _ menu: PanelMenu, canEdit: Bool, set: @escaping (Int) -> Bool) -> some View {
-        PanelCommitField(value: model.fmt.time(d), centered: true, tabular: true, editable: canEdit, focusKey: f, focus: $focus,
+        PanelCommitField(name: f == .start ? "Start time" : "End time", value: model.fmt.time(d), centered: true, tabular: true, editable: canEdit, focusKey: f, focus: $focus,
                          commit: { TimeParser.parse($0).map(set) ?? false }, onReturn: submit,
                          onType: { model.fieldPickerTyped(f, $0) }, resync: model.panelMenus.pickTick)
             .panelStop(f.stop)
@@ -201,25 +200,6 @@ struct PanelDetailView: View {
         .task(id: e.id) { model.store.loadRecurrence(e) }
     }
 
-    /// The event's time zone, always shown (mockup-v22 `zoneLabel: always`): "GMT+2 Berlin", the offset in fg3.
-    private func zoneButton() -> some View {
-        let label = model.zoneLabel(e)
-        return Button { model.openZonePicker() } label: {
-            HStack(spacing: 6) {
-                PanelIcon(name: .globe, size: 14, color: Theme.fg2)
-                Text(label.offset).font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize()
-                Text(label.city).font(.small).foregroundStyle(Theme.fg).lineLimit(1)
-            }
-            .frame(minHeight: 20)
-            .contentShape(Rectangle())
-            .editorField(focused: false, editable: true, held: model.panelMenus.open == .timeZone)
-        }
-        .buttonStyle(.plain)
-        .help(TimeZoneList.entry(e.timeZoneID, at: e.start).map { "\($0.offset) \($0.name)" } ?? "Time zone")
-        .panelStop(.timeZone)
-        .panelMenuAnchor(.timeZone)
-    }
-
     /// The notes (Return adds a line), 18.75 pt lines: a text until clicked, then a field. Google's Meet block is not shown.
     private func notes(canEdit: Bool) -> some View {
         let v = MeetNotes.visible(e.notes)
@@ -229,22 +209,33 @@ struct PanelDetailView: View {
             // one on focus (as this did) sent Tab into a loop: the focused field left the hierarchy, focus fell back, the
             // placeholder came back and took it again, and SwiftUI never finished the update (the app hung).
             TextField("", text: Binding(get: { MeetNotes.visible((model.event(id: e.id) ?? e).notes).text }, set: { if isOpen { model.setSelectedNotes($0) } }), axis: .vertical)
-                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...14)
+                .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).lineLimit(1...14).accessibilityLabel("Notes")
                 .focused($focus, equals: .notes).disabled(!canEdit)
                 .panelPlaceholder(EditorRow.notes.placeholder!, when: editing && v.text.isEmpty)
                 .opacity(editing ? 1 : 0)
                 .allowsHitTesting(editing)
             if !editing {
-                Text(v.text.isEmpty ? EditorRow.notes.placeholder! : v.text).font(.text).foregroundStyle(v.text.isEmpty ? Theme.fg3 : Theme.fg)
+                Text(v.text.isEmpty ? AttributedString(EditorRow.notes.placeholder!) : Self.linked(v.text)).font(.text).foregroundStyle(v.text.isEmpty ? Theme.fg3 : Theme.fg)
                     .lineSpacing(3.75).fixedSize(horizontal: false, vertical: true)
                     .contentShape(Rectangle())
                     .onTapGesture { if canEdit { focus = .notes } }
+                    .environment(\.openURL, OpenURLAction { model.openLink($0); return .handled })
             }
         }
         .padding(.vertical, 2)      // the first line's middle is the icon's
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .editorField(focused: editing, editable: canEdit)
         .panelStop(.notes)
+    }
+
+    /// The notes with their web and mail addresses as links.
+    private static func linked(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        for l in NotesText.links(text) {
+            guard let r = Range(l.range, in: out) else { continue }
+            out[r].link = l.url; out[r].foregroundColor = Theme.fg; out[r].underlineStyle = .single
+        }
+        return out
     }
 
     /// Return in a single-line field: saves the new event, or saves the field and moves on to the next stop (mockup-v20).

@@ -86,7 +86,7 @@ final class AppModel {
         }
     }
     var searchText = "" { didSet { if searchText != oldValue { runSearch() } } }
-    struct ToastState: Equatable { var id = UUID(); var text: String; var undo = false }
+    struct ToastState: Equatable { var id = UUID(); var text: String; var undo = false; var series: SeriesChange? }
     var toast: ToastState?
     var scrollToHourTick = 0
 
@@ -425,9 +425,10 @@ final class AppModel {
 
     // MARK: Toast
 
-    func showToast(_ text: String, undo: Bool = false) {
-        let t = ToastState(text: text, undo: undo)
+    func showToast(_ text: String, undo: Bool = false, series: SeriesChange? = nil) {
+        let t = ToastState(text: text, undo: undo, series: series)
         toast = t
+        if opensOutside { AccessibilityNotification.Announcement(text).post() }
         if options.freezeClock { return }
         after(6) { [weak self] in
             if self?.toast?.id == t.id { self?.toast = nil }

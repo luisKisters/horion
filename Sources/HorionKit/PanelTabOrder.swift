@@ -105,9 +105,6 @@ public struct PanelStopContext: Equatable, Sendable {
 }
 
 public enum PanelTabOrder {
-    /// The time zone field is hidden for now (HORION-25); its code stays for the time zone project.
-    public static let showsTimeZone = false
-
     /// The stops in the order the panel shows them; the title row's menus come last, so that Tab wraps from them to the title.
     public static func stops(_ c: PanelStopContext) -> [PanelStop] {
         var s = c.rows.flatMap { stops($0, c) } + c.adds.filter { !c.rows.contains($0) }.map(PanelStop.add)
@@ -128,7 +125,7 @@ public enum PanelTabOrder {
         case .title: return c.canEdit ? [.title] : []
         case .when:
             guard c.canEdit else { return [] }
-            return (c.dateEditable ? [.date] : []) + (c.isAllDay ? [] : [.start, .end]) + [.allDay] + (c.isAllDay || !showsTimeZone ? [] : [.timeZone])
+            return (c.dateEditable ? [.date] : []) + (c.isAllDay ? [] : [.start, .end]) + [.allDay]
         case .going: return c.canRespond ? [.going] : []
         case .call:
             return switch c.call { case .none: []; case .link: [.link]; case .linkAndJoin: [.link, .join]; case .joinOnly: [.join]; case .button: [.callButton] }

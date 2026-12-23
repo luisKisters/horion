@@ -18,20 +18,24 @@ struct OverlayHost: View {
         ZStack(alignment: .top) {
             if let o = model.overlay {
                 (o == .calendars ? Color.black.opacity(0.001) : Theme.scrim).ignoresSafeArea().onTapGesture { model.closeOverlay() }.transition(.opacity)
-                switch o {
-                case .calendars:
-                    // Over the Calendars row, which stays in sight under it.
-                    CalendarsPopover().padding(ColumnDim.pad).padding(.bottom, Dim.row + Space.xs)
-                        .padding(model.chromeState.narrow ? ChromeDim.gap : 0)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .transition(.opacity.combined(with: .offset(y: 4)))
-                case .command: CommandMenu().padding(.top, 102).transition(.palette)
-                case .shortcuts: ShortcutsSheet().frame(maxHeight: .infinity).transition(.sheet)
-                case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
-                case .deleteRecurring(let id): DeleteRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
-                case .editRecurring(let id): EditRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
-                case .deleteWithGuests(let id), .inviteGuests(let id): GuestMailDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                Group {
+                    switch o {
+                    case .calendars:
+                        // Over the Calendars row, which stays in sight under it.
+                        CalendarsPopover().padding(ColumnDim.pad).padding(.bottom, Dim.row + Space.xs)
+                            .padding(model.chromeState.narrow ? ChromeDim.gap : 0)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .transition(.opacity.combined(with: .offset(y: 4)))
+                    case .command: CommandMenu().padding(.top, 102).transition(.palette)
+                    case .shortcuts: ShortcutsSheet().frame(maxHeight: .infinity).transition(.sheet)
+                    case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
+                    case .deleteRecurring(let id): DeleteRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    case .editRecurring(let id): EditRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    case .deleteWithGuests(let id), .inviteGuests(let id): GuestMailDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    }
                 }
+                // VoiceOver stays in what is on top
+                .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
             }
         }
         .animation(Motion.base, value: model.overlay)
@@ -84,6 +88,7 @@ struct ToastView: View {
     var body: some View {
         HStack(spacing: Space.s) {
             Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
+            if let c = toast.series { HButton(title: "Change all", kind: .ghost) { model.dismissToast(); model.changeSeries(c) } }
             if toast.undo {
                 Button { model.dismissToast(); model.undo() } label: {
                     HStack(spacing: 7) {

@@ -87,6 +87,17 @@ private struct SettingsControlView: View {
         Group {
             switch control.kind {
             case .toggle(let on, let flip): PanelSwitch(label: "", isOn: on, focused: focused, action: flip).accessibilityLabel(name)
+            case .choice(let titles, let on, let set) where control.opens:
+                Menu {
+                    ForEach(Array(titles.enumerated()), id: \.offset) { i, t in Toggle(t, isOn: Binding(get: { i == on }, set: { _ in set(i) })) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(on.map { titles[$0] } ?? "").lineLimit(1).truncationMode(.tail).frame(maxWidth: 220)
+                        ChromeIcon(name: .down, size: 12)
+                    }
+                    .buttonFace(.secondary)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(name)
             case .choice(let titles, let on, let set): Segmented(options: titles.enumerated().map { ($0.offset, $0.element) }, selection: on ?? -1, enabled: control.enabled, onSelect: set)
             case .button(let title, let kind, let press): HButton(title: title, kind: kind, action: press)
             case .recorder(let s, let others, let fallback, let set):

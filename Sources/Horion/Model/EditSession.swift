@@ -181,6 +181,14 @@ struct UnsentEdit: Equatable {
     }
 }
 
+/// A change besides the time that one occurrence of a series got; the toast offers it to all of them.
+struct SeriesChange: Equatable {
+    var base: CalendarEvent
+    var edited: CalendarEvent
+    /// An occurrence as the series has it: the change is written through it.
+    var twin: CalendarEvent
+}
+
 /// A change to a repeating event that waits for the recurring-edit dialog: `base` is what the store has, `edited` the change.
 struct RecurringEdit: Equatable {
     var base: CalendarEvent
