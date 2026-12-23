@@ -25,9 +25,10 @@ extension AppModel {
             chromeState.searchMoved = nil
             chromeState.searchReturn = nil
             if overlay != .command { searchText = "" }
-        } else {
+        } else if !isRenaming {
             resetEditorTransients()
         }
+        if !isRenaming { panelState.visit += 1 }
         if column == .agenda { returnColumn() } else { gridCursor = nil; borrowColumn() }
     }
 

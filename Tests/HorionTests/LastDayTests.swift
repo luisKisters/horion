@@ -125,4 +125,34 @@ struct LastDayTests {
         m.panelOpen(m.index.event(id: e.id)!)
         #expect(m.visibleDays == days && m.selectedEventID == e.id)
     }
+
+    @Test func severalDaysStayWhenItBecomesAllDay() {
+        let m = makeModelV4(), at = { (d: Int, h: Int) in m.math.date(on: day(d), minutes: h * 60) }
+        // from Tuesday 18:00: to Thursday, to Thursday 24:00, a night
+        for (end, last) in [(at(8, 15), 9), (day(9), 9), (at(7, 2), 7)] {
+            let e = trip(m) { $0.isAllDay = false; $0.start = at(6, 18); $0.end = end }
+            m.setSelectedAllDay(true)
+            #expect(stored(m, e.id)?.start == day(6) && stored(m, e.id)?.end == day(last))
+            m.setSelectedAllDay(false)
+            #expect(stored(m, e.id)?.start == e.start && stored(m, e.id)?.end == end)
+        }
+        // made shorter in between
+        let e = trip(m) { $0.isAllDay = false; $0.start = at(6, 18); $0.end = at(8, 15) }
+        m.setSelectedAllDay(true)
+        #expect(m.setSelectedLastDay(day(6)))
+        m.setSelectedAllDay(false)
+        #expect(stored(m, e.id)!.end > e.start && m.math.isSameDay(stored(m, e.id)!.end, e.start))
+    }
+
+    @Test func theListAndReturnMeanTheSame() {
+        let m = makeModelV4()
+        _ = trip(m) { $0.isAllDay = false; $0.start = m.math.date(on: day(6), minutes: 600); $0.end = m.math.date(on: day(7), minutes: 900) }
+        m.openFieldPicker(.end)
+        m.fieldPickerTyped(.end, "00:00")
+        #expect(m.highlightedMinutes == 1440 && m.setSelectedEnd(0) && m.selectedEvent?.end == day(8))
+        let e = trip(m, 12, 13)      // today is the 4th
+        m.openFieldPicker(.end)
+        m.fieldPickerTyped(.end, "fri")
+        #expect(m.panelMenus.pickDay == day(16) && m.setSelectedLastDay("fri") && stored(m, e.id)?.end == day(17))
+    }
 }

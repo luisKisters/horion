@@ -14,7 +14,8 @@ enum PanelMenu: String, Hashable, CaseIterable {
     /// The same under the last day of an all-day event.
     case lastDay
     var isMonth: Bool { self == .datePicker || self == .lastDay }
-    /// The event's time zone: a list searched by typing.
+    /// The event's time zone: a list searched by typing. Its field is hidden for now (HORION-25): nothing opens this, and the code stays
+    /// for the time zone project.
     case timeZone
     /// The Repeat menu: the common rules, then a custom one.
     case repeats

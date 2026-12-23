@@ -123,8 +123,15 @@ extension AppModel {
     /// event, and a store may give new ids; then the occurrence where `e` is.
     func keepOpen(_ saved: CalendarEvent, for e: CalendarEvent) {
         let open = math.isSameDay(saved.start, e.start) ? saved : occurrence(like: e) ?? saved
-        opened = open
-        selectedEventID = open.id
+        if open.id != e.id, let times = edits.timedBefore.removeValue(forKey: e.id) { edits.timedBefore[open.id] = times }
+        if selectedEventID == e.id { stayOpen(as: open) } else { opened = open; selectedEventID = open.id }
+    }
+
+    /// The open event has another id now (this Mac's calendars name an event by its start): its panel, menus and keyboard stay.
+    private func stayOpen(as e: CalendarEvent) {
+        isRenaming = true; defer { isRenaming = false }
+        opened = e
+        if selectedEventID != e.id { selectedEventID = e.id }
     }
 
     /// The occurrence of a series that has another id now: at the same time, else (its series moved) on the same day.
@@ -144,8 +151,7 @@ extension AppModel {
         // moved elsewhere: this Mac's calendars name an event by its start
         let shown = DateInterval(start: visibleDays[0], end: math.addDays(visibleDays[visibleDays.count - 1], 1))
         let next = there ?? (e.isRecurring ? occurrence(like: e) : e.externalID.flatMap { x in index.events(in: shown).first { $0.externalID == x && $0.calendarID == e.calendarID } })
-        opened = next
-        if next?.id != id { selectedEventID = next?.id }
+        if let next { stayOpen(as: next) } else { opened = nil; selectedEventID = nil }
     }
 
     func requestDeleteSelected() {

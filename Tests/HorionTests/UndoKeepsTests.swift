@@ -21,6 +21,42 @@ struct UndoKeepsTests {
     }
     func shift(_ hours: Double) { m.updateSelected { $0.start += hours * 3600; $0.end += hours * 3600 } }
 
+    @Test func theKeyboardStaysInThePanelWhenTheIDChanges() throws {
+        let e = try made(), visit = m.panelState.visit
+        // 14:00 typed as the start, then Tab
+        m.panelFieldFocusChanged(.start)
+        m.panelMenus.pending = { m.setSelectedStart(14 * 60) }
+        m.panelFieldFocusChanged(.end)
+        #expect(m.selectedEventID != e.id && m.selectedEvent?.start == ten.addingTimeInterval(4 * 3600))
+        #expect(m.panelMenus.stop == .end && m.panelMenus.open == .endTime && m.panelState.visit == visit, "the same panel, on the end field")
+        m.select(eventID: nil)
+        #expect(m.panelMenus.stop == nil && m.panelMenus.open == nil && m.panelState.visit > visit)
+    }
+
+    @Test func allDayOnAndOffKeepsTheTime() throws {
+        _ = try made()
+        m.setSelectedStart(14 * 60)
+        #expect(m.setSelectedEnd(15 * 60 + 30))
+        m.setSelectedAllDay(true)
+        m.setSelectedAllDay(false)
+        #expect(store.events.map(\.start) == [ten.addingTimeInterval(4 * 3600)] && store.events.map(\.end) == [ten.addingTimeInterval(5.5 * 3600)])
+    }
+
+    @Test func allDayOnAndOffKeepsTheTimeOfASeries() throws {
+        for i in 0..<3 {
+            let s = m.math.addDays(ten, i * 7)
+            store.add(CalendarEvent(id: "", seriesID: "swim", calendarID: DemoDataV4.personal, title: "Swim", start: s, end: s + 5400, recurrence: Recurrence(frequency: .weekly)))
+        }
+        m.storeChanged()
+        m.select(eventID: try #require(m.index.events(on: ten).first { $0.title == "Swim" }).id)
+        for on in [true, false] {
+            m.setSelectedAllDay(on)
+            m.chooseEdit(try #require(m.selectedEventID), .all)
+            #expect(store.events.allSatisfy { $0.isAllDay == on })
+        }
+        #expect(m.selectedEvent?.start == ten && m.selectedEvent?.end == ten + 5400)
+    }
+
     @Test func undoOfANewEventWorksAfterItsTimeChanged() throws {
         _ = try made()
         shift(2)

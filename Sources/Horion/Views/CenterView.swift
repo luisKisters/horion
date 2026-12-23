@@ -39,7 +39,10 @@ struct CenterView: View {
         .onGeometryChange(for: Double.self) { [gutter = model.gutterWidth] in Double($0.size.width - gutter) } action: { model.setGridWidth($0) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
-        .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }
+        // in a narrow window the column lies over the sheet: the message stays beside it
+        .overlay(alignment: .bottom) {
+            ToastHost(yieldsToSheet: true).padding(.trailing, model.chromeState.narrow && model.rightColumnVisible ? PanelMetrics.width : 0)
+        }
     }
 }
 

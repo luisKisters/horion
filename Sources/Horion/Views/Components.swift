@@ -201,9 +201,11 @@ enum ButtonMark { case google, call(CallLink.Kind) }
 /// Join over the whole width, in the open event and on the column's card.
 struct JoinButton: View {
     let call: CallLink
+    /// ⌘J joins this call.
+    let hasKey: Bool
     let action: () -> Void
     var body: some View {
-        HButton(title: call.kind == .other ? "Join call" : "Join \(call.name)", kind: .primary, mark: .call(call.kind), keys: ["\u{2318}", "J"], fullWidth: true, action: action)
+        HButton(title: call.kind == .other ? "Join call" : "Join \(call.name)", kind: .primary, mark: .call(call.kind), keys: hasKey ? ["\u{2318}", "J"] : [], fullWidth: true, action: action)
     }
 }
 
