@@ -223,14 +223,6 @@ struct PrimaryButton: View {
     var body: some View { HButton(title: title, kind: .primary, keys: keys, action: action) }
 }
 
-/// A Secondary `HButton`.
-struct SecondaryButton: View {
-    let title: String
-    var keys: [String] = []
-    let action: () -> Void
-    var body: some View { HButton(title: title, kind: .secondary, keys: keys, action: action) }
-}
-
 /// The one segmented control (Day / Week / Month, Going?, every choice in Settings): a 28 pt track with 2 pt padding, no edge, and the
 /// chosen segment raised on it with text 1. Hover only turns the other labels to text 1.
 struct Segmented<T: Hashable>: View {

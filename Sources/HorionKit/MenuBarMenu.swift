@@ -17,7 +17,7 @@ public struct MenuBarMenuModel: Equatable, Sendable {
         public var event: CalendarEvent
         public var id: String { event.id }
         public var title: String { event.title }
-        /// "12:00", or "all-day".
+        /// "12:00", or "all day".
         public var start: String
         /// Nil for all-day events.
         public var end: String?
@@ -131,7 +131,7 @@ public enum MenuBarMenu {
             let sub = submenu(for: e, canRespond: canRespond(e), guestAddresses: guestAddresses(e))
             let hint: MenuBarMenuModel.Row.Hint? = sub.contains { if case .join = $0 { true } else { false } } ? .call
                 : sub.contains { if case .respond = $0 { true } else if case .email = $0 { true } else { false } } ? .guests : nil
-            return .init(event: e, start: e.isAllDay ? "all-day" : fmt.time(e.start), end: e.isAllDay || e.end == e.start ? nil : fmt.time(e.end),
+            return .init(event: e, start: e.isAllDay ? "all day" : fmt.time(e.start), end: e.isAllDay || e.end == e.start ? nil : fmt.time(e.end),
                          colorHex: colorHex(e), secondColorHex: second[e.id], hint: hint, call: CallLink.parse(e))
         }
 

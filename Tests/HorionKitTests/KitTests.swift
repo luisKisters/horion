@@ -40,11 +40,6 @@ struct DateMathTests {
         #expect(berlin.daysBetween(d(2026, 10, 24, 23), d(2026, 10, 26, 1)) == 2)
         #expect(berlin.addDays(d(2026, 10, 24, 10), 1) == d(2026, 10, 25, 10))
     }
-    @Test func steps() {
-        #expect(berlin.step(mode: .week, anchor: d(2026, 9, 29), direction: 1) == d(2026, 10, 6))
-        #expect(berlin.step(mode: .month, anchor: d(2026, 12, 15), direction: 1) == d(2027, 1, 1))
-        #expect(berlin.step(mode: .custom(3), anchor: d(2026, 9, 29), direction: -1) == d(2026, 9, 26))
-    }
     @Test func leftAlignedWeekStartsToday() {
         #expect(berlin.visibleStart(mode: .week, anchor: d(2026, 9, 29, 12), leftAligned: true) == d(2026, 9, 29))
         #expect(berlin.visibleStart(mode: .week, anchor: d(2026, 9, 29, 12), leftAligned: false) == d(2026, 9, 28))

@@ -10,7 +10,7 @@ extension AppModel {
         let evs = index.events(in: DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 3)))
             .filter { !hiddenCalendars.contains($0.calendarID) }
         return MenuBarMenu.build(events: evs, now: now, fmt: fmt, canRespondTo: { [store] in store.canRespond(calendarID: $0.calendarID) },
-                                 guestAddresses: { menuBarGuestAddresses($0) }) { calendarColorHex(of: $0) }
+                                 guestAddresses: { menuBarGuestAddresses($0) }) { hexColor(of: $0) }
     }
 
     /// EventKit cannot set the user's own attendee status; the demo store can.
@@ -357,7 +357,7 @@ final class MenuBarRowView: NSView {
     static let maxTitle: CGFloat = 220
     /// The menu's highlight inset and the text start, matching the native items around the rows.
     static let inset: CGFloat = 5, dotX: CGFloat = 14, timeX: CGFloat = 30, trailing: CGFloat = 14
-    static let timeWidth = max(width("all-day", timeFont), width("00:00", timeFont))
+    static let timeWidth = max(width("all day", timeFont), width("00:00", timeFont))
     static var titleX: CGFloat { timeX + timeWidth + 8 }
 
     let content: Content
@@ -479,7 +479,7 @@ private extension NSImage {
     }
 }
 
-/// Images for the item and the rows: the calendar's dot (a ring when tentative) and the ring glyph.
+/// Images for the item and the rows: the event's dot (a ring when tentative) and the ring glyph.
 enum MenuBarArt {
     /// The ring glyph's red dot when an event is close (menubar.html #FF6B61). Text is never red.
     static let soon = NSColor(srgbRed: 1, green: 0x6B / 255, blue: 0x61 / 255, alpha: 1)

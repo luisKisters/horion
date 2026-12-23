@@ -1,0 +1,35 @@
+- 2026-12-23 | review | low | month | Day numbers, dots, titles and weekday names started at five different places; now one line | yes
+- 2026-12-23 | review | low | month | Under 120 pt a day showed three letters of the title ("Dee...") to keep the time; now the title without the time | yes
+- 2026-12-23 | review | low | month | The weekday row was 4 pt lower than in week view and lighter; now the same height and weight | yes
+- 2026-12-23 | review | low | month | "3 more" here, "+3 more" in week view; now "+3 more" everywhere, also for invitations | yes
+- 2026-12-23 | review | low | column | The Now card wrote "14:45 – 15:45", all other places "14:45–15:45"; now one way | yes
+- 2026-12-23 | review | low | column | The invitation card and the search field had an edge twice as strong as the Now card in Light | yes
+- 2026-12-23 | review | low | small month | In day view a stump of the week band stuck out beside today; one day now has the size of today's mark | yes
+- 2026-12-23 | review | low | settings | Shortcuts was two thirds empty, General had a gap at the end; the dialog is now as high as its page and its top edge stays still | yes
+- 2026-12-23 | review | low | settings | "Read only" here, "read-only" elsewhere; now "Read-only" | yes
+- 2026-12-23 | review | low | settings | "Finish signing in in your browser"; now "Finish in your browser", also in onboarding | yes
+- 2026-12-23 | review | low | settings | The command was called "Switch appearance", the setting "Look"; now "Switch between Dark and Light" | yes
+- 2026-12-23 | review | low | settings | The path to the privacy settings was written in three ways; now one | yes
+- 2026-12-23 | review | low | dialogs | Deleting a repeating event had the white main button; the button that deletes is now red, Cancel never is | yes
+- 2026-12-23 | review | low | dialogs | The x of the shortcuts sheet did not end where the content ends | yes
+- 2026-12-23 | review | low | dialogs | The distances to the top and the bottom of a dialog were off the scale (18 and 20); now 16 and 24, as in Settings | yes
+- 2026-12-23 | review | low | toast | Distances were off the scale and Undo had the wrong corner | yes
+- 2026-12-23 | review | low | onboarding | Two accounts next to each other had two different greys, the button a third look; now one kind of button | yes
+- 2026-12-23 | review | low | onboarding | Buttons 36 and 40 high, corner 16, a title of 20 pt; now 32, 12 and 15 as everywhere | yes
+- 2026-12-23 | review | low | onboarding | The hour lines showed through the grey events | yes
+- 2026-12-23 | review | low | onboarding | "Remind me before meetings" is about calls only; now "Remind me of calls" | yes
+- 2026-12-23 | review | low | no access | The text said Horion reads all calendars through macOS and sends nothing, which is wrong with Google sign-in; now one true line, without the "How it works" button | yes
+- 2026-12-23 | review | low | header | The "with Ines" chip was 24 high with its own edge; now a normal button of 28 | yes
+- 2026-12-23 | review | low | menu bar | An event with its own colour had the dot of its calendar; now its own colour, as in the column | yes
+- 2026-12-23 | review | low | notification | The same: the dot now has the event's own colour | yes
+- 2026-12-23 | review | low | menu bar | "all-day" here, "all day" in the column; now "all day" | yes
+- 2026-12-23 | review | low | pictures | The menu bar picture drew a line through each dot and moved one arrow 4 pt; only in the picture tool | yes
+- 2026-12-23 | review | low | theme | Not used any more and deleted: bg1, searchEdge, leadBar, nowPill, Motion.slow, title20, headingLine, smallLine, TypeTrack.heading, actHover, smallSemibold, SecondaryButton, two parts of SheetFrame, bg, rail, bg2, bg3, pop | yes
+- 2026-12-23 | review | low | week view | All-day chips start 1 pt left of the blocks below and end 2 pt earlier; the weekday starts 3 pt left of the titles | no: that file is being rewritten in HORION-72
+- 2026-12-23 | review | low | day view | The tint of today covers the whole sheet in day view, where it says nothing | no: that file is being rewritten in HORION-72
+- 2026-12-23 | review | low | week view | "all-day" at the hours should be "all day" as everywhere | no: that file is being rewritten in HORION-72
+- 2026-12-23 | review | low | week view | While an event is drawn, its end time can cover the now time | no: that file is being rewritten in HORION-72
+- 2026-12-23 | review | low | event panel | "organizer" is American, "colour" is British; now "organiser" | yes
+- 2026-12-23 | review | medium | dialogs | The first version of this change lost the highlight of Cancel for the keyboard | yes
+- 2026-12-23 | review | low | month | A saved event without a title was called "New event"; now "(No title)" as everywhere | yes
+- 2026-12-23 | review | low | settings | The new height was measured after the first layout and could jump | yes: the layout works it out itself

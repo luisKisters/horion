@@ -135,26 +135,4 @@ public struct CalendarMath: Sendable {
         case .month: return startOfMonth(anchor)
         }
     }
-
-    /// Anchor after moving one period forward (`direction` = 1) or back (-1).
-    public func step(mode: ViewMode, anchor: Date, direction: Int) -> Date {
-        switch mode {
-        case .month: return addMonths(startOfMonth(anchor), direction)
-        case .week: return addDays(anchor, 7 * direction)
-        case .day: return addDays(anchor, direction)
-        case .custom(let n): return addDays(anchor, min(7, max(2, n)) * direction)
-        }
-    }
-
-    /// Range of days actually queried for a mode. Month covers the full 6-row grid.
-    public func queryRange(mode: ViewMode, start: Date) -> DateInterval {
-        switch mode {
-        case .month:
-            let first = startOfWeek(startOfMonth(start))
-            return DateInterval(start: first, end: addDays(first, 42))
-        default:
-            let s = startOfDay(start)
-            return DateInterval(start: s, end: addDays(s, mode.dayCount))
-        }
-    }
 }

@@ -14,6 +14,8 @@ public enum ShortcutAction: Equatable, Sendable {
     case commandMenu, today, nextPeriod, previousPeriod
     case createEvent, meetWith, goToDate, searchEvents, showShortcuts
     case viewDay, viewWeek, viewMonth
+    /// 2 to 9: that many days side by side.
+    case viewDays(Int)
     case toggleRightColumn, settings, menuBarCalendar, mainWindow
     case undo, refresh, deleteSelection
     /// ⌘D, ⌘C, ⌘X, ⌘V on the selected event; in a text field they stay the field's.
@@ -67,6 +69,7 @@ public enum ShortcutResolver {
         case "d": return .viewDay
         case "w": return .viewWeek
         case "m": return .viewMonth
+        case "2", "3", "4", "5", "6", "7", "8", "9": return k.shift ? nil : .viewDays(Int(c) ?? 7)
         case "f": return .meetWith
         case ".": return .goToDate
         case "?": return .showShortcuts

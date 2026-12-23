@@ -54,7 +54,7 @@ struct AgendaCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.title.isEmpty ? "(No title)" : event.title).font(.textMedium).tracking(TypeTrack.text).foregroundStyle(Theme.fg).lineLimit(2)
                         HStack(spacing: 6) {
-                            Text("\(model.fmt.time(event.start)) \u{2013} \(model.fmt.time(event.end))").foregroundStyle(Theme.fg2)
+                            Text(model.fmt.timeRange(event.start, event.end)).foregroundStyle(Theme.fg2)
                             if live { Text("\(MenuBarMenu.span(Countdown.minutes(from: model.now, to: event.end))) left").foregroundStyle(Theme.live) }
                         }
                         .font(.smallTab).tracking(TypeTrack.small).lineLimit(1)
@@ -123,7 +123,7 @@ struct AgendaRow: View {
                 if CallLink.parse(event) != nil { SFIcon(name: "video", size: 10.5, color: Theme.fg3) }
             }
             .padding(.horizontal, Space.s).frame(height: Dim.row)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(current ? Theme.bg3 : hover ? Theme.hoverRail : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Radius.row).fill(current ? Theme.chip : hover ? Theme.hoverRail : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

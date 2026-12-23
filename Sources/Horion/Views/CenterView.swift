@@ -31,9 +31,7 @@ struct CenterView: View {
             } else if model.viewMode == .month {
                 MonthView()
             } else {
-                DayHeaderView().frame(height: Dim.dayHeaderHeight)
-                AllDayView()
-                TimeGridView()
+                WeekView()
             }
         }
         .background(Theme.sheet)
@@ -151,13 +149,10 @@ struct MateChip: View {
                     RoundedRectangle(cornerRadius: Radius.swatch).strokeBorder(c, lineWidth: 1)
                 }
                 .frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: Radius.swatch))
-                Text("with \(mate.name)").font(.text).foregroundStyle(Theme.fg).lineLimit(1)
+                Text("with \(mate.name)").font(.textMedium).lineLimit(1)
                 SFIcon(name: "xmark", size: 9, color: Theme.fg3, weight: .medium)
             }
-            .padding(.leading, 8).padding(.trailing, 6).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover ? Theme.hover : .clear))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.hair2, lineWidth: 1))
-            .contentShape(Rectangle())
+            .buttonFace(.secondary, hot: hover)
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .onHover { hover = $0 }

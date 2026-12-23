@@ -25,8 +25,8 @@ struct ColumnSearchField: View {
             }
         }
         .padding(.horizontal, Space.s).frame(height: Dim.field)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.searchEdge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .overlay(RoundedRectangle(cornerRadius: Radius.control + 2).strokeBorder(focused ? Theme.focus : Color.clear, lineWidth: 2).padding(-2))
         .contentShape(Rectangle())
         .onTapGesture { focused = true }

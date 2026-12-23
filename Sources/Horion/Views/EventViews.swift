@@ -108,7 +108,7 @@ struct TeammateCell: View, Equatable {
     let hue: Color
     var body: some View {
         ZStack {
-            Theme.bg.opacity(0.6)
+            Theme.sheet.opacity(0.6)
             Stripes(color: hue.opacity(0.24), on: 2, off: 4)
         }
         .frame(width: size.width, height: size.height)

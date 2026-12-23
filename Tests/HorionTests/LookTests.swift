@@ -107,7 +107,7 @@ struct LookTests {
         cg.setFillColor(InkRGB.dark.sheet.cg); cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
         let math = DemoDataV4.math, day = math.date(year: 2026, month: 11, day: 4)
         let e = CalendarEvent(id: "t", calendarID: "c", title: "Block", start: math.date(on: day, minutes: 600), end: math.date(on: day, minutes: 660))
-        EventPainter.draw(cg, event: e, start: 600, end: 660, rect: CGRect(x: 10, y: 10, width: size.width, height: size.height), style: s, fmt: Fmt(math: math), dayView: false)
+        EventPainter.draw(cg, event: e, start: 600, end: 660, rect: CGRect(x: 10, y: 10, width: size.width, height: size.height), style: s, fmt: Fmt(math: math))
         let data = cg.data!.assumingMemoryBound(to: UInt8.self)
         return (s, { x, y in withExtendedLifetime(cg) { let o = (y * w + x) * 4; return String(format: "#%02X%02X%02X", data[o], data[o + 1], data[o + 2]) } })
     }

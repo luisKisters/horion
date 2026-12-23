@@ -171,8 +171,8 @@ struct PanelGuestMailTests {
     @Test func anAllDayDragDoesNotStretchTheDraftThatAsks() {
         let m = makeModelV4()
         let d = draft(m, allDay: true)
-        m.dragAllDay(anchor: 0, to: 1, begin: true)
-        m.dragAllDay(anchor: 0, to: 3, begin: false)
+        m.dragAllDay(anchor: m.visibleDays[0], to: m.visibleDays[1], begin: true)
+        m.dragAllDay(anchor: m.visibleDays[0], to: m.visibleDays[3], begin: false)
         #expect(m.overlay == .inviteGuests(d.id) && m.draft?.start == d.start && m.draft?.end == d.end)
     }
 

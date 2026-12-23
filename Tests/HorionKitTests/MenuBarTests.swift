@@ -50,7 +50,7 @@ struct MenuBarMenuTests {
         #expect(m.focus == nil && m.head == nil && m.itemTitle == nil)
         #expect(m.headLabel == "Nothing else today")
         #expect(m.sections.map(\.title) == ["Tomorrow"])
-        #expect(m.sections[0].rows[0].start == "all-day" && m.sections[0].rows[0].end == nil)
+        #expect(m.sections[0].rows[0].start == "all day" && m.sections[0].rows[0].end == nil)
     }
     @Test func longTitlesAreCut() {
         #expect(MenuBarMenu.cut("Plan the weekend trip with Jamie") == "Plan the weekend trip wit\u{2026}")

@@ -27,11 +27,17 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 ## Floating surfaces (`.surface()`)
 `raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, bottom centre.
 
+## Dialogs (`SheetFrame`)
+24 left, right and at the bottom, 16 above the title row of 28. Buttons at the bottom right; the main one is last, red when it deletes. The x ends where the content ends.
+
+## Month
+Number, dot, title and "+3 more" start 11 in from the day's edge. Under 120 wide a day shows titles without times.
+
 ## Meeting notification
-340 wide, 12 from the right edge of the screen, 8 under the menu bar. The calendar's dot, title, time left and start; ✕, then Join on the right.
+340 wide, 12 from the right edge of the screen, 8 under the menu bar. The event's dot, title, time left and start; ✕, then Join on the right.
 
 ## Menu bar menu
-A system menu with our rows: the calendar's dot (a ring when tentative, two halves for two calendars), start, title, Join on today's calls.
+A system menu with our rows: the event's dot (its own colour, or its calendar's), a ring when tentative, two halves for two calendars; start, title, Join on today's calls.
 
 ## Settings (`AppModel.settingsForm`, `SettingsSheet`)
-A dialog of 600 with three pages behind one segmented control: General, Calendars, Shortcuts. Rows are 40 high (calendars 32) in groups on `groupFill`: the name on the left, the control on the right, an explanation only where the name is not enough. Tab and the arrows reach every control; the focus ring shows where the keyboard is.
+A dialog 600 wide and as high as its page (at most 600, the top edge stays) with three pages behind one segmented control: General, Calendars, Shortcuts. Rows are 40 high (calendars 32) in groups on `groupFill`: the name on the left, the control on the right, an explanation only where the name is not enough. Tab and the arrows reach every control; the focus ring shows where the keyboard is.

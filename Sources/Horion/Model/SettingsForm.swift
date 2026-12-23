@@ -84,6 +84,7 @@ extension AppModel {
             SettingsGroupData(id: "calendar", title: "Calendar", rows: [
                 choice("week", "Week starts on", [(nil, "Follow the system"), (2, "Monday"), (1, "Sunday")], \.firstWeekday),
                 choice("length", "New events last", AppSettings.durationChoices.map { ($0, $0 == 60 ? "1 hour" : "\($0) min") }, \.defaultDurationMinutes),
+                toggle("weekends", "Hide weekends", \.hideWeekends),
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
                 toggle("declined", "Show declined events", \.showDeclined),
             ]),
@@ -101,7 +102,7 @@ extension AppModel {
         let accounts = store.accounts
         func rows(_ a: CalendarAccount?) -> [SettingsRowData] {
             (a?.calendars ?? []).map { c in
-                SettingsRowData(title: c.title, detail: c.isWritable ? nil : "Read only", dot: c.colorHex,
+                SettingsRowData(title: c.title, detail: c.isWritable ? nil : "Read-only", dot: c.colorHex,
                                 controls: [SettingsControl(id: "cal:" + c.id, kind: .toggle(!hiddenCalendars.contains(c.id)) { [weak self] in self?.toggleCalendar(c.id) })])
             }
         }
@@ -114,7 +115,7 @@ extension AppModel {
         if google.connecting { add.insert(SettingsControl(id: "cancel", kind: .button("Cancel", .secondary) { google.cancelConnect() }), at: 0) }
         let problem = google.config.clientID == nil && google.showsClientIDNote ? GoogleConfig.missingClientIDText : google.connectProblem
         out.append(SettingsGroupData(id: "add", rows: [SettingsRowData(title: google.accounts.isEmpty ? "Google account" : "Another Google account",
-                                                                       detail: google.connecting ? "Finish signing in in your browser." : problem, controls: add)]))
+                                                                       detail: google.connecting ? "Finish in your browser." : problem, controls: add)]))
         var mac = [SettingsControl(id: "mac", kind: .toggle(usesMacCalendars) { [weak self] in guard let self else { return }; setMacCalendars(!usesMacCalendars) })]
         if macCalendarsBlocked { mac.insert(SettingsControl(id: "macAllow", kind: .button("Allow\u{2026}", .secondary) { [weak self] in self?.setMacCalendars(true) }), at: 0) }
         let twice = hiddenDuplicateAccounts

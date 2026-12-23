@@ -122,7 +122,7 @@ struct GridFixTests {
         m.fitHourScale()
         let fitted = m.gridState.scrollTick
         m.next()
-        #expect(m.gridState.scrollTick > fitted)     // fitted: every period opens on its fit
+        #expect(m.gridState.scrollTick == fitted)    // one strip: going sideways changes neither the hours nor their height
     }
 
     @Test func dragPreviewRecascadesTheDaysItTouches() {
@@ -130,14 +130,15 @@ struct GridFixTests {
         let mon = m.layout.timed[0].first { $0.event.title == "Deep work" }!
         let thu = m.layout.timed[3].first { $0.event.title == "Club committee" }!
         #expect(thu.placement.width == 1)
-        m.dragPreview = AppModel.DragPreview(kind: .move, eventID: mon.event.id, dayIndex: 3, startMinute: thu.startMinute, endMinute: thu.endMinute)
-        let r = m.gridPreviewLayout()
-        #expect(r.preview?.placement.width == 0.5 && r.preview?.dayIndex == 3)   // same start: the two share the width (v5)
-        #expect(r.events.first { $0.id == thu.id }?.placement.width == 0.5)
-        #expect(!r.events.contains { $0.event.id == mon.event.id })
-        #expect(r.events.count == m.flatTimed.count - 1)
+        m.dragPreview = AppModel.DragPreview(kind: .move, eventID: mon.event.id, day: m.visibleDays[3], startMinute: thu.startMinute, endMinute: thu.endMinute)
+        let r = m.gridDay(m.visibleDays[3])
+        #expect(r.ghost?.placement.width == 0.5)   // same start: the two share the width (v5)
+        #expect(r.events.first { $0.event.id == thu.event.id }?.placement.width == 0.5)
+        let from = m.gridDay(m.visibleDays[0])
+        #expect(from.ghost == nil && !from.events.contains { $0.event.id == mon.event.id })
+        #expect(from.events.count == m.layout.timed[0].count - 1 && r.events.count == m.layout.timed[3].count)
         m.dragPreview = nil
-        #expect(m.gridPreviewLayout().preview == nil)
+        #expect(m.gridDay(m.visibleDays[3]).ghost == nil)
     }
 
     @Test func monthBarHidesWhereAnyDayOfItsSpanIsFull() {

@@ -80,7 +80,7 @@ struct EditorRowsTests {
         #expect(EditorRows.replySummary(list) == "2 yes, 1 maybe, 1 no, 1 open")
         #expect(EditorRows.participantCount(5) == "5 people" && EditorRows.participantCount(1) == "1 person")
         #expect(EditorRows.names(list) == "Mara, Jonas and 2 more" && EditorRows.names(Array(list.prefix(3))) == "Mara and Jonas")
-        #expect(EditorRows.role(list[0]) == "organizer · you" && EditorRows.role(list[4]) == "optional" && EditorRows.role(list[1]).isEmpty)
+        #expect(EditorRows.role(list[0]) == "organiser · you" && EditorRows.role(list[4]) == "optional" && EditorRows.role(list[1]).isEmpty)
     }
 
     @Test func reminderLabelsAndToggling() {

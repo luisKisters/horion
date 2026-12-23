@@ -118,27 +118,41 @@ enum EventPainter {
     /// Line box of event titles (12 / 15.5); event times use `BlockText.timeLine` (11 / 14).
     static let lineHeight: CGFloat = CGFloat(BlockText.titleLine)
 
-    /// The text plan of a placed block as it is drawn.
+    /// The part of a placed block its text may use: left of a block beside the title, above the first block drawn over it.
+    /// A selected block is on top of both (a new event is see-through, so it keeps clear of them too).
+    static func textRect(_ p: PlacedEvent, rect r: CGRect, style: EventStyle) -> CGRect {
+        var t = r
+        guard !style.selected || style.draft else { return t }
+        if let right = p.placement.textRight, p.placement.width > 0 {
+            let column = (Double(r.width) + GridGeometry.gapRight) / p.placement.width
+            t.size.width = min(r.width, CGFloat((right - p.placement.left) * column))
+        }
+        if let shown = p.placement.visibleMinutes {
+            let minutes = max(p.endMinute, p.placement.drawEndMinute ?? 0) - p.startMinute
+            t.size.height = min(r.height, r.height * CGFloat(shown) / CGFloat(max(minutes, 1)))
+        }
+        return t
+    }
+
+    /// The text plan of a placed block as it is drawn; `r` is its `textRect`.
     static func plan(_ p: PlacedEvent, rect r: CGRect, style: EventStyle) -> BlockTextPlan {
-        let minutes = max(p.endMinute, p.placement.drawEndMinute ?? 0) - p.startMinute
-        // The part above the first block drawn over it, in points (the block spans `minutes`).
-        let shown = p.placement.visibleMinutes.map { Double(r.height) * Double($0) / Double(max(minutes, 1)) }
-        return BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort, visibleHeight: shown, continuesFromPrevious: p.continuesFromPrevious)
+        BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort, continuesFromPrevious: p.continuesFromPrevious)
     }
 
     /// Space left and right of the text inside a block.
     static func textInset(width: CGFloat) -> CGFloat { CGFloat(BlockText.padX(width: Double(width))) }
 
     @MainActor
-    static func draw(_ cg: CGContext, event p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt, dayView: Bool) {
-        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, dayView: dayView, plan: plan(p, rect: r, style: style))
+    static func draw(_ cg: CGContext, event p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt) {
+        let t = textRect(p, rect: r, style: style)
+        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, plan: plan(p, rect: t, style: style), textIn: t)
     }
 
     /// One event block: its fill (solid when selected), title and time as `BlockText.plan` lays them out. A block that lies on
     /// another one is cut out of it by 1.5 pt in the sheet colour.
     @MainActor
-    static func draw(_ cg: CGContext, event e: CalendarEvent, start: Int, end: Int, rect r: CGRect, style: EventStyle, fmt: Fmt, dayView: Bool,
-                     plan: BlockTextPlan? = nil) {
+    static func draw(_ cg: CGContext, event e: CalendarEvent, start: Int, end: Int, rect r: CGRect, style: EventStyle, fmt: Fmt,
+                     plan: BlockTextPlan? = nil, textIn: CGRect? = nil) {
         let ink = Ink.of(style.isDark)
         let radius = Radius.event
         let shape = roundedPath(r, radius)
@@ -175,9 +189,10 @@ enum EventPainter {
         let title = e.title.isEmpty ? (style.draft || e.id.isEmpty ? "New event" : "(No title)") : e.title
         let titleColor = style.draft ? ink.fg : c.title.cg, timeColor = style.draft ? ink.fg2 : c.time.cg
         let strike = c.strike && !style.draft
-        let x = r.minX + textInset(width: r.width)
-        let right = r.maxX - textInset(width: r.width)
-        let w = max(1, right - x)
+        let room = textIn ?? r
+        let x = room.minX + textInset(width: room.width)
+        let dot: CGFloat = style.unsent && r.width >= 20 && room.maxX > r.maxX - 12 ? 6 : 0      // the text ends before the "not sent" dot
+        let w = max(1, room.width - 2 * textInset(width: room.width) - dot)
         let kind: TextCache.Kind = plan.thin ? .titleSmall : .title
         let timeText: String? = switch plan.time {
         case .range: TextCache.range(fmt, start, end)
@@ -185,17 +200,10 @@ enum EventPainter {
         case .until: "\u{2192} " + TextCache.time(fmt, minutes: end)
         case .none: nil
         }
-        if plan.narrow {
-            // `.ev.narrow .t` / `.ev.squeezed .t`: one line, cut at the content edge (no ellipsis), no time.
-            let box = plan.lines == .one ? CGFloat(BlockText.oneLineBox(height: Double(r.height))) : lineHeight
-            let top = plan.lines == .one && plan.centered ? r.minY + (r.height - box) / 2 : r.minY + CGFloat(BlockText.padTop)
-            cg.saveGState(); cg.clip(to: CGRect(x: x, y: r.minY, width: w, height: r.height))
-            text(cg, title, kind, x: x, top: top, box: box, color: titleColor, strike: strike)
-            cg.restoreGState()
-        } else if plan.lines == .one {
+        if plan.lines == .one {
             // `.ev.one`: title and time share one line box; the box shrinks to a short block, which centres it.
-            let box = CGFloat(BlockText.oneLineBox(height: Double(r.height)))
-            let top = plan.centered ? r.minY + (r.height - box) / 2 : r.minY + CGFloat(BlockText.padTop)
+            let box = CGFloat(BlockText.oneLineBox(height: Double(room.height)))
+            let top = plan.centered ? r.minY + (room.height - box) / 2 : r.minY + CGFloat(BlockText.padTop)
             let tw = timeText.map { TextCache.line($0, .time).width } ?? 0
             let gap: CGFloat = 5
             let titleMax = max(1, w - (tw > 0 ? tw + gap : 0))
@@ -203,10 +211,10 @@ enum EventPainter {
             if let t = timeText { text(cg, t, .time, x: x + drawn + gap, top: top, box: box, color: timeColor, strike: strike) }
         } else {
             let top = r.minY + CGFloat(BlockText.padTop)
-            let lines = wrapped(cg, title, kind, x: x, top: top, width: w, maxLines: plan.maxTitleLines, lineHeight: lineHeight, color: titleColor,
+            let lines = wrapped(cg, title, kind, x: x, top: top, width: w, maxLines: plan.titleLinesWithoutTime, lineHeight: lineHeight, color: titleColor,
                                 strike: strike, hyphenate: plan.hyphenate)
             let y = top + CGFloat(lines) * lineHeight
-            if let t = timeText { truncated(cg, t, .time, x: x, top: y, box: CGFloat(BlockText.timeLine), color: timeColor, maxWidth: w, strike: strike) }
+            if let t = timeText, lines <= plan.maxTitleLines { truncated(cg, t, .time, x: x, top: y, box: CGFloat(BlockText.timeLine), color: timeColor, maxWidth: w, strike: strike) }
         }
     }
 }

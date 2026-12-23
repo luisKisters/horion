@@ -30,6 +30,6 @@ struct MenuBarItemFixTests {
         r.event.title = long
         let w = MenuBarRowView.width(for: [.row(r)])
         #expect(w <= MenuBarRowView.titleX + MenuBarRowView.maxTitle + 21 + MenuBarRowView.trailing + 1)
-        #expect(MenuBarRowView.timeWidth >= MenuBarRowView.width("all-day", MenuBarRowView.timeFont))
+        #expect(MenuBarRowView.timeWidth >= MenuBarRowView.width("all day", MenuBarRowView.timeFont))
     }
 }

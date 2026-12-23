@@ -65,6 +65,7 @@ The mockup opens on the locked design. The first option of every element in the 
 
 ### Overlapping events: cascade
 - An event reaches across later columns unless something there starts inside its own head (title and time). A 15 minute event an hour into a lecture sits on the lecture's right half, cut out with the window colour, and the lecture keeps its full width. Events that start together split the column.
+- No block lies on a title (HORION-75, 23 Dec 2026). A title goes around the block beside it, over up to three lines in a narrow space. When there is no room for the title and the time, the time goes. Cut text always ends in "…".
 
 ## Menu bar: locked in design/menubar-v2
 
@@ -128,3 +129,11 @@ not a test: `scripts/verify.sh` verifies the app.
 - Return in a one-line field of an event leaves the field; it used to go to the next field (Tab does that).
 - A saved new event stays open. A discarded one can come back: "Discarded · Undo".
 - The Calendars row says "Syncing…" only for a new account and "Not up to date" when a sync failed; the list says why and has "Try again".
+
+## Week and day view: one endless strip of days, HORION-72 (23 Dec 2026)
+- Two fingers sideways push the days along, 1:1 with the fingers; the strip comes to rest on a whole day. A flick goes on for its own speed × 0.25 s, at most 14 days. J, K, T, the arrows and the buttons move the same strip. A jump of more than 14 days fades.
+- The first of a month has a 1 pt line (text 3 at 60 %) from the date down to the last hour, and its date reads "Oct 1" in 600. The title and the mini month show the month that most of the days on screen are in.
+- The hour height and the time of day stay as they are when the days move. They used to be fitted again for every week.
+- All-day events keep their row while the strip moves and close up when it rests. The title of a long one stays in view.
+- An event held within 32 pt of the left or right edge moves the strip a day every 0.35 s. An event can be dragged from the grid into the all-day lane and back.
+- The now line is on today only (1 pt, a 6 pt dot). Keys 2 to 9 show that many days. Saturday and Sunday can be hidden.

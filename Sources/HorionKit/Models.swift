@@ -175,7 +175,7 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
 
 public enum ViewMode: Hashable, Sendable {
     case day, week, month
-    /// 2...7 visible days.
+    /// 2...9 visible days.
     case custom(Int)
 
     public var dayCount: Int {
@@ -183,7 +183,7 @@ public enum ViewMode: Hashable, Sendable {
         case .day: 1
         case .week: 7
         case .month: 7
-        case .custom(let n): min(7, max(2, n))
+        case .custom(let n): min(9, max(2, n))
         }
     }
     public var title: String {

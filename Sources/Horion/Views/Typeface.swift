@@ -115,18 +115,12 @@ enum TypeSize {
     static let event: CGFloat = 12
 
     static let textLine: CGFloat = 18
-    /// The right-column lead title (`heading`, 12 / 20).
-    static let headingLine: CGFloat = 20
-    /// Event times and other 11 pt text in lists.
-    static let smallLine: CGFloat = 14
 }
 
 /// Letter-spacing in points (the mockup's em values at their size): title -.01em, body and event titles -.004em,
 /// small text and labels +.004em, hour labels 0.
 enum TypeTrack {
     static let title: CGFloat = -0.15
-    /// The right-column lead (12 / 600, -.01em).
-    static let heading: CGFloat = -0.12
     static let text: CGFloat = -0.048
     static let small: CGFloat = 0.044
     /// Group headers and day-header weekdays (12, +.004em).
@@ -138,8 +132,6 @@ extension Font {
 
     /// Month title and dialog titles: Geist 15 / 600 (track `TypeTrack.title`).
     static let title15 = geist(TypeSize.title, 600)
-    /// Onboarding's title only.
-    static let title20 = geist(20, 600)
     /// The year after the month title: Geist 15 / 400 tabular, drawn fg3.
     static let title15Light = geist(TypeSize.title, 400, tabular: true)
 
@@ -156,7 +148,6 @@ extension Font {
     /// Secondary text, labels, hints (`small`): Geist 11 / 400.
     static let small = geist(TypeSize.small)
     static let smallMedium = geist(TypeSize.small, 500)
-    static let smallSemibold = geist(TypeSize.small, 600)
     static let smallTab = geist(TypeSize.small, tabular: true)
     static let smallTabMedium = geist(TypeSize.small, 500, tabular: true)
     static let smallTabSemibold = geist(TypeSize.small, 600, tabular: true)

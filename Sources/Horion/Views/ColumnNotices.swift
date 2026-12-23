@@ -20,7 +20,7 @@ struct ColumnNotices: View {
                         .padding(.horizontal, -ColumnDim.pad).padding(.bottom, -Space.s)     // on its cards, as the agenda's labels are
                     ForEach(shown) { InvitationCard(event: $0) }
                     if invites.count > Self.few {
-                        HButton(title: showsAll ? "Show fewer" : "\(invites.count - Self.few) more", kind: .ghost, fullWidth: true) { showsAll.toggle() }
+                        HButton(title: showsAll ? "Show fewer" : "+\(invites.count - Self.few) more", kind: .ghost, fullWidth: true) { showsAll.toggle() }
                     }
                 }
             }
@@ -36,8 +36,8 @@ private struct NoticeCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) { content }
             .padding(Space.m).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg2))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.searchEdge, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
             .shade(.raised)
     }
 }
@@ -51,7 +51,7 @@ private struct InvitationCard: View {
         NoticeCard {
             Button { model.panelOpen(event) } label: {
                 HStack(alignment: .top, spacing: Space.s) {
-                    Circle().fill(Theme.calendarMark(model.hexColor(of: event))).frame(width: 8, height: 8).padding(.top, 5)
+                    Circle().fill(Theme.calendarMark(model.hexColor(of: event))).frame(width: Dim.dot, height: Dim.dot).padding(.top, 5)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.title.isEmpty ? "(No title)" : event.title).font(.textMedium).foregroundStyle(Theme.fg).lineLimit(2)
                         Text(when).font(.smallTab).foregroundStyle(Theme.fg2).lineLimit(1)

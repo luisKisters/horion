@@ -18,6 +18,10 @@ struct MonthItem {
 struct MonthLayout {
     static let line: CGFloat = 21
     static let top: CGFloat = 32
+    /// Number, dot, title and "+n more" all start here, inside an item. Items sit 4 in from the day's edge.
+    static let inset: CGFloat = 7
+    /// Narrower days show an event's title without its time.
+    static let timeFrom: CGFloat = 120
     var size: CGSize
     var weeks: Int
     var items: [MonthItem] = []
@@ -56,8 +60,8 @@ struct MonthLayout {
                 let day = days[c]
                 let x = CGFloat(c) * cw
                 let num = math.day(day) == 1 ? "\(fmt.monthShort(day)) 1" : "\(math.day(day))"
-                let nw = TextCache.line(num, .monthNum).width + 10
-                items.append(MonthItem(kind: .number, rect: CGRect(x: x + 8, y: y0 + 6, width: max(21, nw), height: 21), day: day, text: num))
+                let nw = TextCache.line(num, .monthNum).width + 2 * Self.inset
+                items.append(MonthItem(kind: .number, rect: CGRect(x: x + 4, y: y0 + 6, width: max(21, nw), height: 21), day: day, text: num))
                 var hidden = mine[c].filter { !Self.fits($0, room) }.count
                 for b in mine[c] where (b.firstDay == c || c == 0) && Self.fits(b, room) {
                     guard let e = allDay[b.id] else { continue }
@@ -73,7 +77,7 @@ struct MonthLayout {
                     row += 1
                 }
                 if hidden > 0 {
-                    items.append(MonthItem(kind: .more, rect: CGRect(x: x + 4, y: y0 + Self.top + CGFloat(room[c]) * Self.line, width: cw - 8, height: 19), day: day, text: "\(hidden) more"))
+                    items.append(MonthItem(kind: .more, rect: CGRect(x: x + 4, y: y0 + Self.top + CGFloat(room[c]) * Self.line, width: cw - 8, height: 19), day: day, text: "+\(hidden) more"))
                 }
             }
         }
@@ -109,11 +113,11 @@ struct MonthView: View {
                 // The columns of the grid itself, so the headers follow the model's first weekday.
                 let firstWeek = model.monthGrid.first ?? []
                 ForEach(firstWeek.indices, id: \.self) { i in
-                    Text(model.fmt.weekdayShort(firstWeek[i])).font(.text).foregroundStyle(Theme.fg2)
-                        .padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(model.fmt.weekdayShort(firstWeek[i])).font(.textMedium).tracking(TypeTrack.label).foregroundStyle(Theme.fg2)
+                        .padding(.leading, 4 + MonthLayout.inset).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(height: 32)
+            .frame(height: Dim.dayHeaderHeight)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hair2).frame(height: 1) }
             GeometryReader { geo in
                 MonthCanvas(size: geo.size, dark: scheme == .dark)
@@ -205,11 +209,11 @@ enum MonthPainter {
                 let kind: TextCache.Kind = isToday ? .monthNumToday : .monthNum
                 if math.day(it.day) == 1 {
                     let mon = fmt.monthShort(it.day)
-                    let mw = EventPainter.text(cg, mon, .monthTitle, x: r.minX + 5, top: r.minY, box: r.height, color: isToday ? ink.onAct : out ? ink.fg3 : ink.fg2)
-                    EventPainter.text(cg, "1", kind, x: r.minX + 5 + mw + 4, top: r.minY, box: r.height, color: numColor)
+                    let mw = EventPainter.text(cg, mon, .monthTitle, x: r.minX + MonthLayout.inset, top: r.minY, box: r.height, color: isToday ? ink.onAct : out ? ink.fg3 : ink.fg2)
+                    EventPainter.text(cg, "1", kind, x: r.minX + MonthLayout.inset + mw + 4, top: r.minY, box: r.height, color: numColor)
                 } else {
                     let w = TextCache.line(it.text, kind).width
-                    EventPainter.text(cg, it.text, kind, x: r.minX + max(5, (r.width - w) / 2), top: r.minY, box: r.height, color: numColor)
+                    EventPainter.text(cg, it.text, kind, x: isToday ? r.midX - w / 2 : r.minX + MonthLayout.inset, top: r.minY, box: r.height, color: numColor)
                 }
             case .bar:
                 guard let e = it.event else { continue }
@@ -226,7 +230,7 @@ enum MonthPainter {
                     if let o = c.outline { cg.addPath(EventPainter.chipPath(r.insetBy(dx: 0.5, dy: 0.5), Radius.event - 0.5, squareLeft: it.openLeft, squareRight: it.openRight)); cg.setStrokeColor(o.cg); cg.setLineWidth(1); cg.strokePath() }
                 }
                 let color: CGColor = e.id == draft ? ink.fg : s.colors.title.cg
-                EventPainter.truncated(cg, e.title.isEmpty ? "New event" : e.title, .title, x: r.minX + 7, top: r.minY, box: r.height, color: color, maxWidth: r.width - 13, strike: s.reply == .declined)
+                EventPainter.truncated(cg, e.title.isEmpty ? (e.id == draft ? "New event" : "(No title)") : e.title, .title, x: r.minX + MonthLayout.inset, top: r.minY, box: r.height, color: color, maxWidth: r.width - 13, strike: s.reply == .declined)
             case .timed:
                 guard let e = it.event else { continue }
                 let s = style(e)
@@ -237,17 +241,17 @@ enum MonthPainter {
                 let onSolid = e.id == selected && e.id != draft ? s.palette.onSolid.cg : nil
                 let dot = onSolid ?? s.palette.mark.cg
                 cg.setFillColor(s.past && onSolid == nil ? (dot.copy(alpha: 0.5) ?? dot) : dot)
-                cg.fillEllipse(in: CGRect(x: r.minX + 7, y: r.midY - 3, width: 6, height: 6))
+                cg.fillEllipse(in: CGRect(x: r.minX + MonthLayout.inset, y: r.midY - 3, width: 6, height: 6))
                 let time = TextCache.time(fmt, minutes: math.minutesSinceMidnight(e.start))
-                let tw = TextCache.line(time, .time).width
-                EventPainter.text(cg, time, .time, x: r.maxX - 6 - tw, top: r.minY, box: r.height, color: onSolid ?? ink.fg3)
-                let tx = r.minX + 7 + 6 + 6
+                let timed = lay.cellWidth >= MonthLayout.timeFrom, tw = timed ? TextCache.line(time, .time).width + 6 : 0
+                if timed { EventPainter.text(cg, time, .time, x: r.maxX - tw, top: r.minY, box: r.height, color: onSolid ?? ink.fg3) }
+                let tx = r.minX + MonthLayout.inset + 6 + 6
                 let declined = s.reply == .declined
-                EventPainter.truncated(cg, e.title.isEmpty ? "New event" : e.title, .monthTitle, x: tx, top: r.minY, box: r.height,
-                                       color: onSolid ?? (declined || s.past ? ink.fg3 : ink.fg), maxWidth: max(1, r.maxX - 6 - tw - 6 - tx), strike: declined)
+                EventPainter.truncated(cg, e.title.isEmpty ? (e.id == draft ? "New event" : "(No title)") : e.title, .monthTitle, x: tx, top: r.minY, box: r.height,
+                                       color: onSolid ?? (declined || s.past ? ink.fg3 : ink.fg), maxWidth: max(1, r.maxX - 6 - tw - tx), strike: declined)
             case .more:
                 if hovered { cg.addPath(EventPainter.roundedPath(r, Radius.small)); cg.setFillColor(ink.hover); cg.fillPath() }
-                EventPainter.text(cg, it.text, .more, x: r.minX + 7, top: r.minY, box: r.height, color: hovered ? ink.fg : ink.fg3)
+                EventPainter.text(cg, it.text, .more, x: r.minX + MonthLayout.inset, top: r.minY, box: r.height, color: hovered ? ink.fg : ink.fg3)
             }
         }
     }

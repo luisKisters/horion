@@ -41,19 +41,18 @@ struct AccessEmptyState: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         VStack(spacing: 0) {
-            SFIcon(name: "calendar", size: 40, color: Theme.fg3).padding(.bottom, 14)
+            SFIcon(name: "calendar", size: 40, color: Theme.fg3).padding(.bottom, Space.l)
             Text("Horion needs access to your calendars").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
-            Text("Events stay on this Mac. Horion reads them through\nmacOS and never sends them anywhere.")
-                .font(.text).foregroundStyle(Theme.fg2).multilineTextAlignment(.center).lineSpacing(3).padding(.top, 8)
-            HStack(spacing: 8) {
+            Text("They come from the Calendar app and stay on this Mac.")
+                .font(.text).foregroundStyle(Theme.fg2).padding(.top, 8)
+            Group {
                 if model.authState == .notDetermined { PrimaryButton(title: "Allow access") { model.requestAccess() } }
                 else { PrimaryButton(title: "Open Privacy Settings") { model.openPrivacySettings() } }
-                SecondaryButton(title: "How it works") { model.showToast("Horion reads Google and iCloud calendars through macOS EventKit") }
-            }.padding(.top, 16)
+            }.padding(.top, Space.l)
             HStack(spacing: 6) {
                 SFIcon(name: "lock", size: 11, color: Theme.fg3)
-                Text("System Settings, Privacy and Security, Calendars").font(.small).foregroundStyle(Theme.fg3)
-            }.padding(.top, 18)
+                Text("System Settings, Privacy & Security, Calendars").font(.small).foregroundStyle(Theme.fg3)
+            }.padding(.top, Space.l)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
