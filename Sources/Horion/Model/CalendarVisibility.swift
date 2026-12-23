@@ -20,6 +20,15 @@ extension AppModel {
         return hidden
     }
 
+    var macStore: CalendarStore { composite?.base ?? store }
+
+    /// Horion comes to the front: the permission may have changed in System Settings, and macOS does not say so.
+    func rereadCalendarAccess() {
+        guard macStore.authorization != macAccess else { return }
+        macAccess = macStore.authorization
+        macStore.refresh()
+    }
+
     var usesMacCalendars: Bool { settings.macCalendars ?? true }
 
     /// Once per user: who used Horion before or already sees the calendars of this Mac keeps them, for a new user they are an extra in Settings.

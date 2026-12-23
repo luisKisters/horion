@@ -173,6 +173,7 @@ final class AppModel {
         miniMonth = m.startOfMonth(n)
         upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
+        macAccess = macStore.authorization
         shownAccounts = store.accounts
         store.onChange = { [weak self] in self?.storeNoticed() }
         index.onChange = { [weak self] in self?.eventsChanged() }
@@ -185,7 +186,8 @@ final class AppModel {
         refreshUpcoming()
         followToday()
         clock.onMinute = { [weak self] in self?.refreshUpcoming(); self?.followToday() }
-        if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() }) }
+        if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() },
+                                              cameToFront: { [weak self] in self?.rereadCalendarAccess() }) }
     }
 
     func localeChanged() {      // Language and Region, or the week start in Settings
@@ -237,6 +239,8 @@ final class AppModel {
             }
         }
     }
+    /// The Calendar permission as of the last read of the Mac's calendars. `authState` does not have it once a Google account is connected.
+    @ObservationIgnored var macAccess = StoreAuthorization.authorized
     @ObservationIgnored private var noticed = false
     @ObservationIgnored private var shownAccounts: [CalendarAccount] = []
 
