@@ -6,19 +6,23 @@ struct KeyWait {
     /// The text field that has the keyboard while it is asked for (nil: none). The new one is another.
     var from: ObjectIdentifier?
     var until: TimeInterval
+    /// Only one field will do (`FieldTakesKeyboard`), and which one once it is there: SwiftUI may give the keyboard to a field of the
+    /// open event instead, and a command typed then went into the event's title.
+    var named = false
+    var to: ObjectIdentifier?
     static let longest: TimeInterval = 2
 
     /// The asked-for field has the keyboard.
-    func arrived(_ field: ObjectIdentifier?) -> Bool { field != nil && field != from }
+    func arrived(_ field: ObjectIdentifier?) -> Bool { field != nil && (named ? field == to : field != from) }
     func isOver(at now: TimeInterval) -> Bool { now >= until }
 }
 
 extension AppModel {
     /// Called where a field is asked for. `has`: it has the keyboard already.
-    func expectKeys(has: Bool) {
+    func expectKeys(has: Bool, named: Bool = false) {
         guard NSApp != nil, let w = NSApp.keyWindow else { return }      // unit tests and headless runs have no keyboard
         let from = Self.fieldWithKeyboard(in: w)
-        keyWait = has && from != nil ? nil : KeyWait(from: from, until: ProcessInfo.processInfo.systemUptime + KeyWait.longest)
+        keyWait = has && from != nil ? nil : KeyWait(from: from, until: ProcessInfo.processInfo.systemUptime + KeyWait.longest, named: named)
         KeyRouter.shared.watchForField(model: self)
     }
 

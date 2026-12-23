@@ -76,7 +76,7 @@ extension AppModel {
         chromeState.paletteQuery = ""
         chromeState.paletteIndex = 0
         searchText = ""
-        if overlay != .command { expectKeys(has: false) }
+        if overlay != .command { expectKeys(has: false, named: true) }
         overlay = .command
     }
 
