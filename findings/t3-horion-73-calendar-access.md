@@ -1,0 +1,3 @@
+- 2026-12-23 | review | medium | calendar access | access granted later in System Settings was not noticed: "Horion needs access" stayed until ⌘R | fixed: yes
+- 2026-12-23 | missed by check | medium | calendar access | the tests and the demo ask for the permission inside Horion only, never outside it | fixed: yes, a test changes a fake permission behind Horion's back
+- 2026-12-23 | review | medium | calendar access | a Google sync between the grant and the return to Horion hid the change | fixed: yes, in the same test

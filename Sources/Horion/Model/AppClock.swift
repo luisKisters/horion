@@ -22,7 +22,8 @@ final class AppClock {
 
     func set(_ d: Date) { now = d; onMinute?() }
 
-    func start(zoneChanged: @escaping @MainActor () -> Void, localeChanged: @escaping @MainActor () -> Void) {
+    func start(zoneChanged: @escaping @MainActor () -> Void, localeChanged: @escaping @MainActor () -> Void,
+               cameToFront: @escaping @MainActor () -> Void) {
         let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         timer = t
         t.fireDate = nextLook
@@ -37,6 +38,7 @@ final class AppClock {
         on(.NSCalendarDayChanged, tick)
         on(.NSSystemTimeZoneDidChange, zoneChanged)
         on(NSLocale.currentLocaleDidChangeNotification, localeChanged)
+        on(NSApplication.didBecomeActiveNotification, cameToFront)
     }
 
     /// Every 20 s and on the full minute: a meeting starts then, and not up to 20 s later.
