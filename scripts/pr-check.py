@@ -8,7 +8,7 @@ CI (.github/workflows/pr-check.yml) runs it on the merge commit with --base HEAD
 The rules:
   ticket    the body has a line `Ticket: HORION-<n>`
   findings  the diff adds or changes a file findings/<name>.md
-  media     the diff adds or changes no picture or video outside design/ (mockup assets and the icon live there)
+  media     the diff adds or changes no picture or video (the app icon is .icns and .svg, which are not pictures here)
   length    a file in Sources/ or scripts/ that grows past 500 lines is named in the body (with the reason). verify.sh
             already stops a file from growing past its number; this catches a PR that raises the number with no reason.
 A miss of `media` or `length` fails for every PR. A miss of `ticket` or `findings` fails for an agent's PR and only
@@ -59,7 +59,7 @@ def check(body, branch, files, count):
     if not any(s != "D" and re.fullmatch(r"findings/[^/]+\.md", new) and new != "findings/README.md" for s, _, new in files):
         problems.append(("findings", soft, "the diff adds or changes no file findings/<branch-name>.md"))
     for s, _, new in files:
-        if s != "D" and new.lower().endswith(MEDIA) and not new.startswith("design/"):
+        if s != "D" and new.lower().endswith(MEDIA):
             problems.append(("media", "fail", f"{new} is a picture or video: upload it to the PR (gh pr comment --attach), do not commit it"))
     for s, old, new in files:
         if s == "D" or not new.startswith(("Sources/", "scripts/")):
