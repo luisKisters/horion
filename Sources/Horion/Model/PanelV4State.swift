@@ -276,10 +276,13 @@ extension AppModel {
     /// Headless runs and unit tests (no application object) never open other apps or touch the pasteboard.
     var opensOutside: Bool { !options.isHeadless && NSApp != nil }
 
+    /// The clipboard. The demo has its own: a check that copies leaves what the person had copied.
+    var pasteboard: NSPasteboard { options.demo ? NSPasteboard(name: .init("horion.demo")) : .general }
+
     func copyToPasteboard(_ s: String) {
         guard opensOutside else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(s, forType: .string)
     }
 
     // MARK: Call
@@ -341,7 +344,7 @@ extension AppModel {
     }
 
     /// design/call-link round 3: Copy next to the link and next to Join on the Up next card. Plain text only; the feedback is the
-    /// button's own check for 1.5 s, no toast. Writes to `pasteboard` when given (tests), else to the general one outside headless runs.
+    /// button's own check for 1.5 s, no toast. Writes to `pasteboard` when given (tests), else to the app's outside headless runs.
     /// Returns whether there was a link to copy.
     @discardableResult
     func copyCallLink(_ event: CalendarEvent? = nil, to pasteboard: NSPasteboard? = nil) -> Bool {

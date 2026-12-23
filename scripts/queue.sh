@@ -55,6 +55,16 @@ queue_wait() {
   done
 }
 
+# Runs one command that shows Horion, from a job of another line: only while no ui-check runs. Where one line is for
+# everything this job holds it already.
+queue_screen() {
+  local lock
+  if [ ! -x /usr/bin/lockf ] || [ "$(sysctl -n hw.memsize)" -lt 24000000000 ]; then "$@"; return; fi
+  lock="$(git rev-parse --path-format=absolute --git-common-dir)/horion-queue-screen.lock"
+  /usr/bin/lockf -k -s -t 0 "$lock" true || echo "waiting for the screen: $(queue_holders "$lock")" >&2
+  /usr/bin/lockf -k "$lock" "$@"
+}
+
 # "build-app.sh in t3-1234, since 11:48 (3 min). " for each line that a running job holds.
 queue_holders() {
   local lock pid start what
