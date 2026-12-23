@@ -12,18 +12,6 @@ func after(_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) {
     RunLoop.main.add(t, forMode: .common)
 }
 
-enum Overlay: Equatable {
-    case command, shortcuts, settings
-    case calendars                 // the column's list of calendars
-    case deleteRecurring(String)   // event id
-    case editRecurring(String)     // event id: which occurrences a held change (`recurringEdit`) goes to
-    case deleteWithGuests(String)  // event id: is a cancellation email sent?
-    case inviteGuests(String)      // the new event's id: is the invitation sent? (`PanelGuestMail`)
-
-    /// Dialogs and sheets take every key; the command menu and the calendars popover do not dim the toast.
-    var isSheet: Bool { self != .command && self != .calendars }
-}
-
 /// Everything the views bind to. Derived data (layouts, month cells, upcoming) is computed in `reload()`
 /// and never inside a view body.
 @MainActor @Observable
@@ -41,10 +29,8 @@ final class AppModel {
     var use24h: Bool
 
     // MARK: Time
-    private(set) var now: Date
-    private let bootClock = Date()
-    private var clockTimer: Timer?
-    private var clockObservers: [NSObjectProtocol] = []
+    let clock: AppClock
+    var now: Date { clock.now }
 
     let alertState = MeetingAlertState()
 
@@ -67,8 +53,6 @@ final class AppModel {
     }
     /// Where the arrow keys and a click on empty grid are. The grid draws it; an open event or the search takes it away.
     var gridCursor: GridCursor?
-    private(set) var pendingEdit: (event: CalendarEvent, span: EditSpan)?
-    private var editTimer: Timer?
     var focusTitleTick = 0
     var titleFocusPending = false
     @ObservationIgnored var titleRequest = 0
@@ -83,11 +67,6 @@ final class AppModel {
     var spanChoice: SpanChoice = .this
     /// `spanChoices(_:)` for the open recurring dialog; cleared whenever the overlay changes.
     @ObservationIgnored var spanChoicesCache: (id: String, choices: [SpanChoice])?
-    /// A change to a repeating event that waits for the recurring-edit dialog: drawn on the grid until it is chosen or cancelled.
-    var recurringEdit: RecurringEdit?
-    /// The custom repeat rows' rule while the Repeat menu is open: written once when the menu closes, so guests hear about it once.
-    /// Only the rule is held: it is written onto the event as it is then.
-    var heldRule: (id: String, rule: Recurrence?)?
     var overlay: Overlay? {
         didSet {
             if overlay != oldValue { spanChoicesCache = nil }
@@ -95,7 +74,7 @@ final class AppModel {
             // The palette fades out over 260 ms; its text field must not keep the keyboard meanwhile.
             if oldValue == .command && overlay != .command { searchText = chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
             // The recurring-edit dialog closed without a choice (Esc, the scrim): the held change goes, the event is back where it was.
-            if case .editRecurring? = oldValue, overlay != oldValue, recurringEdit != nil { recurringEdit = nil; storeChanged() }
+            if case .editRecurring? = oldValue, overlay != oldValue, edits.recurringEdit != nil { edits.recurringEdit = nil; storeChanged() }
             if overlay == nil && panelState.inviteAsked { returnToDraft() }
             if overlay == nil && oldValue != nil {
                 keyWait = nil
@@ -112,9 +91,9 @@ final class AppModel {
     var scrollToHourTick = 0
 
     // MARK: Area state (each area owns its struct and file)
-    /// The event being created (drag, double-click, C): drawn dashed on the grid, shown with Save / Discard in the panel.
-    /// It lives only here until it is saved (`saveDraft`, `settleDraft`); set by `createEvent`, cleared by the draft functions in PanelState.swift.
-    var draft: CalendarEvent?
+    /// Everything edited and not in the store yet, undo, and every write to the store.
+    let edits: EditSession
+    var draft: CalendarEvent? { edits.draft }
     /// Setting nil settles the draft (kept with a title, dropped without).
     var draftEventID: String? {
         get { draft?.id }
@@ -130,6 +109,7 @@ final class AppModel {
     private(set) var storeVersion = 0
 
     // MARK: Derived (cached)
+    var palettes: [PaletteKey: EventPalette] = [:]
     var visibleStart: Date
     var miniMonth: Date
     var miniBand: ClosedRange<Date>?
@@ -159,7 +139,6 @@ final class AppModel {
 
     // MARK: Interaction
     var dragPreview: DragPreview?
-    var undoStack = UndoStack()
     var gridGeometry = GridGeometry(dayWidth: 180, hourHeight: 48, dayCount: 7) {
         // The overlap layout works in points: lay the days out again when the columns change width.
         didSet { if abs(gridGeometry.blockWidth - oldValue.blockWidth) >= 1 { reload() } }
@@ -170,23 +149,10 @@ final class AppModel {
     var press: GridPress?
     var lastClick: (time: TimeInterval, day: Date, minute: Int, id: String?)?
 
-    struct DragPreview: Equatable {
-        enum Kind { case create, move, resize }
-        var kind: Kind
-        var eventID: String?
-        var day: Date
-        var startMinute: Int
-        var endMinute: Int
-        /// ⌥ is down while moving: the event stays and a copy goes to the new place.
-        var copies = false
-        /// Over the all-day lane: the event becomes (or stays) an all-day event there. `grabbed` is the day it was taken by.
-        var allDay = false
-        var grabbed: Date?
-    }
-
     init(store: CalendarStore, options: LaunchOptions, persist: Bool = true, services: Services? = nil) {
         self.store = store
         self.options = options
+        edits = EditSession(store: store)
         self.services = services ?? Services.make(options)
         // The demo (the v4 fixture) is fixed (46 pt hours, pinned clock): it never reads or writes the user's settings.
         let persist = persist && !options.demo
@@ -199,8 +165,8 @@ final class AppModel {
         use24h = options.demo || Fmt.uses24h()
         math = m
         index = EventIndex(store: store, math: m)
-        let n = options.now ?? Date()
-        now = n
+        clock = AppClock(pinned: options.now)
+        let n = clock.now
         anchor = m.startOfDay(n)
         visibleStart = m.startOfWeek(n)
         strip = DayStrip(math: m)
@@ -217,26 +183,8 @@ final class AppModel {
         readLastSeen()
         reload()
         refreshUpcoming()
-        if !options.freezeClock { startClock() }
-    }
-
-    // MARK: Clock
-
-    private func startClock() {
-        let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        RunLoop.main.add(t, forMode: .common)      // keeps firing while a menu or the menu bar popover tracks events
-        clockTimer = t
-        // After sleep the timer may be minutes late, and the clock or day can jump: re-read the time right away.
-        let refresh: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
-        clockObservers = [
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh),
-            NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main, using: refresh),
-            NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main, using: refresh),
-            NotificationCenter.default.addObserver(forName: NSNotification.Name.NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.timeZoneChanged() } },
-            NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.localeChanged() } },
-        ]
+        clock.onMinute = { [weak self] in self?.refreshUpcoming() }
+        if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() }) }
     }
 
     func localeChanged() {      // Language and Region, or the week start in Settings
@@ -249,7 +197,6 @@ final class AppModel {
         let old = math
         if new.timeZone != old.timeZone {
             opened = (selectedEvent ?? opened).map { new.keepingDay($0, from: old) }      // it may be outside the days that are read again
-            pendingEdit = pendingEdit.map { (new.keepingDay($0.event, from: old), $0.span) }
             keepDays(from: old, in: new)
             store.timeZoneChanged(to: new.timeZone)
         }
@@ -257,20 +204,7 @@ final class AppModel {
         eventsChanged()
     }
 
-    private func tick() {
-        let n = currentTime()
-        if math.minutesSinceMidnight(n) != math.minutesSinceMidnight(now) || !math.isSameDay(n, now) {
-            now = n
-            refreshUpcoming()
-        }
-    }
-
-    func currentTime() -> Date {
-        if let pinned = options.now { return pinned.addingTimeInterval(Date().timeIntervalSince(bootClock)) }
-        return Date()
-    }
-
-    func setNow(_ d: Date) { now = d; refreshUpcoming() }
+    func setNow(_ d: Date) { clock.set(d) }
 
     // MARK: Store reload
 
@@ -307,7 +241,7 @@ final class AppModel {
 
     private func readStoreState() {
         authState = store.authorization
-        styleCache.removeAll()
+        palettes.removeAll()
         shownAccounts = store.accounts
         services.google.refreshInfo()
         updateHiddenCalendars()
@@ -319,52 +253,6 @@ final class AppModel {
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }
-    }
-
-    func hexColor(of event: CalendarEvent) -> String {
-        if let o = event.colorHex { return o }
-        return calendarInfo(event.calendarID)?.colorHex ?? teammateColor(event.ownerEmail)
-    }
-
-    func calendarInfo(_ id: String) -> CalendarInfo? { store.calendar(id) }
-
-    func calendarColorHex(of event: CalendarEvent) -> String {
-        calendarInfo(event.calendarID)?.colorHex ?? teammateColor(event.ownerEmail)
-    }
-
-    static let teammatePalette = ["#C58AF9", "#5EC0C9", "#F28B82", "#8AB4F8", "#F6AE4C", "#7BD88F", "#E78FD0", "#A3B1C2", "#D9B26F", "#87C7A2", "#C9A0DC"]
-    func teammateColor(_ email: String?) -> String {
-        guard let email, let i = store.teammates.firstIndex(where: { $0.email == email }) else { return "#8A8A8A" }
-        return Self.teammatePalette[i % Self.teammatePalette.count]
-    }
-
-    var defaultCalendarHex: String {
-        (settings.defaultCalendarID.flatMap { store.calendar($0) } ?? store.defaultCalendarID.flatMap { store.calendar($0) } ?? store.allCalendars.first)?.colorHex ?? "#B9B6C9"
-    }
-
-    private struct StyleKey: Hashable { var cal: String; var fill: String?; var dark: Bool; var owner: String? }
-    private var styleCache: [StyleKey: EventPalette] = [:]
-
-    /// Palette lookups are cached per (calendar, override colors, appearance): the grid asks for hundreds per frame.
-    func style(for e: CalendarEvent, dark: Bool, now: Date, selected: Bool, overlapping: Bool) -> EventStyle {
-        let key = StyleKey(cal: e.calendarID, fill: e.colorHex, dark: dark, owner: e.ownerEmail)
-        let pal: EventPalette
-        if let hit = styleCache[key] { pal = hit } else {
-            pal = Palettes.palette(barHex: calendarColorHex(of: e), fillHex: e.colorHex, dark: dark)
-            styleCache[key] = pal
-        }
-        // A short item (15 min or less) is past once it has started (mockup `isPast`).
-        let short = !e.isAllDay && e.end.timeIntervalSince(e.start) <= Double(OverlapV5.shortLimit) * 60
-        var s = EventStyle(palette: pal, past: short ? e.start < now : e.end <= now, selected: selected, overlapping: overlapping)
-        s.reply = EventReply(e)
-        s.isShort = short
-        s.unsent = !panelState.unsent.isEmpty && panelState.unsent[e.id] != nil
-        return s
-    }
-
-    func isWritable(_ e: CalendarEvent) -> Bool {
-        if e.ownerEmail != nil { return false }
-        return calendarInfo(e.calendarID)?.isWritable ?? true
     }
 
     /// Recompute everything derived from (range, mode, hidden calendars, teammates, settings, store).
@@ -384,17 +272,17 @@ final class AppModel {
             if dayCount != visibleDays.count { dayCount = visibleDays.count }
         }
         index.show(stripRange(from: stripColumn(of: visibleDays[0])))
-        heldEditsFollowTheStore()
+        edits.follow(index)
         layout = month ? .empty : gridLayout(periodLayout(visibleDays, keepingLanes: false))
         flatTimed = layout.timed.flatMap { $0 }
-        if let p = pendingEdit { patchLayout(p.event) }
+        if let p = edits.pendingEdit { patchLayout(p.event) }
         showInMiniMonth()
         syncStrip(jump: strip.hidesWeekends != oldStrip.hidesWeekends || strip.math.calendar != oldStrip.math.calendar || viewMode != stripMode)
         stripMode = viewMode
     }
 
     /// Puts an edited event into the drawn layout without rebuilding it (text edits: title, place, notes).
-    private func patchLayout(_ e: CalendarEvent) {
+    func patchLayout(_ e: CalendarEvent) {
         for d in layout.timed.indices {
             for i in layout.timed[d].indices where layout.timed[d][i].event.id == e.id { layout.timed[d][i].event = e }
         }
@@ -434,15 +322,11 @@ final class AppModel {
 
     func event(id: String?) -> CalendarEvent? {
         guard let id, var e = eventWithoutHeldRule(id) else { return nil }
-        if let h = heldRule, h.id == id { e.recurrence = h.rule }
+        if let h = edits.heldRule, h.id == id { e.recurrence = h.rule }
         return e
     }
-    private func eventWithoutHeldRule(_ id: String) -> CalendarEvent? {
-        if let d = draft, d.id == id { return d }
-        if let r = recurringEdit, r.edited.id == id { return r.edited }
-        if let u = panelState.unsent[id] { return u.edited }
-        if let p = pendingEdit, p.event.id == id { return p.event }
-        return index.event(id: id) ?? opened.flatMap { $0.id == id ? $0 : nil }
+    func eventWithoutHeldRule(_ id: String) -> CalendarEvent? {
+        edits.edited(id) ?? index.event(id: id) ?? opened.flatMap { $0.id == id ? $0 : nil }
     }
     var selectedEvent: CalendarEvent? { event(id: selectedEventID) }
 
@@ -499,7 +383,7 @@ final class AppModel {
 
     var isCurrentPeriodToday: Bool { visibleDays.contains { math.isSameDay($0, now) } }
 
-    // MARK: Selection & mutation
+    // MARK: Selection
 
     func select(eventID: String?, focusTitle: Bool = false) {
         if eventID != selectedEventID { commitFields(); flushPendingEdit() }
@@ -507,162 +391,11 @@ final class AppModel {
         if focusTitle && eventID != nil { requestTitleFocus() }
     }
 
-    func resignTextFocus() {
-        blurTick += 1
-        guard NSApp != nil else { return }      // unit tests run without an application object
-        for w in NSApp.windows where w.firstResponder is NSText { w.makeFirstResponder(nil) }
-    }
-
     func deselect() {
         commitFields(); flushPendingEdit()
         settleDraft()
         column = .agenda
         gridCursor = nil
-    }
-
-    /// Starts a draft: nothing is written to the store until it is saved. An open draft is settled first.
-    @discardableResult
-    func createEvent(start: Date, end: Date, allDay: Bool = false) -> CalendarEvent? {
-        settleDraft()
-        if let d = draft { select(eventID: d.id); return nil }      // its save failed, or it asks about its guests: it stays
-        let e = newEvent(start: start, end: end, allDay: allDay)
-        draft = e
-        select(eventID: e.id, focusTitle: true)
-        reload()
-        return e
-    }
-
-    /// `C`: at the cursor, else the next free half hour of today.
-    func createAtNextFreeSlot() {
-        settleDraft()
-        if visibleCursor != nil { createAtCursor(); return }
-        let day = math.startOfDay(now), from = math.minutesSinceMidnight(now)
-        let dur = settings.defaultDurationMinutes
-        let dayEvents = index.events(in: DateInterval(start: day, end: math.addDays(day, 1)))
-            .filter { !$0.isAllDay && !hiddenCalendars.contains($0.calendarID) }
-            .map { (start: $0.start < day ? 0 : math.minutesSinceMidnight($0.start),
-                    end: $0.end >= math.addDays(day, 1) ? 1440 : math.minutesSinceMidnight($0.end)) }
-        guard let startMin = FreeSlot.next(from: from + 1, duration: dur, busy: dayEvents) else { showToast("No free slot left today"); return }
-        showWeekend(of: day)
-        if !visibleDays.contains(where: { math.isSameDay($0, day) }) { go(to: day) }
-        let s = math.date(on: day, minutes: startMin)
-        createEvent(start: s, end: s.addingTimeInterval(Double(dur) * 60))
-    }
-
-    /// Write-through edit from the inspector. Not undoable (text editing has its own undo).
-    func updateSelected(span: EditSpan = .this, _ change: (inout CalendarEvent) -> Void) {
-        // without the Repeat menu's held steps: they are written only when the menu closes (Esc drops them)
-        guard let id = selectedEventID, var e = eventWithoutHeldRule(id), isWritable(e) else { return }
-        let before = e
-        change(&e)
-        if e.end < e.start { e.end = e.start }
-        if e == before { return }
-        if e.title != before.title && !panelState.titleTyped { panelState.titleTyped = true }
-        let textOnly = e.start == before.start && e.end == before.end && e.isAllDay == before.isAllDay && e.calendarID == before.calendarID
-        if draft?.id == e.id {
-            draft = e
-            if textOnly { patchLayout(e) } else { reload() }
-            return
-        }
-        if holdUnsent(before: before, after: e) { return }
-        if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: nil, notify: nil) { return }
-        // Real stores (EventKit -> Google/iCloud) sync every save over the network: coalesce text typing into one write.
-        if store.coalescesTextEdits && textOnly {
-            pendingEdit = (e, span)
-            patchLayout(e)
-            editTimer?.invalidate()
-            let t = Timer(timeInterval: 0.6, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.flushPendingEdit() } }
-            RunLoop.main.add(t, forMode: .common)
-            editTimer = t
-            return
-        }
-        flushPendingEdit()
-        commit(e, span: span, old: nil)
-    }
-
-    /// Writes a coalesced text edit to the store now (called by the debounce timer, before selection changes, undo, delete and quit).
-    func flushPendingEdit() {
-        editTimer?.invalidate(); editTimer = nil
-        guard let p = pendingEdit else { return }
-        pendingEdit = nil
-        commit(p.event, span: p.span, old: nil)
-    }
-
-    /// The coalesced edit of event `id`, taken back unsaved (a new event that the store refused becomes a draft again).
-    func takePendingEdit(_ id: String) -> CalendarEvent? {
-        guard let p = pendingEdit, p.event.id == id else { return nil }
-        editTimer?.invalidate(); editTimer = nil
-        pendingEdit = nil
-        return p.event
-    }
-
-    /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
-    func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
-        do {
-            let saved = try store.update(e, span: span)
-            wrote(saved)
-            if let old { undoStack.push(.updated(old: old, new: saved)); showToast(undoToastText(old: old, new: saved), undo: true) }
-            selectedEventID = saved.id
-        } catch { Log.error(.ui, "save event failed", .id(e.id), .span(span), .error(error)); showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
-    }
-
-    func requestDeleteSelected() {
-        guard let e = selectedEvent, isWritable(e) else { return }
-        if isDraftOpen { throwAwayDraft(); return }
-        if store.repeats(e) { deleteNotify = deleteNeedsGuestDialog(e); spanChoice = .this; overlay = .deleteRecurring(e.id); return }
-        if deleteNeedsGuestDialog(e) { askGuests(.deleteWithGuests(e.id)) } else { delete(e, span: .this) }
-    }
-
-    @discardableResult
-    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool = false) -> Bool {
-        flushPendingEdit()
-        // undo brings back what was saved, without a change that was never sent
-        let saved = panelState.unsent[e.id]?.base ?? e
-        do {
-            try store.delete(e, span: span, notify: notify)
-            panelState.unsent[e.id] = nil; panelState.sending.remove(e.id)
-            selectedEventID = nil
-            wrote()
-            overlay = nil
-            undoStack.push(span == .this ? .deleted(saved) : .deletedSeries(e))
-            showToast("Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}", undo: true)
-            return true
-        } catch { Log.error(.ui, "delete event failed", .id(e.id), .span(span), .error(error)); showToast("Could not delete event"); return false }
-    }
-
-    func undo() {
-        flushPendingEdit()
-        // The pill offering this undo goes at once, whether its button or Cmd-Z ran it.
-        if toast?.undo == true { toast = nil }
-        guard let change = undoStack.pop() else { showToast("Nothing to undo"); return }
-        var back: CalendarEvent?
-        defer { wrote(back) }
-        switch change {
-        case .created(let e):
-            // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
-            let cur = event(id: e.id) ?? e
-            do { try store.delete(cur, span: cur.isRecurring ? .all : .this) } catch { Log.error(.ui, "undo create failed", .id(cur.id), .error(error)); showToast("Could not undo") }
-            panelState.unsent[e.id] = nil; if selectedEventID == e.id { selectedEventID = nil }
-        // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
-        case .deletedSeries(let e): store.restoreDeletedSeries(e); back = e; selectedEventID = e.id
-        case .deleted(let e):
-            // it comes back as a single event: with its series' rule, a real store would make a second series
-            var single = e; single.recurrence = nil
-            do { back = try store.create(single); selectedEventID = back?.id }
-            catch { Log.error(.ui, "undo delete failed", .id(e.id), .error(error)); showToast("Could not undo") }
-        case .updated(let old, let new):
-            // Undo the move/resize only: text typed into the inspector since then stays.
-            var cur = event(id: new.id) ?? new
-            cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
-            do { back = try store.update(cur, span: .this); selectedEventID = back?.id }
-            catch { Log.error(.ui, "undo move failed", .id(cur.id), .error(error)); showToast("Could not undo") }
-        case .discarded(let e):
-            settleDraft()
-            guard draft == nil else { return }
-            if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
-            deselect()
-            restoreDraft(e, was: e.id)
-        }
     }
 
     // MARK: Search
@@ -704,19 +437,4 @@ final class AppModel {
 
     /// Bumped to make every focus-owning field resign (Esc while typing).
     var blurTick = 0
-}
-
-extension AppModel {
-    /// Prev/next chevrons in the recurrence row.
-    func selectOccurrence(_ dir: Int) {
-        guard let e = selectedEvent, let next = store.occurrence(of: e, after: dir > 0) else { return }
-        openSearchResult(next)
-    }
-}
-
-extension AppModel {
-    func requestAccess() { Task { await store.requestAccess(); storeChanged() } }
-    func openPrivacySettings() {
-        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
-    }
 }

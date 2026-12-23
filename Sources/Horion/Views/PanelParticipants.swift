@@ -11,7 +11,7 @@ struct PanelParticipants: View {
     var focus: FocusState<PanelFocus?>.Binding
 
     var body: some View {
-        let base = model.panelState.unsent[e.id]?.base
+        let base = model.edits.unsent[e.id]?.base
         let there = { (a: Attendee, list: [Attendee]) in list.contains { $0.email == a.email && $0.name == a.name } }
         let gone = model.removedGuests(e)
         let shown = model.shownGuests(e)

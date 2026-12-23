@@ -46,3 +46,10 @@ extension AppModel {
     /// The calendars of this Mac are on but Horion may not see them.
     var macCalendarsBlocked: Bool { usesMacCalendars && composite.map { $0.base.authorization != .authorized } == true }
 }
+
+extension AppModel {
+    func isWritable(_ e: CalendarEvent) -> Bool {
+        if e.ownerEmail != nil { return false }
+        return calendarInfo(e.calendarID)?.isWritable ?? true
+    }
+}

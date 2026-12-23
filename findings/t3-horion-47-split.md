@@ -1,0 +1,4 @@
+- 2026-12-23 | review | low | code structure | After the split a test no longer stepped back to the earlier occurrence, only asked the store for it | fixed: yes
+- 2026-12-23 | review | low | code structure | A comment said the clock jumps when the time zone changes; it does not | fixed: yes
+- 2026-12-23 | review | low | code structure | The demo store notes moves and replies as "nobody was mailed" now, as it did for repeat rules; real stores do the same as before | fixed: no, one way to write is simpler and no test counts them
+- 2026-12-23 | ticket | medium | code structure | `selectOccurrence`, `defaultCalendarHex`, `fullDate` and `setPeopleCount` were used nowhere in the app | fixed: yes, removed

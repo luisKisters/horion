@@ -50,9 +50,6 @@ public struct Fmt: Sendable {
     public func sectionDate(_ d: Date) -> String { inspectorDate(d) }
     /// "Oct 12"
     public func monthDay(_ d: Date) -> String { "\(monthShort(d)) \(math.day(d))" }
-    /// "Mon, Oct 12, 2026"
-    public func fullDate(_ d: Date) -> String { "\(weekdayShort(d)), \(monthShort(d)) \(math.day(d)), \(math.year(d))" }
-
 }
 
 public struct RecurrenceText: Equatable, Sendable {

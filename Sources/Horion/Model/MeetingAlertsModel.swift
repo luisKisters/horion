@@ -69,7 +69,7 @@ extension AppModel {
     }
 
     /// The time the notifications go by: the clock to the second in the app; `now` in headless runs, which set it (`setNow`).
-    private var alertClock: Date { options.freezeClock || options.isHeadless ? now : currentTime() }
+    private var alertClock: Date { options.freezeClock || options.isHeadless ? now : clock.time }
 
     /// A Google event that macOS has too, with a reminder: macOS announces it. Asked only when a notification comes up. A call
     /// still notifies here, for Join.

@@ -87,7 +87,7 @@ struct QuitSaveTests {
         m.select(eventID: saved.id)
         m.updateSelected { $0.title = "Lunch with Sam" }   // waits 0.6 s to be saved when the refusal comes
         m.restoreDraft(saved, was: saved.id)
-        #expect(m.isDraftOpen && m.draft?.title == "Lunch with Sam" && m.pendingEdit == nil)
+        #expect(m.isDraftOpen && m.draft?.title == "Lunch with Sam" && m.edits.pendingEdit == nil)
     }
 
     @Test func aRefusedWriteKeepsTheAppOpenAlsoAfterTheWait() {

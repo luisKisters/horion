@@ -184,7 +184,7 @@ struct KeyTableTests {
         #expect(m.draft.map { m.math.minutesSinceMidnight($0.start) } == 180 && m.draft?.durationMinutes == 90 && m.gridCursor == nil)
         m.press(.escape)
         #expect(m.gridCursor == GridCursor(day: m.visibleDays[3], start: 180, end: 270), "back at its slot")
-        #expect(m.undoStack.isEmpty && m.toast == nil, "nothing was typed")
+        #expect(m.edits.undoStack.isEmpty && m.toast == nil, "nothing was typed")
         let e = event(m, "Club committee")
         m.placeCursor(day: e.start, minute: m.math.minutesSinceMidnight(e.start))
         m.press(.enter)
@@ -213,12 +213,12 @@ struct KeyTableTests {
     @Test func aDiscardedEventComesBackWithUndo() {
         let m = makeModelV4()
         _ = draft(m, title: "Lunch")
-        m.panelState.newMeet.insert(m.draft!.id)
+        m.edits.newMeet.insert(m.draft!.id)
         m.press(.escape, typing: true)
         #expect(m.draft == nil && m.toast?.undo == true)
         m.next()
         m.undo()
-        #expect(m.draft?.title == "Lunch" && m.isDraftOpen && m.panelState.newMeet == [m.draft!.id])
+        #expect(m.draft?.title == "Lunch" && m.isDraftOpen && m.edits.newMeet == [m.draft!.id])
         #expect(m.visibleDays.contains { m.math.isSameDay($0, m.draft!.start) })
     }
 
@@ -245,7 +245,7 @@ struct KeyTableTests {
         let e = draft(m, title: "Lunch")
         m.panelMenus.stop = .title
         m.press(.optionDown, typing: true)
-        #expect(m.draft?.start == e.start.addingTimeInterval(900) && m.undoStack.isEmpty)
+        #expect(m.draft?.start == e.start.addingTimeInterval(900) && m.edits.undoStack.isEmpty)
     }
 
     // MARK: An open event

@@ -12,10 +12,10 @@ struct PanelCallRow: View {
 
     var body: some View {
         let call = CallLink.parse(e)
-        let base = model.panelState.unsent[e.id]?.base
+        let base = model.edits.unsent[e.id]?.base
         let gone = base.flatMap { CallLink.parse($0) }
         VStack(alignment: .leading, spacing: 8) {
-            if model.panelState.newMeet.contains(e.id) {
+            if model.edits.newMeet.contains(e.id) {
                 line { Text("Google Meet, link comes on save").foregroundStyle(Theme.fg2).lineLimit(1) } end: { remove.panelStop(.callButton, radius: Radius.small, inset: 0) }
             } else if let link = call?.display ?? model.callLinkText(e) {
                 line {

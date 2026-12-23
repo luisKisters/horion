@@ -4,6 +4,11 @@ import HorionKit
 
 /// The SERVICES area's model functions (v4 Phase 8): Contacts access, names for bare addresses, the people the guest field suggests.
 extension AppModel {
+    func requestAccess() { Task { await store.requestAccess(); storeChanged() } }
+    func openPrivacySettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
+    }
+
     /// "N without a name · Allow Contacts", the guest menu's foot and Settings → Contacts: macOS asks once; after a "Don't Allow"
     /// only System Settings can change it.
     func allowContacts() {

@@ -147,10 +147,10 @@ struct PanelV4Tests {
         let d = m.createEvent(start: s, end: s.addingTimeInterval(3600))!
         m.setSelectedTitle("Talk rehearsal")
         m.addMeet()
-        #expect(m.panelState.newMeet.contains(d.id) && m.selectedEvent?.conferencing.isEmpty == true)
+        #expect(m.edits.newMeet.contains(d.id) && m.selectedEvent?.conferencing.isEmpty == true)
         m.saveDraft()
         let saved = stored(m, d.id)!
-        #expect(CallLink.parse(saved)?.kind == .meet && m.panelState.newMeet.isEmpty)
+        #expect(CallLink.parse(saved)?.kind == .meet && m.edits.newMeet.isEmpty)
     }
 
     // MARK: Review fixes
@@ -184,7 +184,7 @@ struct PanelV4Tests {
         let r = k.gridGeometry.rect(for: p)
         let a = CGPoint(x: r.midX, y: r.minY + 10), b = CGPoint(x: r.midX, y: r.minY + 10 + k.gridGeometry.hourHeight)
         k.gridMouseDown(a); k.gridMouseDragged(CGPoint(x: a.x, y: a.y + 20)); k.gridMouseDragged(b); k.gridMouseUp(b)
-        #expect(k.panelState.unsent[w.id] != nil && stored(k, w.id)?.start == w.start && store(k).notices.isEmpty)
+        #expect(k.edits.unsent[w.id] != nil && stored(k, w.id)?.start == w.start && store(k).notices.isEmpty)
         #expect(k.event(id: w.id).map { k.fmt.time($0.start) } == "20:00")
     }
 

@@ -60,7 +60,7 @@ extension AppModel {
         c.isAllDay = e.isAllDay
         c.canRespond = canRespond(e)
         // the same cases, in the same order, as `PanelCallRow`
-        let base = panelState.unsent[e.id]?.base
+        let base = edits.unsent[e.id]?.base
         c.call = context.newMeet ? .button
             : CallLink.parse(e) != nil ? (c.canEdit ? .linkAndJoin : .joinOnly)
             : c.canEdit && (panelMenus.opened == .call || callLinkText(e) != nil) ? .link
@@ -96,7 +96,7 @@ extension AppModel {
 
     /// Guests taken off in a change that is not sent yet: they can be put back.
     func removedGuests(_ e: CalendarEvent) -> [Attendee] {
-        (panelState.unsent[e.id]?.base.attendees ?? []).filter { a in !e.attendees.contains { $0.email == a.email && $0.name == a.name } }
+        (edits.unsent[e.id]?.base.attendees ?? []).filter { a in !e.attendees.contains { $0.email == a.email && $0.name == a.name } }
     }
 
     /// Runs a change that may take the keyboard's stop away (an add button whose row comes, a value back at its default): the keyboard
@@ -192,7 +192,7 @@ extension AppModel {
         case .more: openPanelMenuByKeyboard(.more)
         case .maps: openPanelMenuByKeyboard(.maps)
         case .moreGuests: keepingStop { panelMenus.allGuests = true }
-        case .callButton: keepingStop { panelState.newMeet.contains(e.id) ? removeCall() : restoreCall() }
+        case .callButton: keepingStop { edits.newMeet.contains(e.id) ? removeCall() : restoreCall() }
         case .restore(let i): keepingStop { restoreGuest(removedGuests(e)[i]) }
         case .save: if isDraftOpen { saveDraft(notify: true) } else { sendUnsent(notify: true) }
         case .saveQuiet: if isDraftOpen { saveDraft() } else { sendUnsent(notify: false) }

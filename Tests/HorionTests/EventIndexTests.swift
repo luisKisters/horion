@@ -249,7 +249,7 @@ struct EventIndexTests {
         m.storeChanged()
         // a change that waits for "Send update"
         var held = try #require(m.event(id: fair.id)); let base = held; held.title = "Fair, day two"
-        m.panelState.unsent[fair.id] = UnsentEdit(base: base, edited: held)
+        m.edits.unsent[fair.id] = UnsentEdit(base: base, edited: held)
         s.holds = true
         m.use(new)
         func date(_ d: Date) -> [Int] { let c = new.calendar.dateComponents([.year, .month, .day, .hour], from: d); return [c.year!, c.month!, c.day!, c.hour!] }

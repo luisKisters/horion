@@ -36,9 +36,10 @@ struct StoreReadsTests {
 
     @Test func stepsReadOnlyTheView() throws {
         let (m, s, e) = try series()
-        m.selectOccurrence(1)
+        m.openSearchResult(try #require(m.store.occurrence(of: e, after: true)))
         #expect(m.selectedEvent.map { m.math.daysBetween(e.start, $0.start) } == 7)
-        m.selectOccurrence(-1)
+        let later = try #require(m.selectedEvent)
+        m.openSearchResult(try #require(m.store.occurrence(of: later, after: false)))
         #expect(m.selectedEventID == e.id)
         m.next(); m.previous(); m.goToToday()
         #expect(s.reads.allSatisfy { $0 <= 22 }, "\(s.reads)")

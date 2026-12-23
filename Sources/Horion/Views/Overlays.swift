@@ -367,7 +367,7 @@ struct EditRecurringDialog: View {
     @Environment(AppModel.self) private var model
     let eventID: String
     var body: some View {
-        let edit = model.recurringEdit
+        let edit = model.edits.recurringEdit
         let following = model.spanChoices(eventID).contains(.future)
         SheetFrame(title: "Edit recurring event \u{201C}\(DeleteRecurringDialog.name(edit?.edited ?? model.event(id: eventID)))\u{201D}", width: following ? 480 : 400, closable: false) {
             Text(edit?.rule == true ? "This event repeats. Use the new rule for which events?" : "This event repeats. Which events should change?")

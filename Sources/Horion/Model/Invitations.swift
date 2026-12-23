@@ -11,15 +11,15 @@ extension AppModel {
         // my events (I organise them) have nothing to answer; an invitation with an organizer must list me
         guard var e = event(id: id) ?? far, canRespond(e), !e.iAmOrganizer, e.organizer == nil || e.attendees.contains(where: \.isMe),
               isWritable(e), e.status != s else { return false }
-        if var u = panelState.unsent[id] {
+        if var u = edits.unsent[id] {
             u.base.status = s; u.edited.status = s
             e = u.base
-            panelState.unsent[id] = u
+            edits.unsent[id] = u
         } else {
             e.status = s
         }
         flushPendingEdit()
-        do { try store.update(e, span: span) } catch { Log.error(.ui, "save reply failed", .id(e.id), .error(error)); showToast("Could not save your reply") }
+        do { try edits.update(e, span: span) } catch { showToast("Could not save your reply") }
         storeChanged(near: e)
         return true
     }

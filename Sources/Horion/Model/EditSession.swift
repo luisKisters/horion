@@ -1,0 +1,195 @@
+import Foundation
+import Observation
+import HorionKit
+
+/// What was edited and is not in the store yet, what undo takes back, and every write to the store. It knows nothing of the screen:
+/// after a write `AppModel` (Editing.swift) reads the events again, selects, and says what happened.
+@MainActor @Observable
+final class EditSession {
+    @ObservationIgnored private let store: CalendarStore
+    /// The event being created (drag, double-click, C): drawn dashed on the grid, shown with Save / Discard in the panel.
+    /// It lives only here until it is saved (`saveDraft`, `settleDraft`).
+    var draft: CalendarEvent?
+    /// Typed text on its way to the store.
+    private(set) var pendingEdit: (event: CalendarEvent, span: EditSpan)?
+    @ObservationIgnored private var editTimer: Timer?
+    /// A change to a repeating event that waits for the recurring-edit dialog: drawn on the grid until it is chosen or cancelled.
+    var recurringEdit: RecurringEdit?
+    /// The custom repeat rows' rule while the Repeat menu is open: written once when the menu closes, so guests hear about it once.
+    /// Only the rule is held: it is written onto the event as it is then.
+    var heldRule: (id: String, rule: Recurrence?)?
+    /// Changes to events with guests that are not sent yet, by event id (v4 Phase 7b).
+    var unsent: [String: UnsentEdit] = [:]
+    /// Held changes on the way to the store, as they were sent: a second Send waits for the answer.
+    private(set) var sending: [String: UnsentEdit] = [:]
+    /// New events whose Google Meet link is made when they are saved.
+    var newMeet: Set<String> = []
+    /// Times an event had before it was made all-day, so switching back restores them.
+    var timedBefore: [String: DateInterval] = [:]
+    var undoStack = UndoStack()
+
+    init(store: CalendarStore) { self.store = store }
+
+    /// An event with what was edited in it. Nil: nothing was.
+    func edited(_ id: String) -> CalendarEvent? {
+        if let d = draft, d.id == id { return d }
+        if let r = recurringEdit, r.edited.id == id { return r.edited }
+        if let u = unsent[id] { return u.edited }
+        if let p = pendingEdit, p.event.id == id { return p.event }
+        return nil
+    }
+
+    // MARK: Typed text
+
+    /// Real stores (EventKit -> Google/iCloud) sync every save over the network: typing is written once, when it pauses (`flush`).
+    func type(_ e: CalendarEvent, span: EditSpan, flush: @escaping @MainActor () -> Void) {
+        pendingEdit = (e, span)
+        editTimer?.invalidate()
+        let t = Timer(timeInterval: 0.6, repeats: false) { _ in MainActor.assumeIsolated { flush() } }
+        RunLoop.main.add(t, forMode: .common)
+        editTimer = t
+    }
+
+    /// Takes the typed text out, to write it or to keep it elsewhere.
+    func takePending() -> (event: CalendarEvent, span: EditSpan)? {
+        editTimer?.invalidate(); editTimer = nil
+        defer { if pendingEdit != nil { pendingEdit = nil } }
+        return pendingEdit
+    }
+
+    // MARK: What the edits follow
+
+    /// The stored event changed while edits of it are held (a rule read later or changed elsewhere, a Meet link that Google made):
+    /// the held copy follows, so Send update does not write the old value back. What the user changed stays.
+    func follow(_ index: EventIndex) {
+        for (id, var u) in unsent {
+            let stored = index.event(id: id)
+            var follows = u.followMeetLink(stored)
+            if u.base.recurrence == u.edited.recurrence, let r = stored?.recurrence, r != u.base.recurrence {
+                u.base.recurrence = r; u.edited.recurrence = r; follows = true
+            }
+            if follows { unsent[id] = u }
+        }
+    }
+
+    /// Another time zone: all-day events stay on their day.
+    func keepDays(from old: CalendarMath, in m: CalendarMath) {
+        func same(_ e: CalendarEvent) -> CalendarEvent { m.keepingDay(e, from: old) }
+        func same(_ u: UnsentEdit) -> UnsentEdit { UnsentEdit(base: same(u.base), edited: same(u.edited)) }
+        draft = draft.map(same)
+        pendingEdit = pendingEdit.map { (same($0.event), $0.span) }
+        unsent = unsent.mapValues(same)
+        sending = sending.mapValues(same)
+        if let r = recurringEdit { recurringEdit?.base = same(r.base); recurringEdit?.edited = same(r.edited); recurringEdit?.old = r.old.map(same) }
+        undoStack.map(same)
+    }
+
+    // MARK: Writes
+
+    /// A new event. `notify`: its guests get the invitation.
+    func create(_ e: CalendarEvent, notify: Bool = false) throws -> CalendarEvent {
+        let saved = try logged("save new event failed", e) { try store.create(e, notify: notify) }
+        undoStack.push(.created(saved))
+        return saved
+    }
+
+    /// `old`: undo goes back to it.
+    @discardableResult
+    func update(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent? = nil) throws -> CalendarEvent {
+        let saved = try logged("save event failed", e, span) { try store.update(e, span: span, notify: false) }
+        if let old { undoStack.push(.updated(old: old, new: saved)) }
+        return saved
+    }
+
+    func delete(_ e: CalendarEvent, span: EditSpan, notify: Bool) throws {
+        // undo brings back what was saved, without a change that was never sent
+        let saved = unsent[e.id]?.base ?? e
+        try logged("delete event failed", e, span) { try store.delete(e, span: span, notify: notify) }
+        unsent[e.id] = nil; sending[e.id] = nil
+        undoStack.push(span == .this ? .deleted(saved) : .deletedSeries(e))
+    }
+
+    /// Writes one held change. The hold is cleared only once the store took it (Google: once Google answered); a failed write keeps
+    /// the edits. `done` gets nil, or why it failed.
+    func send(_ id: String, span: EditSpan, notify: Bool, done: @escaping @MainActor (String?) -> Void) throws {
+        guard let u = unsent[id], sending[id] == nil else { return }       // on the way: its answer comes
+        sending[id] = u
+        // a new rule without a question (no occurrence before this one, or quit) goes to the whole series
+        let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
+        do {
+            try logged("send held change failed", u.edited, span) {
+                try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
+                    self?.answered(id, failed: why != nil)
+                    done(why)
+                }
+            }
+        } catch { sending[id] = nil; throw error }
+    }
+
+    private func answered(_ id: String, failed: Bool) {
+        guard let sent = sending.removeValue(forKey: id), let now = unsent[id] else { return }
+        if failed {
+            if !EditorRows.sharedChanged(now.base, now.edited) { unsent[id] = nil }
+        } else if now.edited != sent.edited {
+            // edited again while it was on the way: what was sent is the new base
+            let base = EditorRows.personal(of: now.base, onto: sent.edited)
+            unsent[id] = EditorRows.sharedChanged(base, now.edited) ? UnsentEdit(base: base, edited: now.edited) : nil
+        } else {
+            unsent[id] = nil
+        }
+    }
+
+    /// Takes a change back in the store. `current`: an event as it is now. Returns the event that is there again, or nil.
+    func takeBack(_ change: EventChange, current: (String) -> CalendarEvent?) throws -> CalendarEvent? {
+        switch change {
+        case .created(let e):
+            defer { unsent[e.id] = nil }
+            // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
+            let cur = current(e.id) ?? e
+            try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this) }
+            return nil
+        // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
+        case .deletedSeries(let e): store.restoreDeletedSeries(e); return e
+        case .deleted(let e):
+            // it comes back as a single event: with its series' rule, a real store would make a second series
+            var single = e; single.recurrence = nil
+            return try logged("undo delete failed", e) { try store.create(single) }
+        case .updated(let old, let new):
+            // Undo the move/resize only: text typed into the inspector since then stays.
+            var cur = current(new.id) ?? new
+            cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
+            return try logged("undo move failed", cur) { try store.update(cur, span: .this) }
+        case .discarded: return nil
+        }
+    }
+
+    private func logged<T>(_ what: StaticString, _ e: CalendarEvent, _ span: EditSpan = .this, _ write: () throws -> T) throws -> T {
+        do { return try write() } catch { Log.error(.ui, what, .id(e.id), .span(span), .error(error)); throw error }
+    }
+}
+
+/// Edits to an event with guests that are not sent yet (v4 Phase 7b): `base` is what the store has, `edited` what the editor shows.
+struct UnsentEdit: Equatable {
+    var base: CalendarEvent
+    var edited: CalendarEvent
+
+    /// A copy with a new Meet link: once Google made the link, the held change has it too. True: it changed.
+    mutating func followMeetLink(_ stored: CalendarEvent?) -> Bool {
+        guard edited.conferencing == GoogleMapping.newMeetLink, base.conferencing == edited.conferencing, let link = stored?.conferencing, link != base.conferencing else { return false }
+        base.conferencing = link; edited.conferencing = link
+        return true
+    }
+}
+
+/// A change to a repeating event that waits for the recurring-edit dialog: `base` is what the store has, `edited` the change.
+struct RecurringEdit: Equatable {
+    var base: CalendarEvent
+    var edited: CalendarEvent
+    /// Undo goes back to it ("This event" only); nil for a change from the editor.
+    var old: CalendarEvent?
+    /// The held change of an event with guests: Send update (true) or Save without sending (false). Nil: no guests to tell.
+    var notify: Bool?
+    /// A new repeat rule (v21 `scope: ask`): the dialog offers All events and This and following only.
+    var rule = false
+}
+

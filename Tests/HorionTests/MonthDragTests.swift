@@ -92,7 +92,7 @@ struct MonthDragTests {
         let it = try #require(m.monthLayout(start, size: CGSize(width: 1050, height: 500)).items.first { $0.event?.title == "Pitch rehearsal" })
         _ = m.monthDragBegan(CGPoint(x: it.rect.midX, y: it.rect.midY)); m.monthDragged(CGPoint(x: 75, y: 750), option: false)
         m.gridMouseUp(.zero, option: false)
-        #expect(m.panelState.unsent[it.event!.id]?.edited.start == m.math.date(on: day(10, 5), minutes: 900))
+        #expect(m.edits.unsent[it.event!.id]?.edited.start == m.math.date(on: day(10, 5), minutes: 900))
     }
 
     @Test func optionLeavesTheEventAndMakesACopy() throws {
