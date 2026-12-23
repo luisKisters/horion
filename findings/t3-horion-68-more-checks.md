@@ -9,3 +9,5 @@
 - 2026-12-23 | review | low | scripts | `onboarding` did not look at the calendar behind the card; `settings` could click the wrong "Calendars" | fixed: yes
 - 2026-12-23 | review | low | scripts | `month-scroll` needs a day with "+n more": a window that is much taller shows every event | fixed: no, the demo day has ten events and no Mac here is that tall
 - 2026-12-23 | health check | low | scripts | a macOS permission question stands over the grid on the MacBook Air; clicks under it are refused, so the checks use other days | fixed: no, only Luis may answer it
+- 2026-12-23 | health check | medium | scripts | the nightly check on GitHub was red on speed (week p95 34 to 49 ms on the shared machine), so it never got to the launch and the DMG | fixed: yes, GitHub prints the speed and does not judge it; the MacBook Air does
+- 2026-12-23 | missed by check | medium | time grid, month | `next` got slower tonight (month p95 16 to 27 ms on the MacBook Air): #97, #100 and a later merge; only the full verify.sh measures speed, and the pull requests ran --fast | fixed: no, HORION-72 works on it

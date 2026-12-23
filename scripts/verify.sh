@@ -89,12 +89,18 @@ if [ $FAST -eq 0 ]; then
   echo "signature ok"
 
   step "performance (week and month navigation p50/p95 with animations off, week with animations on, cold launch)"
-  ok=0
-  for attempt in 1 2 3; do
-    if HORION_PERF_STRICT=1 scripts/app.sh --perf | tee artifacts/perf.txt | tail -9 && [ "${PIPESTATUS[0]}" -eq 0 ]; then ok=1; break; fi
-    echo "perf attempt $attempt over budget, retrying"
-  done
-  [ $ok -eq 1 ] || { echo "performance budget missed"; exit 1; }
+  if [ -n "${HORION_SPEED_NOT_JUDGED:-}" ]; then      # only full-check.yml sets it
+    scripts/app.sh --perf | tee artifacts/perf.txt | tail -14
+    SPEED="; SPEED NOT JUDGED: a shared GitHub machine is too uneven, the numbers above are for reading only. Our own Macs judge the speed."
+    echo "${SPEED#; }"
+  else
+    ok=0
+    for attempt in 1 2 3; do
+      if HORION_PERF_STRICT=1 scripts/app.sh --perf | tee artifacts/perf.txt | tail -14 && [ "${PIPESTATUS[0]}" -eq 0 ]; then ok=1; break; fi
+      echo "perf attempt $attempt over budget, retrying"
+    done
+    [ $ok -eq 1 ] || { echo "performance budget missed"; exit 1; }
+  fi
 
   step "real app launch (demo mode)"
   "$BIN" --demo --print-launch
@@ -104,4 +110,4 @@ if [ $FAST -eq 0 ]; then
   ls -l dist/Horion.dmg
 fi
 
-step "verify passed"
+step "verify passed${SPEED:-}"
