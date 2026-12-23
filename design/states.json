@@ -42,6 +42,9 @@
     },
     "month-more": {},
     "day": {},
+    "three-days": {},
+    "nine-days": {},
+    "all-day-pull": {},
     "light-week": {
       "mockup": "week&theme=paper"
     },

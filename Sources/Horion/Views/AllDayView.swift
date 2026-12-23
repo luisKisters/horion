@@ -15,7 +15,7 @@ struct AllDayView: View {
     /// Lanes before "+N more": two lanes and the "+N more" row.
     static let shownLanes = 2
     static let maxRows = shownLanes + 1
-    /// The "all-day" label: line 20, 4 pt from the lane's top, 8 pt before the first day column.
+    /// The "all day" label: line 20, 4 pt from the lane's top, 8 pt before the first day column.
     static let labelLine: CGFloat = 20
     static let labelTop: CGFloat = 4
     static let labelInset: CGFloat = 8
@@ -45,7 +45,7 @@ struct AllDayView: View {
         HStack(spacing: 0) {
             VStack(alignment: .trailing, spacing: 2) {
                 // `.ad .g .lbl`: 11 / 400 text 3, line 20, right-aligned 8 pt before the first day, 4 pt from the top.
-                Text("all-day").font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg3)
+                Text("all day").font(.small).tracking(TypeTrack.small).foregroundStyle(Theme.fg3)
                     .frame(height: Self.labelLine).padding(.trailing, Self.labelInset)
                 if expanded || fold != nil {
                     Button { model.toggleAllDayExpanded() } label: {
@@ -70,10 +70,15 @@ struct AllDayView: View {
                 let content = LaneContent(dayWidth: dw, height: max(Self.contentHeight(rows: expanded ? all.laneCount : rows), geo.size.height), fold: fold,
                                           rows: rows, dark: dark)
                     .contentShape(Rectangle())
-                    .overlay(RightClickMenu { p in chip(at: p, dw).map(model.clickMenu) ?? model.emptyMenu(at: model.stripDay(atX: p.x, width: dw), allDay: true) })
+                    .overlay(RightClickMenu { p in (chip(at: p, dw)?.event).map(model.clickMenu) ?? model.emptyMenu(at: model.stripDay(atX: p.x, width: dw), allDay: true) })
                     .onContinuousHover { phase in
                         var over: Int?
                         if case .active(let p) = phase { over = more(at: p, dw) }
+                        if model.press == nil {
+                            var pulls = false
+                            if case .active(let p) = phase { pulls = chip(at: p, dw)?.edge != nil }
+                            (pulls ? NSCursor.resizeLeftRight : .arrow).set()
+                        }
                         if over != model.gridState.pointer.hoveredAllDayMore { model.gridState.pointer.hoveredAllDayMore = over }
                     }
                     .gesture(drag(dw).exclusively(before: SpatialTapGesture(count: 1).onEnded { tap($0.location, dw) }))
@@ -92,10 +97,14 @@ struct AllDayView: View {
 
     // MARK: Pointer
 
-    private func chip(at p: CGPoint, _ dw: CGFloat) -> CalendarEvent? {
+    /// The event at `p`, and its end when the pointer is on one that can be pulled.
+    private func chip(at p: CGPoint, _ dw: CGFloat) -> (event: CalendarEvent, edge: GridHit.Edge?)? {
         let s = model.stripAllDay, fold = model.allDayFold ?? .max
         let local = CGPoint(x: p.x - (Double(s.first) - model.gridScroll.x) * dw, y: p.y)
-        return s.layout.placements.last { $0.lane < fold && Self.chipRect($0, dw).contains(local) }.flatMap { s.events[$0.id] }
+        guard let p = s.layout.placements.last(where: { $0.lane < fold && Self.chipRect($0, dw).contains(local) }), let e = s.events[p.id] else { return nil }
+        let r = Self.chipRect(p, dw), zone = min(6, r.width / 4)
+        guard e.id != model.draftEventID, model.isWritable(e) else { return (e, nil) }
+        return (e, local.x > r.maxX - zone && !p.clippedRight ? .bottom : local.x < r.minX + zone && !p.clippedLeft ? .top : nil)
     }
 
     /// The column whose "+N more" is at `p`.
@@ -107,12 +116,12 @@ struct AllDayView: View {
     }
 
     private func tap(_ p: CGPoint, _ dw: CGFloat) {
-        if let e = chip(at: p, dw) { model.select(eventID: e.id, focusTitle: NSApp.currentEvent?.clickCount == 2) }
+        if let e = chip(at: p, dw)?.event { model.select(eventID: e.id, focusTitle: NSApp.currentEvent?.clickCount == 2) }
         else if more(at: p, dw) != nil { model.toggleAllDayExpanded() }
         else { model.createAllDay(on: model.stripDay(atX: p.x, width: dw)) }
     }
 
-    /// From an event: it moves to another day, or down into the grid where it gets a time. From a free spot: a new event over the days crossed.
+    /// From an event: it moves to another day, or down into the grid where it gets a time; from one of its ends: it gets longer or shorter. From a free spot: a new event over the days crossed.
     private func drag(_ dw: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .global).onChanged { v in
             let left = model.gridState.allDayFrame.minX
@@ -122,7 +131,7 @@ struct AllDayView: View {
                 let s = CGPoint(x: v.startLocation.x - left, y: v.startLocation.y - contentTop)
                 guard more(at: s, dw) == nil else { return }
                 dragAnchor = model.stripDay(atX: s.x, width: dw)
-                if let e = chip(at: s, dw) { carrying = true; model.laneDragBegan(id: e.id, at: grid(v.startLocation)) }
+                if let c = chip(at: s, dw) { carrying = true; model.laneDragBegan(id: c.event.id, at: grid(v.startLocation), edge: c.edge) }
                 else { model.dragAllDay(anchor: dragAnchor!, to: dragAnchor!, begin: true) }
             }
             if carrying { model.gridMouseDragged(grid(v.location)) }
@@ -135,14 +144,15 @@ struct AllDayView: View {
 
     /// `.ad .more`: the day's slot in the third row.
     static func moreRect(_ d: Int, _ fold: Int, _ dw: CGFloat) -> CGRect {
-        CGRect(x: CGFloat(d) * dw + 2, y: topPad + CGFloat(fold) * row, width: dw - 6, height: chip)
+        CGRect(x: CGFloat(d) * dw + left, y: topPad + CGFloat(fold) * row, width: dw - left - 4, height: chip)
     }
 
-    /// `.adi`: margin 0 4 0 2 inside its grid columns (a chip sits 1 pt left of the blocks below it, which start after the divider),
-    /// and it stops before the create strip of its last day, like a timed block (mockup-v19 round 2).
+    /// The left edge of a chip in its first day, the same as a block's in the grid.
+    static let left: CGFloat = 1 + GridGeometry.gapLeft
+    /// Left and right where the blocks below it are: it stops before the create strip of its last day (mockup-v19 round 2).
     static func chipRect(_ p: AllDayPlacement, _ dw: CGFloat) -> CGRect {
         let strip = CGFloat(GridGeometry.createStrip(Double(dw - 1)))
-        return CGRect(x: CGFloat(p.firstDay) * dw + 2, y: topPad + CGFloat(p.lane) * row, width: max(4, CGFloat(p.span) * dw - 6 - strip), height: chip)
+        return CGRect(x: CGFloat(p.firstDay) * dw + left, y: topPad + CGFloat(p.lane) * row, width: max(4, CGFloat(p.span) * dw - 1 - strip - GridGeometry.gapRight), height: chip)
     }
 }
 
@@ -157,7 +167,7 @@ private struct LaneContent: View {
 
     var body: some View {
         let rest = model.stripAllDay
-        let held = model.dragPreview.flatMap { $0.kind == .move ? $0.copies ? StripAllDay.copyID : $0.eventID : nil }
+        let held = model.dragPreview.flatMap { $0.kind != .create && ($0.allDay || $0.kind == .move) ? $0.copies ? StripAllDay.copyID : $0.eventID : nil }
         let s = held == nil ? rest : model.allDayLayout(rest.first..<(rest.first + rest.layout.dayCount), lanes: rest.layout.lanes, drag: model.dragPreview)
         let hidden = fold.map { s.layout.collapsed(maxLanes: $0).hiddenPerDay } ?? []
         let hovered = model.gridState.pointer.hoveredAllDayMore
@@ -209,15 +219,15 @@ private struct LaneGround: View {
     let dark: Bool
     var body: some View {
         let day = model.strip.day(at: column)
-        let today = model.math.isSameDay(day, model.now), first = model.math.day(day) == 1
+        let first = model.math.day(day) == 1
         Canvas { ctx, size in
             let ink = EventPainter.Ink.of(dark)
             ctx.withCGContext { cg in
-                DayTile.ground(cg, size: size, today: today, firstOfMonth: first, ink: ink)
+                DayTile.ground(cg, size: size, today: model.isTinted(day), firstOfMonth: first, ink: ink)
                 guard more > 0 else { return }
                 let r = AllDayView.moreRect(0, fold, width)
                 if hot { cg.addPath(EventPainter.roundedPath(r, Radius.small)); cg.setFillColor(ink.hover); cg.fillPath() }
-                EventPainter.text(cg, "+\(more) more", .more, x: r.minX + 10, top: r.minY, box: r.height, color: hot ? ink.fg : ink.fg2)
+                EventPainter.text(cg, "+\(more) more", .more, x: r.minX + EventPainter.textInset(width: r.width), top: r.minY, box: r.height, color: hot ? ink.fg : ink.fg2)
             }
         }
         .frame(width: width, height: height)

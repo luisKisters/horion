@@ -68,6 +68,7 @@ Change these in Settings → Shortcuts.
 | `J` | Next period |
 | `K` | Previous period |
 | `D` `W` `M` | Day, week, month |
+| `2` `9` | 2 to 9 days |
 | `.` | Go to date ("oct 12", "12.10.", "next friday", "w10") |
 | `⌘B` `` ` `` | Show or hide the column |
 

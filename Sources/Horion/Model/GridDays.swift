@@ -125,7 +125,7 @@ extension AppModel {
         var events: [String: CalendarEvent] = [:], items: [AllDayItem] = []
         for i in columns { for e in dayLayout(strip.day(at: i)).allDay where events[e.id] == nil { events[e.id] = e; items.append(allDayItem(e, from: columns.lowerBound)) } }
         if let p = drag, let id = p.eventID, let e = event(id: id) {
-            if !p.copies && p.kind == .move { items.removeAll { $0.id == id } }
+            if !p.copies && p.kind != .create { items.removeAll { $0.id == id } }
             if p.allDay {
                 var moved = dropped(e, p)
                 if p.copies { moved.id = StripAllDay.copyID }

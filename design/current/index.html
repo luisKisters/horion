@@ -450,7 +450,7 @@ function week(sel) {
     h += `<div class="dayh" style="left:${colX(d)}px;width:${COLW}px">${WD[d]} ${d === TODAY ? `<span class="tn">${DN[d]}</span>` : `<b>${DN[d]}</b>`}</div>`;
   }
   // all-day lane: two rows, then "+N more"
-  h += `<div class="adlab">all-day<div style="display:grid;place-items:center;margin-top:6px">${ic('updown', 14)}</div></div>`;
+  h += `<div class="adlab">all day<div style="display:grid;place-items:center;margin-top:6px">${ic('updown', 14)}</div></div>`;
   const ad = EVS.filter(e => e.allDay).sort((a, b) => b.span - a.span || a.d - b.d);
   const rows = [new Array(7).fill(null), new Array(7).fill(null)], hidden = new Array(7).fill(0);
   for (const e of ad) {
@@ -625,7 +625,7 @@ function menubarMenu() {
   const row = (when, e, extra = '', hov = false) => `<div class="mi" style="height:22px;padding:0 8px;gap:8px;${hov ? 'background:#3478F6;color:#fff' : ''}"><div style="width:3px;height:13px;border-radius:1.5px;background:${hov ? '#fff' : REC[THEME][hexOf(e)][3]}"></div><span style="width:44px;color:${hov ? '#fff' : 'var(--fg2)'}">${when}</span><span style="flex:1;white-space:nowrap;overflow:hidden">${esc(e.t)}</span>${extra}${ic('chevR', 10)}</div>`;
   let h = `<div class="pop" style="left:1063px;top:31px;width:240px;padding:5px;font-size:13px;line-height:16px;border-radius:10px">
     <div class="mh" style="font-size:13px;height:22px;padding:0 8px">Now <span style="margin-left:6px">35 min left</span></div>${row('14:45', EVS.find(e => e.id === 'g3'), '', true)}<div class="msep"></div><div class="mh" style="font-size:13px;height:22px;padding:0 8px;color:var(--fg2)">Today</div>`;
-  ['Alex away', 'Trip (maybe)', '[P1] Check the claim', '[P2] Call Kim'].forEach(t => { h += row('all-day', EVS.find(e => e.t === t)); });
+  ['Alex away', 'Trip (maybe)', '[P1] Check the claim', '[P2] Call Kim'].forEach(t => { h += row('all day', EVS.find(e => e.t === t)); });
   ev.filter(e => !e.allDay && e.s > NOW).sort((a, b) => a.s - b.s || (a.e - a.s) - (b.e - b.s)).forEach(e => {
     h += row(fmt(e.s), e, e.call ? `<span style="display:flex;gap:4px;align-items:center;background:#fff;color:#111;border-radius:6px;padding:0 6px;height:17px;margin-right:2px">${meetLogo(11)}Join</span>` : '');
   });

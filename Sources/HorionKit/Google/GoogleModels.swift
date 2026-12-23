@@ -11,6 +11,16 @@ public struct GDateTime: Codable, Hashable, Sendable {
     public var date: String?
     public var timeZone: String?
     public init(dateTime: String? = nil, date: String? = nil, timeZone: String? = nil) { self.dateTime = dateTime; self.date = date; self.timeZone = timeZone }
+
+    enum CodingKeys: String, CodingKey { case dateTime, date, timeZone }
+    /// The other kind is written as null: a patch keeps what it does not name, and an event cannot have a day and a time.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if dateTime != nil { try c.encodeNil(forKey: .date) } else if date != nil { try c.encodeNil(forKey: .dateTime) }
+        try c.encodeIfPresent(dateTime, forKey: .dateTime)
+        try c.encodeIfPresent(date, forKey: .date)
+        try c.encodeIfPresent(timeZone, forKey: .timeZone)
+    }
 }
 
 public struct GAttendee: Codable, Hashable, Sendable {

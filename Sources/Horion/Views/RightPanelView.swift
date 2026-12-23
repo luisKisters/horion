@@ -7,7 +7,9 @@ struct RightPanelView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let e = model.selectedEvent
+        // While it is dragged the event shows the time it would get; with ⌥ a copy moves and the event stays.
+        let held = model.dragPreview?.copies == false ? model.heldEvent : nil
+        let e = held?.id == model.selectedEventID ? held : model.selectedEvent
         let searching = model.columnSearching
         let key = e.map { "d:\($0.id)" } ?? (searching ? "search" : "agenda")
         VStack(spacing: 0) {

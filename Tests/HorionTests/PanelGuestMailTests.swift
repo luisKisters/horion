@@ -176,6 +176,19 @@ struct PanelGuestMailTests {
         #expect(m.overlay == .inviteGuests(d.id) && m.draft?.start == d.start && m.draft?.end == d.end)
     }
 
+    /// HORION-78: the drag used to go on behind the question, and the drop saved it.
+    @Test func aDragOfAnotherEventWaitsForTheQuestion() {
+        let m = makeModelV4()
+        m.gridGeometry = GridGeometry(dayWidth: 150, hourHeight: 46, dayCount: 7)
+        let d = draft(m), pe = m.layout.timed[2].first { $0.event.title == "Reading" }!, r = m.gridGeometry.rect(for: pe)
+        m.gridMouseDown(CGPoint(x: r.midX, y: r.midY))
+        m.gridMouseDragged(CGPoint(x: r.midX, y: r.midY + 92))
+        m.gridMouseDragged(CGPoint(x: r.midX, y: r.midY + 138))
+        #expect(m.overlay == .inviteGuests(d.id) && m.press == nil && m.dragPreview == nil)
+        m.gridMouseUp(.zero)
+        #expect(m.event(id: pe.event.id)?.start == pe.event.start)
+    }
+
     /// Settings opened over the question: the event comes back when Settings closes.
     @Test func theEventComesBackWhenTheQuestionWasReplaced() {
         let m = makeModelV4()

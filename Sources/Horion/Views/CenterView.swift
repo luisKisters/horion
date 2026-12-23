@@ -36,6 +36,7 @@ struct CenterView: View {
         }
         .background(Theme.sheet)
         .shade(.sheet)
+        .onGeometryChange(for: Double.self) { Double($0.size.width - Theme.gutterWidth) } action: { model.setGridWidth($0) }
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }
@@ -76,7 +77,7 @@ struct ToolbarView: View {
 struct PeriodButtons: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        let unit = model.viewMode.baseMode.title.lowercased()
+        let unit = model.viewMode.baseMode == model.viewMode ? model.viewMode.title.lowercased() : "\(model.dayCount) days"
         HStack(spacing: 2) {
             ChromeIconButton(icon: .left, small: true, help: "Previous \(unit)  K") { model.previous() }
             TodayButton()

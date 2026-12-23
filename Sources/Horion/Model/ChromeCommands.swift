@@ -49,7 +49,8 @@ extension CommandID {
     var icon: ChromeIcon.Name {
         switch self {
         case .newEvent: .plus
-        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth, .toggleWeekends: .cal
+        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth, .toggleWeekends,
+             .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .cal
         case .nextPeriod: .right
         case .previousPeriod: .left
         case .toggleRightColumn: .sideRight
@@ -212,6 +213,7 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
+        case .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: showDays(id.days)
         case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
         case .toggleWeekends: settings.hideWeekends.toggle()
@@ -248,7 +250,7 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
-        case .viewDays(let n): setMode(.custom(n))
+        case .viewDays(let n): showDays(n)
         case .toggleRightColumn: toggleRightColumn()
         case .menuBarCalendar: if !MenuBarControl.open() { showToast("Menu bar calendar: click the menu bar item") }
         case .mainWindow: NSApp.activate(ignoringOtherApps: true)
@@ -302,10 +304,14 @@ extension AppModel {
         return year ? "\(s) \(math.year(d))" : s
     }
 
-    /// Undo toast after a move or resize: "Moved to Thu 1 Oct, 13:00" or "Ends 14:00".
+    /// Undo toast after a move or resize: "Moved to Thu 1 Oct, 13:00", "Ends 14:00", "Ends Fri 2 Oct" or "Starts Wed 30 Sep".
     func undoToastText(old: CalendarEvent, new: CalendarEvent) -> String {
-        if old.start == new.start && old.end != new.end { return "Ends \(fmt.time(new.end))" }
-        return "Moved to \(chromeDay(new.start))" + (new.isAllDay ? "" : ", \(fmt.time(new.start))")
+        let days = new.isAllDay || RangeLayoutBuilder.isMultiDay(new, math: math)
+        if old.isAllDay == new.isAllDay {
+            if old.start == new.start && old.end != new.end { return "Ends \(days ? chromeDay(new.end.addingTimeInterval(-1)) : fmt.time(new.end))" }
+            if old.end == new.end && old.start != new.start && days { return "Starts \(chromeDay(new.start))" }
+        }
+        return "Moved to \(chromeDay(new.start))" + (new.isAllDay ? old.isAllDay ? "" : ", all day" : ", \(fmt.time(new.start))")
     }
 
     /// Opens the week of a mini-month week number.

@@ -305,7 +305,7 @@ struct ShortcutsSheet: View {
     }
     /// One string per row: alternatives separated by two spaces, each a whole shortcut (one cap).
     static let all: [(String, [(String, String)])] = [
-        ("Move around", [("T", "Today"), ("J", "Next period"), ("K", "Previous period"), ("D  W  M", "Day, week, month"),
+        ("Move around", [("T", "Today"), ("J", "Next period"), ("K", "Previous period"), ("D  W  M", "Day, week, month"), ("2  9", "2 to 9 days"),
                          (".", "Go to date"), ("\u{2318}B  `", "Show or hide the column")]),
         ("Events", [("C", "New event"), ("\u{21E5}  \u{21E7}\u{21E5}", "Select next, previous event"),
                     ("\u{2191}  \u{2193}  \u{2190}  \u{2192}", "Move the cursor"), ("\u{21E7}\u{2191}  \u{21E7}\u{2193}", "Longer, shorter cursor"),

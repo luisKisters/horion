@@ -268,7 +268,7 @@ final class AppModel {
         } else {
             // a hidden Saturday gives way to the Monday
             visibleStart = strip.day(at: strip.index(of: math.visibleStart(mode: viewMode, anchor: anchor, leftAligned: leftAligned)))
-            visibleDays = strip.days(from: strip.index(of: visibleStart), count: viewMode == .week ? strip.week : viewMode.dayCount)
+            visibleDays = strip.days(from: strip.index(of: visibleStart), count: viewMode == .week ? strip.week : daysShown)
             if dayCount != visibleDays.count { dayCount = visibleDays.count }
         }
         index.show(stripRange(from: stripColumn(of: visibleDays[0])))
