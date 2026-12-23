@@ -65,20 +65,20 @@ struct PanelDetailView: View {
                         .editorField(focused: focus == .title, editable: true)
                         .panelStop(.title)
                 } else {
-                    Text(e.title.isEmpty ? "(No title)" : e.title).lineLimit(5).truncationMode(.tail).help(e.title)
+                    Text(e.title.isEmpty ? "(No title)" : e.title).lineLimit(5).truncationMode(.tail).help(e.title).offset(y: -1)     // where the field draws it
                 }
             }
             .font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
             .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
             .padding(.vertical, (PanelMetrics.row - 20) / 2)      // the first line is level with the dot and the buttons
             HStack(spacing: 2) {
-                if let why = model.lockedReason(e) { PanelIcon(name: .lock).padding(.trailing, 4).help(why).accessibilityElement().accessibilityLabel(why) }
+                if let why = model.lockedReason(e) { PanelIcon(name: .lock).padding(.trailing, Space.xs).help(why).accessibilityElement().accessibilityLabel(why) }
                 if !model.panelMenuChoices(.more).isEmpty {
-                    PanelIconButton(icon: .more) { model.openPanelMenu(.more) }.help("More").accessibilityLabel("More")
+                    IconButton(icon: .more, name: "More") { model.openPanelMenu(.more) }
                         .panelStop(.more, radius: Radius.small, inset: 0)
                         .panelMenuAnchor(.more)
                 }
-                PanelIconButton(icon: .x) { model.closePanel() }.help("Close  esc").accessibilityLabel("Close")
+                IconButton(icon: .x, name: "Close  esc") { model.closePanel() }
             }
             .frame(height: PanelMetrics.row)
             .padding(.trailing, PanelMetrics.iconBleed)
@@ -146,31 +146,37 @@ struct PanelDetailView: View {
         let m = model.math
         let days = model.isMultiDay(e) ? m.daysBetween(e.start, e.end) : 1
         let dateText = days > 1 ? "\(PanelText.day(e.start, model.fmt)) \u{2013} \(PanelText.day(m.addDays(e.start, days - 1), model.fmt))" : PanelText.day(e.start, model.fmt)
-        return HStack(spacing: 0) {
+        // A 12-hour clock's times do not fit beside the date: they get a line of their own.
+        let two = !model.use24h && !e.isAllDay
+        let lines = two ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: 0))
+        return lines {
             PanelCommitField(name: "Date", value: dateText, editable: canEdit && days == 1, focusKey: .date, focus: $focus,
                              commit: { model.setSelectedDay($0) }, onReturn: submit,
                              onType: { model.fieldPickerTyped(.date, $0) }, resync: model.panelMenus.pickTick)
                 .panelStop(.date)
                 .panelMenuAnchor(.datePicker)
-            if !e.isAllDay {
-                time(e.start, .start, .startTime, canEdit: canEdit) { model.setSelectedStart($0); return true }.padding(.leading, 2)
-                Text("\u{2013}").foregroundStyle(Theme.fg3).offset(x: 2)     // the glyph sits left in its box
-                time(e.end, .end, .endTime, canEdit: canEdit) { model.setSelectedEnd($0) }
-            }
-            let length = Text(e.isAllDay ? (days > 1 ? "\(days) days" : "All day") : PanelText.editorDuration(e.durationMinutes))
-                .font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize()
-            if canEdit {
-                Button { model.panelMenus.stop = .allDay; model.openAllDayPicker() } label: {
-                    length.frame(height: 20).contentShape(Rectangle())
-                        .editorField(focused: false, editable: true, held: model.panelMenus.open == .datePicker && model.panelMenus.stop == .allDay)
+            HStack(spacing: 0) {
+                if !e.isAllDay {
+                    time(e.start, .start, .startTime, canEdit: canEdit) { model.setSelectedStart($0); return true }.padding(.leading, two ? -Space.s : 2)
+                    Text("\u{2013}").foregroundStyle(Theme.fg3).offset(x: canEdit ? 2 : 0)     // a field draws its text 2 to the right
+                    time(e.end, .end, .endTime, canEdit: canEdit) { model.setSelectedEnd($0) }
                 }
-                .buttonStyle(.plain).help("All day").padding(.leading, 10)
-            } else {
-                length.padding(.leading, 10)
+                let length = Text(e.isAllDay ? (days > 1 ? "\(days) days" : "All day") : PanelText.editorDuration(e.durationMinutes))
+                    .font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize()
+                if canEdit {
+                    Button { model.panelMenus.stop = .allDay; model.openAllDayPicker() } label: {
+                        length.frame(height: 20).contentShape(Rectangle())
+                            .editorField(focused: false, editable: true, held: model.panelMenus.open == .datePicker && model.panelMenus.stop == .allDay)
+                    }
+                    .buttonStyle(.plain).help("All day").padding(.leading, 6)
+                } else {
+                    length.padding(.leading, 6)
+                }
             }
+            .frame(height: 20)
         }
         .fixedSize()
-        .frame(height: 20)
+        .frame(height: two ? 40 + Space.s : 20)
     }
 
     private func time(_ d: Date, _ f: PanelFocus, _ menu: PanelMenu, canEdit: Bool, set: @escaping (Int) -> Bool) -> some View {

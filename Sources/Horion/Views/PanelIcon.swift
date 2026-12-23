@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The mockup's 16-unit stroke icons (app-views.js `I`), drawn from the same path data: 1.4 stroke, round caps and joins.
+/// The app's own icons, all of one set: a 16-unit box, 1.4 stroke, round caps and joins. 16 pt in headers and beside rows, 14 inside a row.
 struct PanelIcon: View {
     enum Name {
         case clock, repeats, pin, users, video, help, calendar, notes, trash, x, plus, lock, down
@@ -8,9 +8,11 @@ struct PanelIcon: View {
         case bell, reply, more, copy, history, check, link, contacts, open
         // v4 settings (accounts, contacts)
         case google, globe
+        // header, column, command menu
+        case left, right, sideRight, moon, search, undo, gear, keys, warn
     }
     let name: Name
-    var size: CGFloat?
+    var size: CGFloat = Dim.iconGlyphSmall
     var color: Color = Theme.fg3
 
     var body: some View {
@@ -19,15 +21,7 @@ struct PanelIcon: View {
             ctx.stroke(Self.path(name).applying(CGAffineTransform(scaleX: k, y: k)), with: .color(color),
                        style: StrokeStyle(lineWidth: 1.4 * k, lineCap: .round, lineJoin: .round))
         }
-        .frame(width: size ?? Self.design(name), height: size ?? Self.design(name))
-    }
-
-    /// The size the icon is drawn at in the mockup.
-    static func design(_ n: Name) -> CGFloat {
-        switch n {
-        case .x, .plus, .lock, .down: 12
-        default: 14
-        }
+        .frame(width: size, height: size)
     }
 
     nonisolated(unsafe) private static var cache: [Name: Path] = [:]
@@ -62,6 +56,15 @@ struct PanelIcon: View {
             svg(&p, "M4.7 9.3a3.6 3.6 0 0 1 0-2.6V5.1h-2a6 6 0 0 0 0 5.8Z")
             svg(&p, "M8 4.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 2.7 5.1l2 1.6A3.5 3.5 0 0 1 8 4.4Z")
         case .globe: circle(&p, 8, 8, 6); svg(&p, "M2 8h12M8 2c1.8 2 2.5 4 2.5 6S9.8 12 8 14c-1.8-2-2.5-4-2.5-6S6.2 4 8 2Z")
+        case .left: svg(&p, "M10 3.5 5.5 8l4.5 4.5")
+        case .right: svg(&p, "M6 3.5 10.5 8 6 12.5")
+        case .sideRight: p.addRoundedRect(in: CGRect(x: 2, y: 3, width: 12, height: 10), cornerSize: CGSize(width: 2, height: 2)); svg(&p, "M10 3v10")
+        case .moon: svg(&p, "M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z")
+        case .search: circle(&p, 7, 7, 4.5); svg(&p, "M10.5 10.5 14 14")
+        case .undo: svg(&p, "M13 3v4a2 2 0 0 1-2 2H3.4M6 6.2 3.2 9 6 11.8")
+        case .gear: circle(&p, 8, 8, 2.1); svg(&p, "M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.15 1.15M11.25 11.25l1.15 1.15M12.4 3.6l-1.15 1.15M4.75 11.25 3.6 12.4")
+        case .keys: p.addRoundedRect(in: CGRect(x: 1.6, y: 4, width: 12.8, height: 8), cornerSize: CGSize(width: 2, height: 2)); svg(&p, "M4.4 6.8h.01M7 6.8h.01M9.6 6.8h.01M11.8 6.8h.01M5 9.4h6")
+        case .warn: svg(&p, "M8 2.4 14.2 13.2H1.8ZM8 6.4v3.2M8 11.4h.01")
         case .open: svg(&p, "M6.6 3.4H4.4A1.4 1.4 0 0 0 3 4.8v6.8A1.4 1.4 0 0 0 4.4 13h6.8a1.4 1.4 0 0 0 1.4-1.4V9.4M9.4 3H13v3.6M13 3 7.8 8.2")
         }
         cache[n] = p

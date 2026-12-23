@@ -1,0 +1,18 @@
+- 2026-12-23 | review | medium | 12-hour clock | Start times were cut in the column, the month's day list and the menu bar menu; the time now ran out of its gutter; the times of an open event ran past the panel's edge | fixed: yes, one column width (`Fmt.timeColumn`), short times in the gutter, a line of their own in the panel; test `everyTimeFitsItsColumn`
+- 2026-12-23 | missed by check | medium | 12-hour clock | The faults above: no picture was ever taken with a 12-hour clock | fixed: yes, `--snapshot <state>~12h`
+- 2026-12-23 | review | medium | toast | A long title made the toast wider than the window: Undo and Close were outside | fixed: yes, at most 480 wide, the title loses its middle; picture `toast-long`
+- 2026-12-23 | review | medium | look | "Increase contrast" of macOS changed nothing | fixed: yes; test `increaseContrastMakesTextAndEdgesStronger`, picture `<state>~contrast`
+- 2026-12-23 | review | medium | event panel | The keyboard's place was a grey ring in text fields and a blue one elsewhere, in five sizes; around a row it touched the text | fixed: yes, one `focusRing`
+- 2026-12-23 | review | medium | event panel | The calendar menu named accounts without their domain: two accounts were both "sam" | fixed: yes, the full address as in Settings
+- 2026-12-23 | review | low | icons | Two sets of icons with different line widths, and system symbols between them; three icon buttons, some without a name | fixed: yes, one set, one `IconButton` that needs a name
+- 2026-12-23 | review | low | menus | Text 8, 10 or 12 from the edge; headings in three styles; shortcuts as plain text in the "…" menu and as keycaps elsewhere | fixed: yes, `menuRow`, `PopSection`, keycaps
+- 2026-12-23 | review | low | buttons | Join, Undo, Open Settings, the sign-in buttons and the shortcut fields were drawn by hand | fixed: yes, all are `HButton` or its face
+- 2026-12-23 | review | low | search | The chosen result had another grey than every other chosen row; the clear button was a filled system symbol | fixed: yes
+- 2026-12-23 | review | low | wording | "1 h 15" in the end list, "1 h 15 min" everywhere else | fixed: yes
+- 2026-12-23 | review | low | week view, month | "+2 more" was brighter in the week than in the month | fixed: yes
+- 2026-12-23 | review | low | event panel | Read-only events: the title 1 pt lower, the dash between the times off centre | fixed: yes
+- 2026-12-23 | review | medium | time grid, 12-hour clock | The range in an event block was cut between 84 and 122 wide | fixed: yes, there only the start shows; test `everyTimeFitsItsColumn`
+- 2026-12-23 | review | low | look | Turning "Increase contrast" on moved the grid, and a window opened later kept the old contrast | fixed: yes; not tried with the real switch
+- 2026-12-23 | review | low | settings | A shortcut with Return was a thin squiggle without its keycap | fixed: yes, the keycap is back
+- 2026-12-23 | review | low | event panel | "Wed 30 Sep 12:30 – 13:30 1 h 30 min" ran 5 pt into the margin | fixed: yes
+- 2026-12-23 | review | low | look | "Increase contrast": text typed but not saved in a time, date or link field is lost when the setting changes | fixed: no, it happens once at the change

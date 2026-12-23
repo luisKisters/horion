@@ -89,7 +89,7 @@ enum EventPainter {
         /// Where a month begins.
         let monthLine: CGColor
         private init(_ t: InkRGB) {
-            bg = t.sheet.cg; bg3 = t.hairStrong.cg
+            bg = t.sheet.cg; bg3 = t.chip.cg
             fg = t.fg.cg; fg2 = t.fg2.cg; fg3 = t.fg3.cg; hourLabel = fg2
             hair = t.hair.cg; hourLine = hair; todayTint = t.todayTint.cg
             hover = t.hover.cg; live = t.live.cg; onLive = t.onLive.cg
@@ -98,9 +98,9 @@ enum EventPainter {
             actWash = fg.copy(alpha: 0.09) ?? fg
             ring = fg.copy(alpha: 0.82) ?? fg
         }
-        private static let darkInk = Ink(.dark)
-        private static let lightInk = Ink(.light)
-        static func of(_ dark: Bool) -> Ink { dark ? darkInk : lightInk }
+        private static let darkInk = Ink(.of(true, strong: false)), lightInk = Ink(.of(false, strong: false))
+        private static let darkStrong = Ink(.of(true, strong: true)), lightStrong = Ink(.of(false, strong: true))
+        static func of(_ dark: Bool) -> Ink { InkRGB.strongContrast ? (dark ? darkStrong : lightStrong) : dark ? darkInk : lightInk }
     }
 
     /// The 135 degree hatch of a maybe block (5 pt on, 5 pt off, over the fill):
@@ -138,8 +138,8 @@ enum EventPainter {
     }
 
     /// The text plan of a placed block as it is drawn; `r` is its `textRect`.
-    static func plan(_ p: PlacedEvent, rect r: CGRect, style: EventStyle) -> BlockTextPlan {
-        BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort, continuesFromPrevious: p.continuesFromPrevious)
+    static func plan(_ p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt) -> BlockTextPlan {
+        BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort, continuesFromPrevious: p.continuesFromPrevious, use24h: fmt.use24h)
     }
 
     /// Space left and right of the text inside a block.
@@ -148,7 +148,7 @@ enum EventPainter {
     @MainActor
     static func draw(_ cg: CGContext, event p: PlacedEvent, rect r: CGRect, style: EventStyle, fmt: Fmt) {
         let t = textRect(p, rect: r, style: style)
-        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, plan: plan(p, rect: t, style: style), textIn: t)
+        draw(cg, event: p.event, start: p.startMinute, end: p.endMinute, rect: r, style: style, fmt: fmt, plan: plan(p, rect: t, style: style, fmt: fmt), textIn: t)
     }
 
     /// One event block: its fill (solid when selected), title and time as `BlockText.plan` lays them out. A block that lies on
@@ -160,7 +160,7 @@ enum EventPainter {
         let radius = Radius.event
         let shape = roundedPath(r, radius)
         let c = style.colors
-        let plan = plan ?? BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort)
+        let plan = plan ?? BlockText.plan(height: Double(r.height), width: Double(r.width), isShort: style.isShort, use24h: fmt.use24h)
         cg.saveGState()
         defer { cg.restoreGState() }
 

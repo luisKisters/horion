@@ -102,6 +102,13 @@ enum TextCache {
         if let t = times[k] { return t }
         let t = fmt.time(minutes: minutes); times[k] = t; return t
     }
+    private static var gutters: [Int: String] = [:]
+    /// A time in the hour gutter (`Fmt.gutter`).
+    static func gutter(_ fmt: Fmt, minutes: Int) -> String {
+        let k = minutes * 2 + (fmt.use24h ? 1 : 0)
+        if let t = gutters[k] { return t }
+        let t = fmt.gutter(minutes: minutes); gutters[k] = t; return t
+    }
     /// Truncated lines are cached per (text, kind, whole-point width): creating them per frame was the biggest grid cost.
     static func truncated(_ text: String, _ kind: Kind, width: CGFloat) -> CTLine? {
         let key = Key(text: text + "\u{1}\(Int(width.rounded(.down)))", kind: kind.rawValue)

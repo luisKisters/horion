@@ -45,22 +45,6 @@ struct OverlayHost: View {
     }
 }
 
-/// Floating surface (menus, dialogs): raised, radius 12, a 0.5 pt edge, the big shadow.
-private struct SurfaceStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
-            .clipShape(RoundedRectangle(cornerRadius: Radius.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
-            .popShadow()
-            .shade(.raised)
-    }
-}
-
-extension View {
-    func surface() -> some View { modifier(SurfaceStyle()) }
-}
-
 // MARK: Undo toast
 
 /// Bottom centre of the grid column.
@@ -75,42 +59,25 @@ struct ToastHost: View {
             // when it appears or goes.
             if let t = model.toast, !(yieldsToSheet && sheetOpen) { ToastView(toast: t).transition(.toast) }
         }
-        .padding(.bottom, 20)
+        .frame(maxWidth: 480)
+        .padding(.horizontal, Space.l).padding(.bottom, Space.l)
         .animation(Motion.spring, value: model.toast != nil)
     }
 }
 
-/// 40 pt high: message, "Undo ⌘Z" when it can be undone, ×.
+/// 40 pt high: message, "Undo ⌘Z" when it can be undone, ×. A long title loses its middle, so that the buttons stay in sight.
 struct ToastView: View {
     @Environment(AppModel.self) private var model
     let toast: AppModel.ToastState
-    @State private var hoverUndo = false
     var body: some View {
-        HStack(spacing: Space.s) {
-            Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
-            if let c = toast.series { HButton(title: "Change all", kind: .ghost) { model.dismissToast(); model.changeSeries(c) } }
-            if toast.undo {
-                Button { model.dismissToast(); model.undo() } label: {
-                    HStack(spacing: 7) {
-                        Text("Undo").font(.textSemibold).foregroundStyle(Theme.fg)
-                        Keycaps(keys: ["\u{2318}", "Z"])
-                    }
-                    .padding(.leading, Space.s).padding(.trailing, 6).frame(height: Dim.button)
-                    .background(RoundedRectangle(cornerRadius: Radius.control).fill(hoverUndo ? Theme.hoverPop : .clear))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle(scale: 0.97))
-                .onHover { hoverUndo = $0 }
-                .animation(Motion.fast, value: hoverUndo)
-            }
-            IconButton(name: "xmark", small: true, color: Theme.fg3) { model.dismissToast() }
+        HStack(spacing: Space.xs) {
+            Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle).padding(.trailing, Space.s)
+            if let c = toast.series { HButton(title: "Change all") { model.dismissToast(); model.changeSeries(c) }.fixedSize() }
+            if toast.undo { HButton(title: "Undo", keys: ["\u{2318}", "Z"]) { model.dismissToast(); model.undo() }.fixedSize() }
+            IconButton(icon: .x, name: "Close") { model.dismissToast() }
         }
-        .padding(.leading, Space.l).padding(.trailing, Space.s).frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
-        .popShadow()
-        .shade(.raised)
-        .fixedSize()
+        .padding(.leading, Space.l).padding(.trailing, 6).frame(height: 40)
+        .surface()
     }
 }
 
@@ -127,7 +94,7 @@ struct CommandMenu: View {
         let idx = min(model.chromeState.paletteIndex, max(0, rows.count - 1))
         VStack(spacing: 0) {
             HStack(spacing: Space.m) {
-                ChromeIcon(name: .search)
+                PanelIcon(name: .search, size: Dim.iconGlyph)
                 if let crumb = Self.crumb(mode) {
                     Text(crumb).font(.textMedium).foregroundStyle(Theme.fg)
                         .padding(.horizontal, 8).frame(height: 22)
@@ -137,6 +104,7 @@ struct CommandMenu: View {
                           prompt: Text(Self.placeholder(mode)).foregroundStyle(Theme.fg3))
                     .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).tint(Theme.fg)
                     .focused($focused)
+                    .background(FieldTakesKeyboard(tick: model.chromeState.keyWaitTick))
                     .onSubmit { model.runPaletteSelection() }
             }
             .padding(.horizontal, 16).frame(height: 50)
@@ -151,7 +119,7 @@ struct CommandMenu: View {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                                 if i == 0 || rows[i - 1].section != r.section {
                                     MicroLabel(text: r.section)
-                                        .padding(.horizontal, 10).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
+                                        .padding(.horizontal, Space.m).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
                                 }
                                 PaletteRowView(row: r, current: i == idx) { model.run(r) }
                                     .onContinuousHover { if case .active = $0, i != idx, KeyRouter.shared.mouseMoved { model.chromeState.paletteIndex = i } }
@@ -179,12 +147,6 @@ struct CommandMenu: View {
         .surface()
         .onAppear { focus() }
         .onChange(of: mode) { _, _ in focus() }
-        .onChange(of: model.chromeState.keyWaitTick) { _, _ in
-            // not while it fades out: then the wait is for the title or the search
-            guard model.overlay == .command else { return }
-            focused = false
-            after(0) { if model.overlay == .command { focus() } }
-        }
         .onChange(of: model.blurTick) { _, _ in focused = false }
     }
 
@@ -225,7 +187,7 @@ struct Hint: View {
     let text: String
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 3) { ForEach(keys, id: \.self) { Keycap(text: $0) } }
+            HStack(spacing: Space.xs) { ForEach(keys, id: \.self) { Keycap(text: $0) } }
             Text(text).font(.small).foregroundStyle(Theme.fg3)
         }
     }
@@ -240,7 +202,7 @@ struct PaletteRowView: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
-                ChromeIcon(name: row.icon, color: row.colorHex.map { Theme.calendarMark($0) } ?? Theme.fg3).frame(width: 16)
+                PanelIcon(name: row.icon, size: Dim.iconGlyph, color: row.colorHex.map { Theme.calendarMark($0) } ?? Theme.fg3)
                 Text(row.title + (row.more ? "\u{2026}" : "")).font(.text).foregroundStyle(row.past ? Theme.fg2 : Theme.fg)
                     .lineLimit(1).truncationMode(.tail)
                 if let sub = row.sub { Text(sub).font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
@@ -267,11 +229,11 @@ struct PaletteEmpty: View {
         case .meet: ("Nobody by that name", "Only people from your accounts can be overlaid.")
         case .all: ("Nothing matches", "Try a command, an event title, or a date like \u{201C}12 oct\u{201D}.")
         }
-        VStack(spacing: 5) {
+        VStack(spacing: Space.xs) {
             Text(title).font(.textSemibold).foregroundStyle(Theme.fg)
             Text(line).font(.text).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).frame(maxWidth: 340)
         }
-        .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 34)
+        .padding(.horizontal, Space.xl).padding(.vertical, 32)
         .frame(maxWidth: .infinity)
     }
 }
@@ -291,7 +253,7 @@ struct SheetFrame<Content: View>: View {
                 Text(title).font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg).lineLimit(1)
                 Spacer()
                 // the glyph, not its hover square, ends where the content ends
-                if closable { IconButton(name: "xmark", help: "Close  esc") { model.closeOverlay() }.padding(.trailing, -Space.s) }
+                if closable { IconButton(icon: .x, name: "Close  esc") { model.closeOverlay() }.padding(.trailing, -Space.s) }
             }
             .frame(height: Dim.iconButton)
             content
@@ -300,12 +262,6 @@ struct SheetFrame<Content: View>: View {
         .frame(width: width)
         .surface()
     }
-}
-
-/// Section label of a sheet.
-struct SheetLabel: View {
-    let text: String
-    var body: some View { MicroLabel(text: text) }
 }
 
 struct ShortcutsSheet: View {
@@ -330,13 +286,13 @@ struct ShortcutsSheet: View {
             HStack(alignment: .top, spacing: 32) {
                 ForEach(Self.groups(meetWith: model.store.canOverlayTeammates), id: \.0) { g in
                     VStack(alignment: .leading, spacing: 0) {
-                        SheetLabel(text: g.0).padding(.bottom, 6)
+                        MicroLabel(text: g.0).padding(.bottom, 6)
                         ForEach(g.1, id: \.1) { k, t in
-                            // `.sh__r`: the label takes the room, the caps (8 pt gap plus kbd's 3) keep their size
+                            // `.sh__r`: the label takes the room, the caps keep their size
                             HStack(spacing: 12) {
                                 Text(t).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                                HStack(spacing: 11) {
+                                HStack(spacing: Space.xs) {
                                     ForEach(Array(k.components(separatedBy: "  ").enumerated()), id: \.offset) { Keycap(text: $0.element) }
                                 }
                                 .fixedSize()

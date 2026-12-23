@@ -17,7 +17,7 @@ struct RightPanelView: View {
                 ColumnSearchField()
                 // Over the sheet the column covers the header's button.
                 if model.chromeState.narrow {
-                    ChromeIconButton(icon: .sideRight, rail: true, help: "Hide the column  \u{2318}B") { model.toggleRightColumn() }
+                    IconButton(icon: .sideRight, name: "Hide the column  \u{2318}B") { model.toggleRightColumn() }
                 }
             }
             .padding(.horizontal, ColumnDim.pad).padding(.bottom, ColumnDim.pad)
@@ -67,7 +67,6 @@ struct RightPanelView: View {
 enum ColumnDim {
     static let pad: CGFloat = 8
     static let content: CGFloat = pad + Space.s
-    static let timeColumn: CGFloat = 36
     static let gap: CGFloat = 8
 }
 

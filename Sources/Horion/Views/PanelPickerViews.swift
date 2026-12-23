@@ -54,10 +54,10 @@ struct PanelDatePicker: View {
                 (Text(verbatim: model.fmt.monthLong(month)).font(.textMedium).foregroundColor(Theme.fg)
                  + Text(verbatim: " " + String(math.year(month))).font(.textTab).foregroundColor(Theme.fg3))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                ChromeIconButton(icon: .left, small: true, help: "Previous month  \u{21DE}") { model.stepPickMonth(-1) }
-                ChromeIconButton(icon: .right, small: true, help: "Next month  \u{21DF}") { model.stepPickMonth(1) }
+                IconButton(icon: .left, name: "Previous month  \u{21DE}", small: true) { model.stepPickMonth(-1) }
+                IconButton(icon: .right, name: "Next month  \u{21DF}", small: true) { model.stepPickMonth(1) }
             }
-            .padding(.leading, 10).padding(.trailing, 2)
+            .padding(.leading, Space.s).padding(.trailing, 2)
             .frame(height: Dim.row)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
@@ -77,7 +77,7 @@ struct PanelDatePicker: View {
             PanelSwitch(label: "All day", isOn: model.selectedEvent?.isAllDay == true, focused: model.panelMenus.stop == .allDay) {
                 model.setSelectedAllDay(model.selectedEvent?.isAllDay != true)
             }
-            .padding(.horizontal, 10).frame(height: Dim.row)
+            .padding(.horizontal, Space.s).frame(height: Dim.row)
         }
     }
 }
@@ -98,8 +98,8 @@ struct PickerDay: View {
                 .font(today ? .smallTabSemibold : .smallTab)
                 .foregroundStyle(today ? Theme.onAct : (inMonth ? Theme.fg : Theme.fg3))
                 .frame(width: PanelDatePicker.cell.width - 4, height: PanelDatePicker.cell.height - 4)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? Theme.selected : (hover ? wash : Color.clear))))
-                .overlay { if cursor { RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Theme.focus, lineWidth: 2) } }
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? ShadeColors.of(.raised).selected : (hover ? wash : Color.clear))))
+                .focusRing(cursor, radius: Radius.small, inset: 0)
                 .frame(width: PanelDatePicker.cell.width, height: PanelDatePicker.cell.height)
                 .contentShape(Rectangle())
         }
@@ -120,15 +120,15 @@ struct PanelZoneList: View {
         let current = model.selectedEvent?.timeZoneID
         let hl = model.panelMenus.highlight
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                ChromeIcon(name: .search, size: 14)
+            HStack(spacing: Space.s) {
+                PanelIcon(name: .search)
                 Text(q.isEmpty ? "Type to search time zones" : q).foregroundStyle(q.isEmpty ? Theme.fg3 : Theme.fg).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).frame(height: Dim.row)
-            PopSep().padding(.top, -4)
+            .padding(.horizontal, Space.s).frame(height: Dim.row)
+            PopSep()
             if list.isEmpty {
-                PopSection(text: "No time zone matches \u{201C}\(q)\u{201D}").padding(.bottom, 4)
+                PopHint(text: "No time zone matches \u{201C}\(q)\u{201D}")
             }
             ScrollViewReader { p in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -188,19 +188,17 @@ struct CustomRepeatRow: View {
     let text: String
     let checked: Bool
     let highlighted: Bool
-    @Environment(\.hoverWash) private var wash
 
     var body: some View {
-        HStack(spacing: 10) {
-            PanelIcon(name: .check, size: 14, color: Theme.fg).opacity(checked ? 1 : 0).frame(width: 14)
+        HStack(spacing: Space.s) {
+            PanelIcon(name: .check, color: Theme.fg).opacity(checked ? 1 : 0)
             Text(text).font(.textTab).foregroundStyle(Theme.fg).lineLimit(1)
             Spacer(minLength: 0)
-            ChromeIconButton(icon: .left, small: true, help: "Less  \u{2190}") { model.stepCustomRepeat(key, by: -1) }
-            ChromeIconButton(icon: .right, small: true, help: "More  \u{2192}") { model.stepCustomRepeat(key, by: 1) }
+            IconButton(icon: .left, name: "Less  \u{2190}", small: true) { model.stepCustomRepeat(key, by: -1) }
+            IconButton(icon: .right, name: "More  \u{2192}", small: true) { model.stepCustomRepeat(key, by: 1) }
         }
-        .padding(.leading, 10).padding(.trailing, 3)
-        .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.inner).fill(highlighted ? wash : Color.clear))
+        .padding(.trailing, PanelMetrics.smallIconBleed)
+        .menuRow(highlighted)
         .onHover { if $0 { model.panelMenus.pointAt(key) } }
     }
 }

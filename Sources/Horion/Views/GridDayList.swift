@@ -125,10 +125,7 @@ struct GridDayListPopover: View {
         }
         .padding(Space.xs)
         .frame(width: Self.width, height: Self.height(rows: events.count), alignment: .top)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
-        .shade(.raised)
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
-        .popShadow()
+        .surface()
     }
 }
 
@@ -144,17 +141,14 @@ private struct GridDayListRow: View {
         Button { model.pickFromDayList(e.id) } label: {
             HStack(spacing: 8) {
                 Text(e.isAllDay ? "all day" : model.fmt.time(e.start)).font(.smallTab).foregroundStyle(Theme.fg2)
-                    .frame(width: 40, alignment: .leading)
+                    .lineLimit(1).frame(width: model.fmt.timeColumn, alignment: .leading)
                 Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
                 Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past || e.myReply == .declined ? Theme.fg3 : Theme.fg)
                     .strikethrough(e.myReply == .declined, color: Theme.fg3)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.s)
-            .frame(height: GridDayListPopover.rowHeight)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(selected || hover ? Theme.hoverPop : .clear))
-            .contentShape(Rectangle())
+            .menuRow(selected || hover)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

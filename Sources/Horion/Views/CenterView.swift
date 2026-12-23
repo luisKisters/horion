@@ -58,13 +58,10 @@ struct ToolbarView: View {
             PeriodButtons()
             HStack(spacing: 2) {
                 if !open && model.syncNote == .behind {
-                    Button { model.rightColumnVisible = true; model.openCalendars() } label: {
-                        SFIcon(name: "exclamationmark.triangle", size: 12, color: Theme.fg2).frame(width: Dim.iconButton, height: Dim.iconButton).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).help("A calendar account is not up to date")
+                    IconButton(icon: .warn, name: "A calendar account is not up to date") { model.rightColumnVisible = true; model.openCalendars() }
                 }
-                if !open { ChromeIconButton(icon: .search, help: "Search events  /") { model.focusColumnSearch() } }
-                ChromeIconButton(icon: .sideRight, help: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
+                if !open { IconButton(icon: .search, name: "Search events  /") { model.focusColumnSearch() } }
+                IconButton(icon: .sideRight, name: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
             }
         }
         .padding(.leading, model.chromeState.fullScreen ? ChromeDim.headerLeadingFullScreen : ChromeDim.headerLeading)
@@ -79,9 +76,9 @@ struct PeriodButtons: View {
     var body: some View {
         let unit = model.viewMode.baseMode == model.viewMode ? model.viewMode.title.lowercased() : "\(model.dayCount) days"
         HStack(spacing: 2) {
-            ChromeIconButton(icon: .left, small: true, help: "Previous \(unit)  K") { model.previous() }
+            IconButton(icon: .left, name: "Previous \(unit)  K", small: true) { model.previous() }
             TodayButton()
-            ChromeIconButton(icon: .right, small: true, help: "Next \(unit)  J") { model.next() }
+            IconButton(icon: .right, name: "Next \(unit)  J", small: true) { model.next() }
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: Radius.control).fill(ShadeColors.of(.sheet).button))
@@ -151,7 +148,7 @@ struct MateChip: View {
                 }
                 .frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: Radius.swatch))
                 Text("with \(mate.name)").font(.textMedium).lineLimit(1)
-                SFIcon(name: "xmark", size: 9, color: Theme.fg3, weight: .medium)
+                PanelIcon(name: .x)
             }
             .buttonFace(.secondary, hot: hover)
         }

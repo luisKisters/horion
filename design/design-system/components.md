@@ -20,21 +20,25 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 |--|--|--|
 | primary | the key finish (`KeyFace`): nearly white in Dark, charcoal in Light, lit from above | one per place, always the rightmost |
 | secondary | a neutral fill one step above its surface; a 0.5 edge in Light only | the other choices |
-| ghost | text only, its surface's hover | Discard, icon buttons |
+| ghost | text only, its surface's hover | Discard |
 | danger | red `#C9372C`, white text | only to confirm a delete |
 
 28 high, 32 over the full width, corner 8, 12 left and right. Disabled: text `fg4`.
 
+A brand's mark stands before the words (`mark`: Google, a call's logo), 16 high. An icon button (`IconButton`) is 28 with a 16 icon, or 22 with 14 inside a row, and always has a name.
+
 ## Other controls
+- Focus: one blue ring of 2 (`focusRing`). 1 outside a button or switch; on the edge of a field, and of a row where its hover fill is.
 - Segmented control: 28 high, `track` with 2 padding, the chosen segment raised on it.
 - Switch: 26 × 16, `fg` when on, grey when off, no edge.
-- Keycap: 16 high, `track` fill, no edge; one cap per shortcut. On a primary button a 10 % tint of its label.
-- Field: 32 high, `raised`, corner 8.
+- Keycap: 16 high, `track` fill, no edge; one cap per shortcut, 4 apart. Every shortcut shown beside its action is one, also in menus. On a primary button a 10 % tint of its label.
+- Field: 32 high, `raised`, corner 8 (`card()`, as the column's cards).
 
 ## Floating surfaces (`.surface()`)
-`raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, bottom centre.
+`raised`, corner 12, a 0.5 edge, one shadow. A menu has 4 padding and rows of 28 with corner 8 and content 8 in (`menuRow`); only the command menu, a search with a big field, has rows of 32 and content 12 in. Its headings are section labels, an account is its full address. One row is highlighted at a time: the pointer moves the keyboard's row. Toast: 40 high, at most 480 wide, 16 above the bottom; a long title loses its middle.
 
 ## Event panel (`PanelDetailView`)
+- On a 12-hour clock the times stand on a line of their own under the date.
 - An event shows only the rows that hold a value. What is missing is one strip of 28 icon buttons under them; the word shows on hover or with the keyboard on it.
 - A new event names what is missing: a row each with icon and name in `fg3` (Video call, Place, Guests, Repeat, Notes), where the filled row will stand. No strip.
 - A title wraps, up to five lines. Notes show as text with their links, never HTML tags. A lock beside the title says why an event cannot be changed.

@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-import CoreGraphics
+import AppKit
 import HorionKit
 @testable import Horion
 
@@ -38,6 +38,37 @@ struct LookTests {
             check("primary button's keycap", b.mixed(with: t.onKey, 0.75), b.mixed(with: t.onKey, 0.1), 4.5, dark)
         }
         for b in [InkRGB.dangerFill, InkRGB.dangerHover] { check("Delete button", InkRGB.white, b, 4.5, dark) }
+    }
+
+    /// "Increase contrast" of macOS: secondary text 7:1, the edges of what is raised 3:1.
+    @Test(arguments: [true, false]) func increaseContrastMakesTextAndEdgesStronger(dark: Bool) {
+        let t = InkRGB.of(dark, strong: true), usual = InkRGB.of(dark, strong: false)
+        for (n, g) in [("window", t.window), ("sheet", t.sheet), ("raised", t.raised), ("group", t.group), ("selected", t.selected), ("chip", t.chip)] {
+            for f in [t.fg, t.fg2] { check("strong text on \(n)", f, g, 7, dark) }
+            if n != "chip" { check("strong text 3 on \(n)", t.fg3, g, 7, dark) }
+        }
+        for g in [t.window, t.sheet, t.raised] { check("strong edge", t.hairStrong, g, 3, dark) }
+        #expect(ColorMath.contrast(t.hair, t.sheet) > 1.4 * ColorMath.contrast(usual.hair, usual.sheet))
+    }
+
+    /// Every time of both clocks fits where it is drawn.
+    @Test(arguments: [true, false]) func everyTimeFitsItsColumn(use24h: Bool) {
+        let fmt = Fmt(math: DemoDataV4.math, use24h: use24h)
+        func width(_ s: String, _ size: CGFloat, _ weight: Int = 400) -> CGFloat {
+            NSAttributedString(string: s, attributes: [.font: Typeface.ctFont(size, weight: weight, tabular: true)]).size().width
+        }
+        for m in stride(from: 0, to: 1440, by: 5) {
+            #expect(width(fmt.time(minutes: m), 11) <= fmt.timeColumn)
+            #expect(width(fmt.time(minutes: m), 12) <= PanelMenuLayer.width(.startTime, use24h: use24h) - 2 * (Space.xs + Space.s))
+            // the now pill: 5 either side, 4 from the days
+            #expect(width(fmt.gutter(minutes: m), 11, 600) + 10 <= Dim.hourGutter - 4, "\(fmt.gutter(minutes: m))")
+        }
+        #expect(width("all day", 11) <= fmt.timeColumn)
+        // an event block shows its range only where all of it fits
+        for w in stride(from: 44.0, to: 200, by: 1) where BlockText.plan(height: 60, width: w, use24h: use24h).time == .range {
+            #expect(width(fmt.time(minutes: 630) + "\u{2013}" + fmt.time(minutes: 750), 11) <= w - 2 * BlockText.padX(width: w), "\(w)")
+        }
+        #expect(Fmt(math: DemoDataV4.math, use24h: false).gutter(minutes: 0) == "12 AM" && Fmt(math: DemoDataV4.math, use24h: false).gutter(minutes: 13 * 60 + 5) == "1:05")
     }
 
     @Test(arguments: [true, false]) func everyEventStateIsReadableInEveryHue(dark: Bool) {

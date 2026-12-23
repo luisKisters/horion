@@ -12,13 +12,12 @@ extension Color {
         self.init(.sRGB, red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255, opacity: 1)
     }
     /// Dynamic color following the effective appearance (dark first).
-    static func dyn(_ dark: Color, _ light: Color) -> Color {
-        Color(nsColor: NSColor(name: nil) { ap in
-            NSColor(ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
-        })
+    static func dyn(_ dark: Color, _ light: Color) -> Color { dyn { $0 ? dark : light } }
+    static func dyn(_ color: @escaping (_ dark: Bool) -> Color) -> Color {
+        Color(nsColor: NSColor(name: nil) { ap in NSColor(color(ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)) })
     }
-    /// One `InkRGB` role in both appearances.
-    static func ink(_ role: (InkRGB) -> RGB) -> Color { dyn(role(.dark).color, role(.light).color) }
+    /// One `InkRGB` role in both appearances, stronger under "Increase contrast".
+    static func ink(_ role: @escaping (InkRGB) -> RGB) -> Color { dyn { role(.of($0)).color } }
     /// One `InkRGB` role at an alpha (the alpha may differ per appearance).
     static func ink(_ role: (InkRGB) -> RGB, _ darkAlpha: Double, _ lightAlpha: Double) -> Color {
         dyn(role(.dark).color.opacity(darkAlpha), role(.light).color.opacity(lightAlpha))
@@ -32,7 +31,7 @@ struct InkRGB: Equatable {
     /// A group of rows on something raised.
     let group: RGB
     /// Text: 1 content, 2 times and secondary rows, 3 labels and placeholders. 4 is for disabled controls only.
-    let fg, fg2, fg3, fg4: RGB
+    var fg, fg2, fg3, fg4: RGB
     /// Hover on the sheet, on the window surface and on something raised.
     let hover, hoverWindow, hoverRaised: RGB
     /// The selected row, also the track of a segmented control or a switch. On something raised it needs its own step.
@@ -41,8 +40,10 @@ struct InkRGB: Equatable {
     let selectedHover: RGB
     /// The chosen segment.
     let thumb: RGB
-    /// Hour lines, and the stronger line: month seam, edges of raised surfaces, pills in the hour gutter.
-    let hair, hairStrong: RGB
+    /// Hour lines, and the stronger line: month seam, edges of raised surfaces.
+    var hair, hairStrong: RGB
+    /// A small filled pill or avatar with text 1 on it.
+    let chip: RGB
     /// Red, only for now. `onLive` is the text of the now pill.
     let live, onLive: RGB
     let focus: RGB
@@ -57,7 +58,7 @@ struct InkRGB: Equatable {
         fg: RGB(hex: "#EDEDED"), fg2: RGB(hex: "#B8B8B8"), fg3: RGB(hex: "#9A9A9A"), fg4: RGB(hex: "#5C5C60"),
         hover: RGB(hex: "#262629"), hoverWindow: RGB(hex: "#232326"), hoverRaised: RGB(hex: "#313135"),
         selected: RGB(hex: "#2D2D31"), selectedRaised: RGB(hex: "#313135"), selectedHover: RGB(hex: "#232326"), thumb: RGB(hex: "#434348"),
-        hair: RGB(hex: "#2A2A2D"), hairStrong: RGB(hex: "#3A3A3E"),
+        hair: RGB(hex: "#2A2A2D"), hairStrong: RGB(hex: "#3A3A3E"), chip: RGB(hex: "#3A3A3E"),
         live: RGB(hex: "#FF6B5F"), onLive: RGB(hex: "#141416"), focus: RGB(hex: "#6E9BF5"),
         ok: RGB(hex: "#6CC58A"), warn: RGB(hex: "#E5B44A"), danger: RGB(hex: "#FF7B72"),
         button: RGB(hex: "#2A2A2D"), buttonHover: RGB(hex: "#343438"), buttonRaised: RGB(hex: "#37373B"), buttonRaisedHover: RGB(hex: "#414146"),
@@ -68,13 +69,23 @@ struct InkRGB: Equatable {
         fg: RGB(hex: "#1A1A1A"), fg2: RGB(hex: "#555555"), fg3: RGB(hex: "#666666"), fg4: RGB(hex: "#B4B4B7"),
         hover: RGB(hex: "#F0F0F1"), hoverWindow: RGB(hex: "#EAEAEC"), hoverRaised: RGB(hex: "#F0F0F1"),
         selected: RGB(hex: "#E6E6E8"), selectedRaised: RGB(hex: "#E9E9EB"), selectedHover: RGB(hex: "#F2F2F3"), thumb: RGB(hex: "#FFFFFF"),
-        hair: RGB(hex: "#EBEBEC"), hairStrong: RGB(hex: "#D4D4D6"),
+        hair: RGB(hex: "#EBEBEC"), hairStrong: RGB(hex: "#D4D4D6"), chip: RGB(hex: "#D4D4D6"),
         live: RGB(hex: "#C9372C"), onLive: RGB(hex: "#FFFFFF"), focus: RGB(hex: "#2F6BDC"),
         ok: RGB(hex: "#2F7A4B"), warn: RGB(hex: "#8A5A00"), danger: RGB(hex: "#B4382D"),
         button: RGB(hex: "#FFFFFF"), buttonHover: RGB(hex: "#F4F4F5"), buttonRaised: RGB(hex: "#FFFFFF"), buttonRaisedHover: RGB(hex: "#F4F4F5"),
         keyTop: RGB(hex: "#363636"), keyBottom: RGB(hex: "#2A2A2A"), keyEdgeTop: RGB(hex: "#1C1C1C"), keyEdgeBottom: RGB(hex: "#0F0F0F"),
         keyHover: RGB(hex: "#444444"), onKey: RGB(hex: "#FFFFFF"))
-    static func of(_ dark: Bool) -> InkRGB { dark ? .dark : .light }
+    /// "Increase contrast" of macOS: stronger lines (edges 3:1) and secondary text (7:1). Everything else stays.
+    private static let darkStrong = dark.strong(fg2: "#DCDCDC", fg3: "#C8C8CA", hair: "#4C4C51", hairStrong: "#7E7E84")
+    private static let lightStrong = light.strong(fg2: "#333335", fg3: "#434346", hair: "#BBBBBF", hairStrong: "#7C7C81")
+    private func strong(fg2: String, fg3: String, hair: String, hairStrong: String) -> InkRGB {
+        var t = self
+        t.fg2 = RGB(hex: fg2); t.fg3 = RGB(hex: fg3); t.hair = RGB(hex: hair); t.hairStrong = RGB(hex: hairStrong)
+        return t
+    }
+    /// The setting as it is now. `RootView` keeps it up to date and draws everything again when it changes.
+    nonisolated(unsafe) static var strongContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    static func of(_ dark: Bool, strong: Bool = strongContrast) -> InkRGB { strong ? (dark ? darkStrong : lightStrong) : dark ? .dark : .light }
 
     /// Today's column: the sheet 4 % toward the text.
     var todayTint: RGB { sheet.mixed(with: fg, 0.04) }
@@ -113,8 +124,8 @@ enum Theme {
     static let sheet = Color.ink(\.sheet)
     /// Fields, buttons, cards, menus, dialogs, toasts.
     static let raised = Color.ink(\.raised)
-    /// The 0.5 pt edge of something raised: only Light needs one.
-    static let raisedEdge = Color.dyn(.clear, InkRGB.light.hairStrong.color)
+    /// The 0.5 pt edge of something raised: only Light needs one, and Dark under "Increase contrast".
+    static let raisedEdge = Color.dyn { $0 && !InkRGB.strongContrast ? .clear : InkRGB.of($0).hairStrong.color }
     /// The 0.5 pt edge of a floating surface (menu, dialog, toast).
     static let floatEdge = Color.ink(\.hairStrong)
 
@@ -145,7 +156,7 @@ enum Theme {
     static let hair = Color.ink(\.hair)
     static let hair2 = Color.ink(\.hairStrong)
     /// A small filled pill or avatar with text 1 on it.
-    static let chip = Color.ink(\.hairStrong)
+    static let chip = Color.ink(\.chip)
     static let scrim = Color.dyn(InkRGB.black.color.opacity(0.45), InkRGB.black.color.opacity(0.22))
     static let live = Color.ink(\.live)
     /// The 2 pt focus ring.
@@ -159,7 +170,6 @@ enum Theme {
     static let onAct = sheet
     /// The label of a primary button (`KeyFace`).
     static let onKey = Color.ink(\.onKey)
-
 
     static let gutterWidth: CGFloat = Dim.hourGutter
 }

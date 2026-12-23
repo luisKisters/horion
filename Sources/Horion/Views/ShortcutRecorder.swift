@@ -16,20 +16,14 @@ struct ShortcutRecorder: View {
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.xs) {
             if !shortcut.sameKeys(fallback) && !recording {
-                Button("Reset") { onChange(GlobalShortcut.reset(to: fallback, among: others)) }
-                    .buttonStyle(.plain).font(.small).foregroundStyle(Theme.fg3)
+                HButton(title: "Reset", kind: .ghost) { onChange(GlobalShortcut.reset(to: fallback, among: others)) }
             }
             Button { recording.toggle() } label: {
-                Group {
-                    if recording { Text("Type a shortcut").font(.small).foregroundStyle(Theme.fg2) }
-                    else { Keycap(text: shortcut.display).opacity(shortcut.on ? 1 : 0.5) }
-                }
-                .frame(minWidth: 110, minHeight: Dim.button)
-                .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover || recording ? ShadeColors.of(.raised).buttonHover : ShadeColors.of(.raised).button))
-                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(recording ? Theme.fg3 : Theme.raisedEdge, lineWidth: recording ? 1 : 0.5))
-                .contentShape(Rectangle())
+                Group { if recording { Text("Type a shortcut").font(.text) } else { Keycap(text: shortcut.display).opacity(shortcut.on ? 1 : 0.5) } }.frame(minWidth: 88)
+                    .buttonFace(.secondary, hot: hover)
+                    .focusRing(recording)
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }

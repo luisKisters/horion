@@ -92,13 +92,3 @@ public enum ShortcutResolver {
         }
     }
 }
-
-public enum AccountName {
-    /// The account as Settings and the calendar menu name it: the address without its domain ("sam@northwind.example" -> "sam").
-    /// A name that is not an address stays as it is.
-    public static func display(_ name: String) -> String {
-        let t = name.trimmingCharacters(in: .whitespaces)
-        guard let at = t.firstIndex(of: "@"), at != t.startIndex else { return t }
-        return String(t[..<at])
-    }
-}

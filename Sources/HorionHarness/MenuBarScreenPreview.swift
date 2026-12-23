@@ -26,6 +26,7 @@ private enum NativeMenu {
 /// The menu drawn from the same model and layout as the NSMenu (`MenuBarMenu.lines`), on the 900 pt preview screen.
 struct MenuBarMenuPreview: View {
     let menu: MenuBarMenuModel
+    var use24h = true
     /// Highlighted row (index into `menu.rows`).
     var highlight: Int?
     /// Half the 900 pt preview screen, as the real menu uses half of its screen.
@@ -50,12 +51,12 @@ struct MenuBarMenuPreview: View {
     var body: some View {
         let hlID = highlight.flatMap { menu.rows.indices.contains($0) ? menu.rows[$0].id : nil }
         let lines = lines
-        let width = MenuBarRowView.width(for: lines)
+        let width = MenuBarRowView.width(for: lines, use24h: use24h)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(lines.indices, id: \.self) { i in
                 switch lines[i] {
                 case .header(let t): MenuHeaderLine(text: t, countdown: i == 0 ? menu.focus?.text : nil)
-                case .row(let r): MenuEventRow(row: r, highlighted: r.id == hlID)
+                case .row(let r): MenuEventRow(row: r, highlighted: r.id == hlID, use24h: use24h)
                 case .fold(let t, let d, _): MenuFoldRow(title: t, detail: d)
                 case .separator: MenuSeparator()
                 }
@@ -132,6 +133,7 @@ private struct MenuSeparator: View {
 private struct MenuEventRow: View {
     let row: MenuBarMenuModel.Row
     let highlighted: Bool
+    let use24h: Bool
     var body: some View {
         let hl = highlighted
         HStack(spacing: 0) {
@@ -149,7 +151,7 @@ private struct MenuEventRow: View {
             .frame(width: Dim.dot, height: Dim.dot)
             .padding(.leading, MenuBarRowView.dotX)
             Text(row.start).font(NativeMenu.font).monospacedDigit().foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim)
-                .fixedSize().frame(width: MenuBarRowView.timeWidth, alignment: .leading)
+                .fixedSize().frame(width: MenuBarRowView.timeWidth(use24h), alignment: .leading)
                 .padding(.leading, MenuBarRowView.timeX - MenuBarRowView.dotX - Dim.dot)
             Text(row.title).font(NativeMenu.font).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: MenuBarRowView.maxTitle, alignment: .leading).fixedSize(horizontal: true, vertical: false)
@@ -252,6 +254,7 @@ struct MenuBarScreenPreview: View {
     let display: MenuBarDisplay
     let clock: String
     var backdrop: NSImage?
+    var use24h = true
     var highlight: Int?
     /// Row (index into `menu.rows`) whose menu is open.
     var submenu: [MenuBarSubItem]?
@@ -289,7 +292,7 @@ struct MenuBarScreenPreview: View {
         let right = x + menuWidth - 2
         let subX = right + submenuWidth < Self.size.width - 8 ? right : x - submenuWidth + 2
         return ZStack(alignment: .topLeading) {
-            MenuBarMenuPreview(menu: menu, highlight: highlight)
+            MenuBarMenuPreview(menu: menu, use24h: use24h, highlight: highlight)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { menuWidth = $0 }
                 .offset(x: x, y: Self.menuTop)
             if let submenu, let hl = highlight {
