@@ -83,7 +83,6 @@ final class EventIndex {
         if days.isEmpty { read([range] + [today].compactMap { $0 }) }
         need(pad(range, 7))
         fill()
-        drop()
     }
 
     /// The days "what is next" looks at.
@@ -226,12 +225,30 @@ final class EventIndex {
         if !lost.isEmpty { for day in days.values { for e in day.events where lost.contains(e.id) { byID[e.id] = e } } }
     }
 
-    /// Lets days go that are far from the view, from today and from a search.
-    private func drop() {
+    /// Lets days go that are far from the view, from today and from a search. Not part of `show`: it takes time that a jump needs.
+    func dropFar() {
         guard let v = view else { return }
         let keep = [pad(v, Self.far), today, searched].compactMap { $0 }
         let old = days.keys.filter { d in !keep.contains { $0.start <= d && d < $0.end } }
-        replace(Dictionary(uniqueKeysWithValues: old.map { ($0, nil) }))
+        guard !old.isEmpty else { return }
+        stamp += 1
+        // A month of a full calendar has 1500 events: one look at each. Only what goes on past its day can be on a day that stays.
+        var longer: [CalendarEvent] = []
+        for d in old {
+            let next = after(d)
+            stale.remove(d)
+            for e in days.removeValue(forKey: d)?.events ?? [] {
+                // an event that moved is known by its new day
+                guard let at = byID.index(forKey: e.id), case let known = byID[at].value, known.start == e.start else { continue }
+                byID.remove(at: at)
+                if known.start < d || known.end > next { longer.append(known) }
+            }
+        }
+        // as a day that stays has it: the day that goes may not know yet that it was deleted
+        for e in longer {
+            byID[e.id] = dayStarts(DateInterval(start: e.start, end: max(e.start, e.end))).lazy
+                .compactMap { self.days[$0]?.events.first { $0.id == e.id } }.first
+        }
     }
 
     // MARK: Days

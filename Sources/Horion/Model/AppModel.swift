@@ -261,8 +261,11 @@ final class AppModel {
         reloadCount += 1
         layoutGeneration += 1
         if !moved { dayGeneration += 1 }
-        let oldStrip = strip, month = viewMode == .month
-        strip = DayStrip(math: math, hidesWeekends: settings.hideWeekends && viewMode != .day && !month)
+        let month = viewMode == .month
+        // Only when it differs: every day on screen reads it.
+        let hides = settings.hideWeekends && viewMode != .day && !month
+        let otherDays = strip.hidesWeekends != hides || strip.math.calendar != math.calendar
+        if otherDays { strip = DayStrip(math: math, hidesWeekends: hides) }
         if month {
             showMonth(from: math.startOfWeek(leftAligned ? anchor : math.startOfMonth(anchor)))
         } else {
@@ -276,8 +279,8 @@ final class AppModel {
         layout = month ? .empty : gridLayout(periodLayout(visibleDays, keepingLanes: false))
         flatTimed = layout.timed.flatMap { $0 }
         if let p = edits.pendingEdit { patchLayout(p.event) }
-        showInMiniMonth()
-        syncStrip(jump: strip.hidesWeekends != oldStrip.hidesWeekends || strip.math.calendar != oldStrip.math.calendar || viewMode != stripMode)
+        if moved { followSoon() } else { showInMiniMonth() }
+        syncStrip(jump: otherDays || viewMode != stripMode)
         stripMode = viewMode
     }
 

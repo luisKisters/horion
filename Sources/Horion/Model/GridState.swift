@@ -75,8 +75,8 @@ final class GridPointer {
     @ObservationIgnored var dragPoint: CGPoint?
     /// -1 or 1 while something is held at the left or right edge.
     @ObservationIgnored var edge = 0
-    /// The mini month will follow the strip in a moment.
-    @ObservationIgnored var miniWaits = false
+    /// `AppModel.follow` will run in a moment.
+    @ObservationIgnored var followWaits = false
     @ObservationIgnored var edgeClock = false
 }
 

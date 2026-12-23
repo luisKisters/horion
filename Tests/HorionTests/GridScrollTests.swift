@@ -229,6 +229,18 @@ struct GridScrollTests {
         #expect(m.visibleStart == date(m, 9, 29))
     }
 
+    // MARK: Jumps
+
+    /// What a jump does not need at once comes a moment later, also when the jumps go on.
+    @Test(arguments: [ViewMode.week, .month]) func theMiniMonthFollowsAJump(mode: ViewMode) async throws {
+        let m = makeModel()
+        m.setMode(mode)
+        let mini = m.miniMonth, band = m.miniBand
+        for _ in 0..<6 { m.next() }
+        #expect(m.miniMonth == mini && m.miniBand == band)
+        try await waitOnMainLoop("the mini month followed") { m.miniMonth == m.math.startOfMonth(m.periodMonth) && m.miniBand != band }
+    }
+
     // MARK: Month view
 
     func month() -> AppModel { let m = model(); m.setMode(.month); return m }

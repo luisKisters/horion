@@ -80,7 +80,32 @@ struct EventIndexTests {
         #expect(s.background.dropFirst(reads).map(\.start) == [math.addDays(monday, 49)])
         // far away: the first days go
         i.show(week(20)); await s.settle()
+        #expect(i.isLoaded(monday), "not during the jump")
+        i.dropFar()
         #expect(!i.isLoaded(monday) && i.event(id: "now") == nil)
+    }
+
+    /// Its first days are let go, its last ones stay.
+    @Test func aLongEventStaysKnownWhileOneOfItsDaysDoes() async {
+        let (i, s) = await index([event("now", day: 1), event("term", day: 1, days: 60)])
+        i.show(week(18)); await s.settle()
+        i.dropFar()
+        #expect(!i.isLoaded(math.addDays(monday, 1)) && i.isLoaded(math.addDays(monday, 40)))
+        #expect(i.event(id: "now") == nil && i.event(id: "term") != nil)
+        i.show(week(40)); await s.settle()
+        i.dropFar()
+        #expect(i.event(id: "term") == nil)
+    }
+
+    /// Review of HORION-64: the far first days had not heard of the deletion yet, and brought the event back when they were let go.
+    @Test func aLongEventDeletedElsewhereDoesNotComeBack() async {
+        let (i, s) = await index([event("term", day: 1, days: 60)])
+        i.show(week(8)); await s.settle()
+        s.list = []
+        i.storeChanged(); await s.settle()
+        i.show(week(16)); await s.settle()
+        i.dropFar()
+        #expect(!i.isLoaded(math.addDays(monday, 1)) && i.event(id: "term") == nil)
     }
 
     @Test func anEventOverSeveralDaysIsOnEachAndOnceInARange() async {
@@ -201,6 +226,19 @@ struct EventIndexTests {
         try await waitOnMainLoop("the notices start a read") { s.background.count > reads + one }
         await s.settle()
         #expect(m.reloadCount == reloads + 1 && m.layout.timed[1].first?.event.title == "from the sync")
+    }
+
+    /// Review of HORION-64: the days far from the view are let go only after the view moved, or the event would be gone.
+    @Test func anEventMovedMonthsAwayStaysKnown() async throws {
+        let (m, s) = await model([event("a", day: 1)])
+        s.holds = true
+        var a = try #require(m.event(id: "a"))
+        a.start = math.addDays(a.start, 120); a.end = math.addDays(a.end, 120)
+        m.commit(a, span: .this, old: nil)
+        #expect(m.event(id: "a")?.start == a.start)
+        m.go(to: a.start)
+        #expect(m.flatTimed.map(\.event.id) == ["a"])
+        await s.settle()
     }
 
     /// Our own change is on the grid at once, before any background read has answered.

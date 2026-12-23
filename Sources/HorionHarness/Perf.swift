@@ -79,6 +79,7 @@ enum Perf {
         for _ in 0..<20 { nav(true) }; for _ in 0..<20 { nav(false) }
         print(String(format: "week navigation with animations on (x40): p50 %.1f ms, p95 %.1f ms", percentile(animated, 0.5), percentile(animated, 0.95)))
         times = weekTimes
+        let weekAfter = afterJump(model, w)
         let scrolls = PerfScroll.run(model, w)
         // Month view too.
         model.setMode(.month)
@@ -97,13 +98,33 @@ enum Perf {
         }
         print(String(format: "month navigation x40: p50 %.1f ms, p95 %.1f ms", percentile(mt, 0.5), percentile(mt, 0.95)))
         print(String(format: "  month breakdown p50: model %.1f ms, runloop/update %.1f ms, layout+draw %.1f ms", percentile(mModel, 0.5), percentile(mUpdate, 0.5), percentile(mDraw, 0.5)))
+        let monthAfter = afterJump(model, w)
         let monthScrolls = PerfScroll.run(model, w)
         // One frame at 60 Hz. The 8 GB MacBook Air (M1) needs longer for the same code: week p95 was 19.8 to 21.0 ms in 5 runs on
         // 23 Dec 2026, and `main` missed 16.7 there too. So a Mac with less than 10 GB gets 1.3 times as long, to still see a step back.
         let budget = ProcessInfo.processInfo.physicalMemory < 10_000_000_000 ? 16.7 * 1.3 : 16.7
-        let ok = percentile(times, 0.95) < budget && percentile(mt, 0.95) < budget && cold < 500 && scrolls && monthScrolls
+        let ok = percentile(times, 0.95) < budget && percentile(mt, 0.95) < budget && weekAfter < budget && monthAfter < budget && cold < 500 && scrolls && monthScrolls
         print(String(format: "PERF %@ (budget: p95 < %.1f ms per navigation, 8 ms per scroll frame, cold < 500 ms)", ok ? "OK" : "OVER BUDGET", budget))
         if ProcessInfo.processInfo.environment["HORION_PERF_STRICT"] != nil && !ok { return 1 }
         return 0
+    }
+
+    /// What follows a jump in a frame of its own (`AppModel.follow`): the mini month. It has the
+    /// same budget as the jump, so work cannot hide there.
+    static func afterJump(_ m: AppModel, _ w: OffscreenWindow) -> Double {
+        func frame() { RunLoop.main.run(until: Date()); w.host.layoutSubtreeIfNeeded(); w.host.display() }
+        var ms: [Double] = []
+        // No timer here: it would do the work before it is measured.
+        m.gridState.pointer.followWaits = true
+        defer { m.gridState.pointer.followWaits = false }
+        for i in 0..<20 {
+            if i < 10 { m.next() } else { m.previous() }
+            frame()
+            let t = CFAbsoluteTimeGetCurrent()
+            m.follow(); frame()
+            ms.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
+        }
+        print(String(format: "the frame after a jump (%@) x20: p50 %.1f ms, p95 %.1f ms", m.viewMode == .month ? "month" : "week", percentile(ms, 0.5), percentile(ms, 0.95)))
+        return percentile(ms, 0.95)
     }
 }
