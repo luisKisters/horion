@@ -418,6 +418,7 @@ extension GoogleStoreTests {
         s.deliver = GoogleStore.taskDeliver
         s.sync(); await s.idle()
         slow.close()
+        defer { slow.open() }
         s.sync()
         var e = try #require(event(s, "g1"))
         e.title = "Written during the sync"

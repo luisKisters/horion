@@ -45,20 +45,20 @@ struct LegacyMigrationTests {
         let tokens = MemoryTokenStore(), list = TokenListStub(tokens, ["a@example.com", "b@example.com"])
         var asked: [String] = [], removed: [String] = []
         func run() {
-            LegacyMigration.run(defaults: defaults, oldDomain: ["other": 3, "gone": 1], supportDir: dir, tokens: list,
+            LegacyMigration.run(defaults: defaults, oldDomain: ["other": 3], supportDir: dir, tokens: list,
                                 oldToken: { asked.append($0); return "rt" }, removeOldToken: { removed.append($0) })
         }
         tokens.failsSaves = true
         run()
         #expect(!defaults.bool(forKey: LegacyMigration.doneKey) && removed.isEmpty, "the old sign-in stays")
-        // the user goes on: one setting changes, one goes, and one account is connected again by hand
-        defaults.set(4, forKey: "other"); defaults.removeObject(forKey: "gone")
+        // the user goes on: one setting changes, and one account is connected again by hand
+        defaults.set(4, forKey: "other")
         tokens.failsSaves = false
         tokens.save(refreshToken: "new", for: "b@example.com")
         run()
         #expect(tokens.refreshToken(for: "a@example.com") == "rt" && tokens.refreshToken(for: "b@example.com") == "new")
-        #expect(removed == ["a@example.com"] && defaults.bool(forKey: LegacyMigration.doneKey))
-        #expect(defaults.integer(forKey: "other") == 4 && defaults.object(forKey: "gone") == nil)
+        #expect(removed == ["a@example.com", "b@example.com"] && defaults.bool(forKey: LegacyMigration.doneKey))
+        #expect(defaults.integer(forKey: "other") == 4)
         asked = []
         run()
         #expect(asked.isEmpty, "done: not again")

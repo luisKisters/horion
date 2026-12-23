@@ -1,5 +1,8 @@
 - 2026-12-23 | ticket | medium | settings | One setting that could not be read reset all settings, and the next change saved that | fixed: yes, only that one goes back to its default, with a test for each setting
-- 2026-12-23 | ticket | low | start | The move from Calendr counted as done also when a sign-in could not be saved | fixed: yes, it is tried again at the next start, and settings are copied once only, with a test
-- 2026-12-23 | ticket | low | start | When the Mac refuses to hand out the old sign-in, Horion cannot tell that from "there is none" and does not ask again | fixed: no, a question at each start would be worse; "Connect again" in Settings helps
+- 2026-12-23 | ticket | low | start | The move from Calendr counted as done also when a sign-in could not be saved | fixed: yes, it is tried again at the next start, with a test
+- 2026-12-23 | ticket | low | start | When the Mac refuses to hand out the old sign-in, Horion does not ask again at the next start | fixed: no, chosen so: a question at each start would be worse, and "Connect again" in Settings helps
 - 2026-12-23 | ticket | low | tests | Six waits in tests had no time limit, and no test could set the time between two clicks (HORION-27) | fixed: yes
 - 2026-12-23 | ticket | low | scripts | Three design checks from the audit are missing in `verify.sh`: `xRadius`, opacity on a colour, `.system(size` | fixed: no, left in HORION-44
+- 2026-12-23 | review | low | start | An account that was connected again by hand left its old sign-in in the Keychain for good | fixed: yes, with a test
+- 2026-12-23 | review | low | tests | A wait that ran out of time left a test gate shut, which could stop other tests | fixed: yes
+- 2026-12-23 | review | low | settings | The log does not say which setting could not be read | fixed: no, the log takes no free text
