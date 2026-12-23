@@ -36,7 +36,6 @@ struct HorionApp: App {
                 .environment(model)
                 .frame(minWidth: ChromeDim.minWindow.width, minHeight: ChromeDim.minWindow.height)
                 .background(WindowConfigurator(model: model))
-                .background(MainWindowOpener())
                 .onAppear {
                     guard launchOptions.printLaunch else { return }
                     // Two run-loop turns later the first frame has been laid out and committed.
@@ -82,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MenuBarHotKey.register(AppContext.model.settings)
             MeetingAlertPanel.shared = MeetingAlertPanel(model: AppContext.model)
             if launchOptions.demo { NSApp.activate(ignoringOtherApps: true) }
+            // macOS opens the windows of the last time: none, when Horion ended with its window closed. A turn later they are there.
+            if MainWindow.opens(at: NSAppleEventManager.shared().currentAppleEvent) {
+                DispatchQueue.main.async { if !NSApp.isHidden, MainWindow.window?.isVisible != true { MainWindow.show() } }
+            }
             look = NSApp.observe(\.effectiveAppearance, options: .initial) { _, _ in
                 MainActor.assumeIsolated { AppContext.model.systemIsLight = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
             }
@@ -192,7 +195,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
     var body: some Commands {
+        // The menus are made at every start, also without a window: from here on the Dock, the menu bar and the app key can open it.
+        let _ = MainWindow.openAction = { openWindow(id: "main") }
         CommandGroup(replacing: .appSettings) {
             Button("Settings\u{2026}") { model.handle(.settings) }.keyboardShortcut(",")
         }

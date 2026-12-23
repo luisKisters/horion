@@ -1,7 +1,7 @@
 """Runs the checks in scripts/ui/checks/. Started by scripts/ui-check.sh, which builds the app and waits for the screen."""
 import glob, importlib.util, os, signal, subprocess, sys, time
 import cua
-from horion import Failed, Horion, MAC, Skipped, TakenOver, TMP
+from horion import Failed, Horion, MAC, saved_frame, Skipped, TakenOver, TMP
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STAMP = os.path.join(TMP, "ui-last-input")
@@ -98,6 +98,7 @@ def main(args):
         print(e)
         return 3
     installed = installed_horion()
+    frame = saved_frame()
     try:
         quit_all(installed)
         others = subprocess.run(["pgrep", "-fl", "Horion.app/Contents/MacOS/Horion"], capture_output=True, text=True).stdout
@@ -119,6 +120,7 @@ def main(args):
         print("somebody took the mouse: stopped")
         return 4
     finally:
+        saved_frame(frame)
         if installed:
             subprocess.run(["open", "-g", "/Applications/Horion.app"])
 

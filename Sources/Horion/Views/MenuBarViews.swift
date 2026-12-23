@@ -4,12 +4,18 @@ import HorionKit
 
 @MainActor
 enum MainWindow {
-    /// Set by the main window's content: reopens it after it was closed.
+    /// Set by `AppCommands`: opens the window, also when it was closed or not there since the start.
     static var openAction: (() -> Void)?
     /// The calendar window: the `Window(id: "main")` scene's, which SwiftUI keeps (and reuses) after it closes.
     /// Found by its identifier: the old lookup wanted `canBecomeMain`, which a hidden or minimised window is not, so it
     /// opened a second window next to the hidden one.
     static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue == "main" } }
+
+    /// A start by a person shows the window. A start at login leaves it as it was, and Google's answer (a URL) opens none.
+    static func opens(at launch: NSAppleEventDescriptor?) -> Bool {
+        launch?.eventID != AEEventID(kAEGetURL)
+            && launch?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue != OSType(keyAELaunchedAsLogInItem)
+    }
 
     static func show() {
         NSApp.unhide(nil)
@@ -47,14 +53,6 @@ enum MainWindow {
     /// The app key: hides Horion when its window is in front, else brings it forward.
     static func toggle() {
         if isFront { NSApp.hide(nil) } else { show() }
-    }
-}
-
-/// Hands the main window's `openWindow` to `MainWindow`, so the menu bar can reopen a closed window.
-struct MainWindowOpener: View {
-    @Environment(\.openWindow) private var openWindow
-    var body: some View {
-        Color.clear.onAppear { MainWindow.openAction = { openWindow(id: "main") } }
     }
 }
 

@@ -58,6 +58,8 @@ class Spaces:
         return out
 
     def px(self, *points):
+        if not self.scale:      # measured by `ready`, which needs Horion in front
+            raise RuntimeError("another app keeps the front, and Cua Spaces cannot click before it is measured: try again later")
         return [round(p * self.scale) for p in points]
 
     def click(self, x, y, count=1, button="left", behind=False):
