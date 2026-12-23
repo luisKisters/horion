@@ -20,23 +20,32 @@ struct EventKitSeries {
         guard let cal = calendarID.flatMap({ store.calendar(withIdentifier: $0) }) else { return nil }
         let e = EKEvent(eventStore: store)
         e.calendar = cal
-        putBack(onto: e)
+        putBackWords(onto: e)
+        e.isAllDay = isAllDay; e.startDate = start; e.endDate = end; e.timeZone = timeZone
+        e.recurrenceRules = rules.compactMap { $0.copy() as? EKRecurrenceRule }
         return e
     }
 
-    /// Only what differs. `words`: not the time and the rule, as macOS does not tell what new ones do to days that were changed alone.
-    func putBack(onto e: EKEvent, words: Bool = false) {
+    /// Only the words, and only what differs: not the time and the rule, as macOS does not tell what new ones do to days changed alone.
+    func putBackWords(onto e: EKEvent) {
         if e.title != title { e.title = title }
         if e.location != location { e.location = location }
         if e.notes != notes { e.notes = notes }
         if e.url != url { e.url = url }
-        if !words, e.isAllDay != isAllDay || e.startDate != start || e.endDate != end || e.timeZone != timeZone {
-            e.isAllDay = isAllDay; e.startDate = start; e.endDate = end; e.timeZone = timeZone
-        }
         if e.availability != availability { e.availability = availability }
         if (e.alarms ?? []).map(\.relativeOffset) != alarms.map(\.relativeOffset) { e.alarms = alarms.compactMap { $0.copy() as? EKAlarm } }
-        if !words, (e.recurrenceRules ?? []).map(EventKitStore.convert) != rules.map(EventKitStore.convert) { e.recurrenceRules = rules.compactMap { $0.copy() as? EKRecurrenceRule } }
     }
+}
+
+/// What the main thread tells `writer` while a delete waits there: its undo came first, or the app quits.
+final class DeleteStops: @unchecked Sendable {
+    private let lock = NSLock()
+    private var undone: Set<UUID> = [], quits = false
+    func undo(_ token: UUID) { lock.withLock { _ = undone.insert(token) } }
+    func quit() { lock.withLock { quits = true } }
+    func isUndone(_ token: UUID) -> Bool { lock.withLock { undone.contains(token) } }
+    /// The question whether undo is sure is not worth its time any more.
+    func skipsCheck(_ token: UUID) -> Bool { lock.withLock { quits || undone.contains(token) } }
 }
 
 extension EventKitStore {
@@ -44,32 +53,51 @@ extension EventKitStore {
     /// when the series changes, so undo is offered only without them. `days`: from the first one to `end`.
     nonisolated static func isRegular(_ rule: Recurrence?, first: Date, days: [(start: Date, detached: Bool)], end: Date, math: CalendarMath) -> Bool {
         guard let rule, rule.isHeld, !days.contains(where: \.detached) else { return false }
-        return RepeatRules.starts(rule, first: first, through: end, math: math).filter { $0 < end } == days.map(\.start).sorted()
+        return RepeatRules.starts(rule, first: first, through: end, math: math, cap: 1500).filter { $0 < end } == days.map(\.start).sorted()
     }
 
-    /// Looks at the series from its first day to a year ahead. A series that is older than three years is not sure: macOS lists four
-    /// years at most. With guests it is not sure either: the calendar's server can write to them.
-    func isRegular(_ master: EKEvent) -> Bool {
-        guard let first = master.startDate, master.attendees?.isEmpty != false, first > Date() - 3 * 365 * 86400 else { return false }
+    /// Known without a list. With guests undo is not sure: the calendar's server can write to them. Nor is it for a series older than
+    /// three years: macOS lists four years at most.
+    nonisolated static func canBeRegular(_ master: EKEvent) -> Bool {
+        master.attendees?.isEmpty != false && master.startDate.map { $0 > Date() - 3 * 365 * 86400 } == true
+            && master.recurrenceRules?.first.map(convert)?.isHeld == true
+    }
+
+    /// Reads the series from its first day to a year ahead, up to four years of its calendar, a year at a time: never on the main thread.
+    /// `stop`: nobody needs the answer any more.
+    nonisolated static func isRegular(_ id: String, in store: EKEventStore, math: CalendarMath, stop: () -> Bool) -> Bool {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        guard let master = store.event(withIdentifier: id), canBeRegular(master), let first = master.startDate else { return false }
         let end = max(first, Date()) + 365 * 86400
-        let all = store.events(matching: store.predicateForEvents(withStart: first, end: end, calendars: master.calendar.map { [$0] }))
-            .filter { $0.calendarItemIdentifier == master.calendarItemIdentifier && $0.startDate >= first && $0.startDate < end }
-        return Self.isRegular(master.recurrenceRules?.first.map(Self.convert), first: first, days: all.map { ($0.startDate, $0.isDetached) }, end: end, math: math)
+        var days: [(start: Date, detached: Bool)] = [], from = first
+        while from < end {
+            if stop() { return false }
+            let to = min(from + 365 * 86400, end)
+            days += store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: master.calendar.map { [$0] }))
+                .filter { $0.calendarItemIdentifier == master.calendarItemIdentifier && $0.startDate >= from && $0.startDate < to }
+                .map { ($0.startDate, $0.isDetached) }
+            from = to
+        }
+        return isRegular(master.recurrenceRules?.first.map(convert), first: first, days: days, end: end, math: math)
     }
 
-    /// Before "All events" is written. Only words changed: the days on their own keep what they have, now and after the undo.
-    func remember(_ event: CalendarEvent, was: CalendarEvent, _ master: EKEvent) -> (id: UUID, master: String, before: EventKitSeries, words: Bool)? {
-        let words = was.start == event.start && was.end == event.end && was.isAllDay == event.isAllDay && was.recurrence == event.recurrence
-        guard was.calendarID == event.calendarID, words ? master.attendees?.isEmpty != false : isRegular(master), let id = master.eventIdentifier else { return nil }
-        return (UUID(), id, EventKitSeries(master), words)
+    /// A change to "All events" can be undone when only words changed: the days on their own keep what they have, now and after the undo.
+    /// For another time or rule the whole series would have to be read before the change.
+    nonisolated static func onlyWords(_ e: CalendarEvent, was: CalendarEvent) -> Bool {
+        (e.start, e.end, e.isAllDay, e.timeZoneID, e.calendarID) == (was.start, was.end, was.isAllDay, was.timeZoneID, was.calendarID) && e.recurrence == was.recurrence
     }
 
-    /// The same series gets its old values.
-    func putBack(_ c: (id: UUID, master: String, before: EventKitSeries, words: Bool)) -> Bool {
+    /// Before "All events" is written.
+    func remember(_ event: CalendarEvent, was: CalendarEvent, _ master: EKEvent) -> (id: UUID, master: String, before: EventKitSeries)? {
+        guard Self.onlyWords(event, was: was), master.attendees?.isEmpty != false, let id = master.eventIdentifier else { return nil }
+        return (UUID(), id, EventKitSeries(master))
+    }
+
+    /// The same series gets its old words.
+    func putBack(_ c: (id: UUID, master: String, before: EventKitSeries)) -> Bool {
         seriesChanges.removeAll { $0.id == c.id }
-        // a day can have been changed alone since, on another device
-        guard let master = store.event(withIdentifier: c.master), c.words || isRegular(master) else { return false }
-        c.before.putBack(onto: master, words: c.words)
+        guard let master = store.event(withIdentifier: c.master) else { return false }
+        c.before.putBackWords(onto: master)
         do { try Log.check(.store, "eventkit undo series", .id(c.master)) { try store.save(master, span: .futureEvents, commit: true) } } catch { store.reset(); return false }
         onChange?()
         return true

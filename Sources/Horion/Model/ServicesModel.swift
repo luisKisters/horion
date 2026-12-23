@@ -63,7 +63,10 @@ extension AppModel {
             if let self, self.onboarding != .signIn || self.services.google.connectProblem != m { self.showToast(m) }
         }
         g.onInsertFailed = { [weak self] e, temp in self?.restoreDraft(e, was: temp) }
-        if let ek = ((store as? CompositeStore)?.base ?? store) as? EventKitStore { ek.onError = { [weak self] m in self?.showToast(m) } }
+        if let ek = ((store as? CompositeStore)?.base ?? store) as? EventKitStore {
+            ek.onError = { [weak self] m in self?.showToast(m) }
+            ek.onNoUndo = { [weak self] change in self?.cannotUndo(change) }
+        }
         g.onPeople = { [weak self] p in self?.services.setGooglePeople(p) }
         // demo runs (fake Google server): every write shows the request it made, as a debug line
         if options.demo { g.onRequest = { [weak self] line in self?.showToast(line) } }

@@ -291,6 +291,9 @@ struct SeriesUndoTests {
         #expect(!sure(rule, days.dropLast() + [(days.last!.start, true)]), "a day was changed alone")
         var other = rule; other.original = ["RRULE:FREQ=WEEKLY;COUNT=3"]
         #expect(!sure(other, days) && !sure(nil, days))
+        // the longest list there is: every day for three years and one ahead
+        let far = math.addDays(first, 1460), daily = (0..<1460).map { (start: math.addDays(first, $0), detached: false) }
+        #expect(EventKitStore.isRegular(Recurrence(frequency: .daily), first: first, days: daily, end: far, math: math))
     }
 
     @Test func aSeriesOfThisMacGetsItsValuesBack() {
@@ -301,7 +304,50 @@ struct SeriesUndoTests {
         var e = was; e.title = "Hot yoga"; e.location = ""; e.start += 7200; e.end += 7200; e.recurrence = Recurrence(frequency: .daily)
         EventKitStore.apply(e, to: ek, was: was)
         #expect(ek.title == "Hot yoga" && ek.startDate == first + 7200)
-        before.putBack(onto: ek)
-        #expect(ek.title == "Yoga" && ek.location == "Hall" && ek.startDate == first && ek.recurrenceRules?.first?.frequency == .weekly && ek.recurrenceRules?.count == 1)
+        before.putBackWords(onto: ek)
+        #expect(ek.title == "Yoga" && ek.location == "Hall" && ek.startDate == first + 7200 && ek.recurrenceRules?.first?.frequency == .daily, "only the words")
+        #expect(!EventKitStore.onlyWords(e, was: was), "so another time or rule has no undo")
+        var words = was; words.title = "Hot yoga"; words.location = ""; words.reminders = [5]
+        #expect(EventKitStore.onlyWords(words, was: was))
+        words.timeZoneID = "Asia/Tokyo"
+        #expect(!EventKitStore.onlyWords(words, was: was))
+    }
+
+    /// An undo during the check keeps the series: the delete never begins. At quit the check is left out, but not the delete.
+    @Test func anUndoStopsADeleteThatWaits() {
+        let stops = DeleteStops(), a = UUID(), b = UUID()
+        stops.undo(a)
+        #expect(stops.isUndone(a) && stops.skipsCheck(a) && !stops.isUndone(b) && !stops.skipsCheck(b))
+        stops.quit()
+        #expect(stops.skipsCheck(b) && !stops.isUndone(b))
+    }
+
+    /// Known without a list of its days.
+    @Test func anOldSeriesIsNotOfferedAtAll() {
+        let ek = EKEvent(eventStore: EKEventStore())
+        ek.startDate = Date() - 86400; ek.endDate = ek.startDate + 3600
+        #expect(!EventKitStore.canBeRegular(ek), "no rule")
+        ek.recurrenceRules = [EventKitStore.rule(Recurrence(frequency: .weekly))]
+        #expect(EventKitStore.canBeRegular(ek))
+        ek.startDate = Date() - 4 * 365 * 86400; ek.endDate = ek.startDate + 3600
+        #expect(!EventKitStore.canBeRegular(ek))
+    }
+
+    /// This Mac's calendars find out off the main thread, when the days are already gone from the grid, that a series cannot come back.
+    @Test func anUndoThatIsNotSureIsTakenBack() throws {
+        let demo = DemoStore()
+        _ = try demo.create(CalendarEvent(calendarID: DemoDataV4.personal, title: "Yoga", start: first, end: first + 3600, recurrence: Recurrence(frequency: .weekly)), notify: false)
+        let m = AppModel(store: demo, options: LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"]), persist: false)
+        m.storeChanged()
+        #expect(m.delete(try #require(all(demo).first), span: .all))
+        let change = try #require(demo.seriesChange)
+        let other = CalendarEvent(calendarID: DemoDataV4.personal, title: "Made while the store looked", start: first, end: first + 3600)
+        m.edits.undoStack.push(.created(other))
+        #expect(m.toast?.undo == true)
+        m.cannotUndo(change)
+        #expect(m.toast?.text == "Deleted \u{201C}Yoga\u{201D}. This cannot be undone." && m.toast?.undo == false)
+        #expect(m.edits.undoStack.changes.count == 1, "\u{2318}Z does not try it, and the change after it stays")
+        m.toast = nil; m.cannotUndo(change)
+        #expect(m.toast == nil, "Undo was faster: the store says that it did not work")
     }
 }
