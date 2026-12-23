@@ -1,0 +1,10 @@
+- 2026-12-23 | health check | medium | loading | Every store change dropped all loaded events and read them again on the main thread, once per notice (HORION-42 V1) | fixed: yes, one background read per run loop turn, and a reload only when events changed
+- 2026-12-23 | health check | medium | search | Every store change dropped the two years a search looks through | fixed: yes, they stay and are read again in the background
+- 2026-12-23 | review | high | loading | An event that a sync moved to another week could lose its id, so it could not be selected | fixed: yes, with a test
+- 2026-12-23 | review | medium | search | A click on a result far away waited until the whole search was read | fixed: yes, with a test
+- 2026-12-23 | review | medium | loading | Endless reading in time zones where the clock changes at midnight | fixed: yes, with a test
+- 2026-12-23 | review | low | loading | A trip was missing for a moment when its first day was not loaded | fixed: yes, with a test
+- 2026-12-23 | review | low | event editor | Guest suggestions did not follow a background read, and a day layout did not show text while it was typed | fixed: yes
+- 2026-12-23 | merge with next | medium | invitations | An invitation that a sync brought for a day outside the loaded weeks did not show until something else changed | fixed: yes, with a test
+- 2026-12-23 | merge with next | low | invitations | A reply to an event outside the view showed the old answer until the background read | fixed: yes, with a test
+- 2026-12-23 | merge with next | low | settings | A new week start read all loaded days again, and "what is next" was empty meanwhile | fixed: yes, with a test: the days stay loaded

@@ -74,7 +74,6 @@ extension AppModel {
         chromeState.paletteQuery = ""
         chromeState.paletteIndex = 0
         searchText = ""
-        if mode == .meet && store.teammates.isEmpty { loadTeammates() }
         overlay = .command
     }
 
@@ -262,15 +261,6 @@ extension AppModel {
     }
 
     func mateColorHex(_ t: Teammate) -> String { teammateColor(t.email) }
-
-    private func loadTeammates() {
-        // EventKit derives teammates from attendees; load them off the main thread.
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.store.loadSearchCorpus(around: self.now)
-            self.chromeState.paletteIndex = 0
-        }
-    }
 
     // MARK: Header
 

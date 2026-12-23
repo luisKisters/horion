@@ -94,7 +94,7 @@ final class CompositeStore: CalendarStore {
     var canSendUpdates: Bool { base.canSendUpdates || !google.isEmpty }
     var canRespond: Bool { base.canRespond || !google.isEmpty }
     var coalescesTextEdits: Bool { base.coalescesTextEdits || !google.isEmpty }
-    var searchCorpusIsAsync: Bool { base.searchCorpusIsAsync }
+    var readsInBackground: Bool { base.readsInBackground }
     var isDemo: Bool { base.isDemo }
 
     func canSendUpdates(calendarID: String) -> Bool { owner(calendarID).canSendUpdates(calendarID: calendarID) }
@@ -128,10 +128,9 @@ final class CompositeStore: CalendarStore {
     /// The events I can answer: Google's (EventKit cannot write a reply).
     func answerableEvents(in range: DateInterval) -> [CalendarEvent] { googleEvents { $0.events(in: range) } }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { base.teammateEvents(email, in: range) }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { (showsBase ? visible(base.searchCorpus(around: date)) : []) + googleEvents { $0.searchCorpus(around: date) } }
-    func loadSearchCorpus(around date: Date) async -> [CalendarEvent] {
-        let b = showsBase ? await base.loadSearchCorpus(around: date) : []
-        return visible(b) + googleEvents { $0.searchCorpus(around: date) }
+    func loadEvents(in range: DateInterval) async -> [CalendarEvent] {
+        let b = showsBase ? await base.loadEvents(in: range) : []
+        return visible(b) + googleEvents { $0.events(in: range) }
     }
 
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try owner(event.calendarID).create(event) }

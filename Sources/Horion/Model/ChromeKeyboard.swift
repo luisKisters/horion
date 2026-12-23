@@ -16,10 +16,7 @@ extension AppModel {
     private func walkableEvents(padDays: Int) -> [CalendarEvent] {
         let q = periodRange
         let range = DateInterval(start: math.addDays(q.start, -padDays), end: math.addDays(q.end, padDays))
-        return store.events(in: range).filter {
-            !hiddenCalendars.contains($0.calendarID) && (settings.showDeclined || $0.status != .declined) && $0.id != draftEventID
-                && ($0.end > range.start && $0.start < range.end)
-        }
+        return shownEvents(in: range).filter { $0.id != draftEventID }
     }
 
     /// The days of the period: the month in month view (not the neighbours' days it shows), otherwise the visible days.

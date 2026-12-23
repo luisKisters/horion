@@ -81,8 +81,6 @@ final class DemoStore: CalendarStore {
         (teamEvents[email] ?? []).filter { $0.end > range.start && $0.start < range.end }
     }
 
-    func searchCorpus(around date: Date) -> [CalendarEvent] { events }
-
     func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
 
     @discardableResult

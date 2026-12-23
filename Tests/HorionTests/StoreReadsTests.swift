@@ -29,7 +29,7 @@ struct StoreReadsTests {
         #expect(m.delete(e, span: span) && m.toast?.undo == true)
         #expect(m.event(id: e.id) == nil)
         m.undo()
-        #expect(s.reads.allSatisfy { $0 <= 22 } && s.corpusLoads == 0, "\(s.reads)")
+        #expect(s.reads.allSatisfy { $0 <= 22 }, "\(s.reads)")
         let after = s.base.events(in: DateInterval(start: .distantPast, end: .distantFuture))
         #expect(after.map(\.id).sorted() == before.map(\.id).sorted())
     }
@@ -41,6 +41,6 @@ struct StoreReadsTests {
         m.selectOccurrence(-1)
         #expect(m.selectedEventID == e.id)
         m.next(); m.previous(); m.goToToday()
-        #expect(s.reads.allSatisfy { $0 <= 22 } && s.corpusLoads == 0, "\(s.reads)")
+        #expect(s.reads.allSatisfy { $0 <= 22 }, "\(s.reads)")
     }
 }

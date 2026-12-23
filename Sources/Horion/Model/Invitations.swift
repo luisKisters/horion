@@ -20,7 +20,7 @@ extension AppModel {
         }
         flushPendingEdit()
         do { try store.update(e, span: span) } catch { Log.error(.ui, "save reply failed", .id(e.id), .error(error)); showToast("Could not save your reply") }
-        storeChanged()
+        storeChanged(near: e)
         return true
     }
 

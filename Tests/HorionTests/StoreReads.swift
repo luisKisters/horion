@@ -2,13 +2,12 @@ import Foundation
 @testable import Horion
 @testable import HorionKit
 
-/// The demo data behind a store that notes every read: the days of each `events(in:)`, and each load of the search corpus.
+/// The demo data behind a store that notes every read: the days of each `events(in:)`.
 @MainActor
 final class CountingStore: CalendarStore {
     let base = DemoStore()
     private(set) var reads: [Double] = []
-    private(set) var corpusLoads = 0
-    func reset() { reads = []; corpusLoads = 0 }
+    func reset() { reads = [] }
 
     var accounts: [CalendarAccount] { base.accounts }
     var teammates: [Teammate] { base.teammates }
@@ -20,7 +19,6 @@ final class CountingStore: CalendarStore {
     func refresh() {}
     func events(in range: DateInterval) -> [CalendarEvent] { reads.append(range.duration / 86400); return base.events(in: range) }
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent] { [] }
-    func searchCorpus(around date: Date) -> [CalendarEvent] { corpusLoads += 1; return base.searchCorpus(around: date) }
     func create(_ event: CalendarEvent) throws -> CalendarEvent { try base.create(event) }
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try base.create(event, notify: notify) }
     func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent { try base.update(event, span: span) }
@@ -30,6 +28,8 @@ final class CountingStore: CalendarStore {
 }
 
 extension CalendarStore {
+    /// Tests only: everything the store has. The app reads through `EventIndex`.
+    func searchCorpus(around date: Date) -> [CalendarEvent] { events(in: DateInterval(start: .distantPast, end: .distantFuture)) }
     /// Tests only: the app never lists a series.
     func series(of e: CalendarEvent) -> [CalendarEvent] {
         guard let sid = e.seriesID else { return [e] }

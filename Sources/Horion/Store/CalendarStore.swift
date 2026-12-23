@@ -22,18 +22,16 @@ protocol CalendarStore: AnyObject {
     var onChange: (() -> Void)? { get set }
     /// True when every save is a network sync (EventKit): the model debounces text edits.
     var coalescesTextEdits: Bool { get }
-    /// True when `loadSearchCorpus` does real background work (the model then shows results when it arrives).
-    var searchCorpusIsAsync: Bool { get }
+    /// Reading takes a while (EventKit): `EventIndex` then reads with `loadEvents`, and at once only what is on screen.
+    var readsInBackground: Bool { get }
 
     func requestAccess() async
     /// Cmd-R: asks the system to re-sync remote sources (Google, iCloud) and reloads.
     func refresh()
     func events(in range: DateInterval) -> [CalendarEvent]
+    /// The same, off the main thread.
+    func loadEvents(in range: DateInterval) async -> [CalendarEvent]
     func teammateEvents(_ email: String, in range: DateInterval) -> [CalendarEvent]
-    /// Everything searchable around `date` (demo: all events, EventKit: +/- 1 year).
-    func searchCorpus(around date: Date) -> [CalendarEvent]
-    /// Same as `searchCorpus` but must not block the main thread.
-    func loadSearchCorpus(around date: Date) async -> [CalendarEvent]
     @discardableResult func create(_ event: CalendarEvent) throws -> CalendarEvent
     @discardableResult func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent
     func delete(_ event: CalendarEvent, span: EditSpan) throws
@@ -65,7 +63,7 @@ protocol CalendarStore: AnyObject {
 
 extension CalendarStore {
     var coalescesTextEdits: Bool { false }
-    var searchCorpusIsAsync: Bool { false }
+    var readsInBackground: Bool { false }
     var canSendUpdates: Bool { false }
     var canRespond: Bool { false }
     var isDemo: Bool { false }
@@ -82,7 +80,7 @@ extension CalendarStore {
         try update(edited, span: span, notify: notify)
         done(nil)
     }
-    func loadSearchCorpus(around date: Date) async -> [CalendarEvent] { searchCorpus(around: date) }
+    func loadEvents(in range: DateInterval) async -> [CalendarEvent] { events(in: range) }
     func calendar(_ id: String) -> CalendarInfo? {
         for a in accounts { if let c = a.calendars.first(where: { $0.id == id }) { return c } }
         return nil

@@ -10,16 +10,15 @@ final class EventKitStore: CalendarStore {
     private let store = EKEventStore()
     private let math: CalendarMath
     private(set) var accounts: [CalendarAccount] = []
-    private(set) var teammates: [Teammate] = []
-    private var attendeeIndex: [String: [CalendarEvent]] = [:]
+    var teammates: [Teammate] { [] }
     var onChange: (() -> Void)?
     let canEditParticipants = false
     var coalescesTextEdits: Bool { true }
-    var searchCorpusIsAsync: Bool { true }
+    var readsInBackground: Bool { true }
     private var observer: NSObjectProtocol?
     /// A delete that failed in the background (the events are back on the grid).
     var onError: ((String) -> Void)?
-    private let writer = Writer()
+    private let writer = Writer(), reader = Reader()
     /// Deletes, newest last: while the delete or its undo is on `writer` (`pending`), its events stay hidden here.
     private var deletes: [DeleteRecord] = []
     /// Background saves still running (tests wait for none).
@@ -143,8 +142,8 @@ final class EventKitStore: CalendarStore {
     }
 
     /// What EventKit returned, minus the deletes it has not saved yet.
-    private func visible(_ evs: [CalendarEvent]) -> [CalendarEvent] {
-        let open = deletes.filter(\.pending)
+    private func visible(_ evs: [CalendarEvent], _ before: [DeleteRecord] = []) -> [CalendarEvent] {
+        let open = before + deletes.filter(\.pending)
         return open.isEmpty ? evs : evs.filter { e in !open.contains { $0.span.covers(e, of: $0.event) } }
     }
 
@@ -152,35 +151,14 @@ final class EventKitStore: CalendarStore {
         events(in: range).filter { e in e.attendees.contains { $0.email.lowercased() == email.lowercased() } }
     }
 
-    func searchCorpus(around date: Date) -> [CalendarEvent] {
-        let r = DateInterval(start: math.addDays(date, -365), end: math.addDays(date, 365))
-        let evs = events(in: r)
-        rebuildTeammates(from: evs)
-        return evs
-    }
-
-    /// A year each way can be thousands of occurrences: fetch and convert them on a background thread with a private
-    /// EKEventStore (the identifiers match the main store's, so search results still resolve to editable events).
-    func loadSearchCorpus(around date: Date) async -> [CalendarEvent] {
+    /// On `reader`'s queue with its own `EKEventStore`; the ids are the same, so its events can be edited here.
+    func loadEvents(in range: DateInterval) async -> [CalendarEvent] {
         guard authorization == .authorized else { return [] }
-        let math = self.math
-        let range = DateInterval(start: math.addDays(date, -365), end: math.addDays(date, 365))
-        let evs = await Task.detached(priority: .userInitiated) { () -> [CalendarEvent] in
-            let bg = EKEventStore()
-            let p = bg.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
-            return bg.events(matching: p).map { Self.makeEvent($0, math: math) }
-        }.value
-        rebuildTeammates(from: evs)
-        return visible(evs)
-    }
-
-    private func rebuildTeammates(from evs: [CalendarEvent]) {
-        var seen: [String: Teammate] = [:]
-        for e in evs { for a in e.attendees where !a.isMe {
-            let mail = a.email
-            if !mail.isEmpty, seen[mail] == nil { seen[mail] = Teammate(name: a.label, email: mail) }
-        } }
-        teammates = seen.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let open = deletes.filter(\.pending)      // one of them may be saved, and off the list, before the answer is here
+        let evs = await withCheckedContinuation { c in
+            reader.queue.async { [reader, math] in c.resume(returning: reader.events(in: range, math: math)) }
+        }
+        return visible(evs, open)
     }
 
     /// From the rule alone. `seriesID` is only set when the event has recurrence rules.
@@ -387,6 +365,18 @@ private struct DeleteRecord {
     let span: EditSpan
     let identifier: String
     var pending = true, restoring = false
+}
+
+/// Reads off the main thread. Everything runs on `queue` only.
+private final class Reader: @unchecked Sendable {
+    let queue = DispatchQueue(label: "horion.eventkit.reader", qos: .userInitiated)
+    private lazy var store = EKEventStore()
+
+    func events(in range: DateInterval, math: CalendarMath) -> [CalendarEvent] {
+        store.reset()       // what other stores saved since the last read
+        let p = store.predicateForEvents(withStart: range.start, end: range.end, calendars: nil)
+        return store.events(matching: p).map { EventKitStore.makeEvent($0, math: math) }
+    }
 }
 
 /// A second `EKEventStore` on its own serial queue: deletes and their undos save there in order, off the main thread.
