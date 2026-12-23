@@ -20,11 +20,13 @@ final class EventKitStore: CalendarStore {
     private var observer: NSObjectProtocol?
     /// A delete that failed in the background (the events are back on the grid).
     var onError: ((String) -> Void)?
+    /// A delete of a series that was offered with undo cannot be undone after all.
+    var onNoUndo: ((UUID) -> Void)?
     private let writer = Writer(), reader = Reader()
     /// Deletes, newest last: while the delete or its undo is on `writer` (`pending`), its events stay hidden here.
     private var deletes: [DeleteRecord] = []
     /// Changes to "All events" that can be undone.
-    var seriesChanges: [(id: UUID, master: String, before: EventKitSeries, words: Bool)] = [], seriesChange: UUID?
+    var seriesChanges: [(id: UUID, master: String, before: EventKitSeries)] = [], seriesChange: UUID?
     /// Background saves still running (tests wait for none).
     private(set) var inFlight = 0
 
@@ -284,14 +286,17 @@ final class EventKitStore: CalendarStore {
         }
         let token = UUID()
         let master = span == .this ? nil : store.event(withIdentifier: ident)
-        seriesChange = master.map(isRegular) == true ? token : nil
+        // the rest of the question needs a list of the series: `writer` asks it before the delete, and `onNoUndo` takes the offer back
+        seriesChange = master.map(Self.canBeRegular) == true ? token : nil
         deletes.append(DeleteRecord(token: token, event: event, span: span, identifier: ident))
         if deletes.count > 100 { deletes.removeFirst(deletes.count - 100) }
         let target = Writer.Target(identifier: ident, start: start, end: end, calendarID: event.calendarID)
-        write({ $0.delete(target, span: span, token: token) }) { store, ok in
+        write({ [math] in $0.delete(target, span: span, token: token, math: math) }) { store, result in
+            let ok = result != .failed
             if let i = store.deletes.firstIndex(where: { $0.token == token }), !store.deletes[i].restoring {
                 if ok { store.deletes[i].pending = false } else { store.deletes.remove(at: i) }
             }
+            if result != .done { store.onNoUndo?(token) }
             if !ok { store.onError?("Could not delete \u{201C}\(event.title.isEmpty ? "(No title)" : event.title)\u{201D}") }
         }
     }
@@ -303,6 +308,7 @@ final class EventKitStore: CalendarStore {
         // hidden until the series is back: else an undo during the delete would show it, lose it and show it again
         deletes[i].restoring = true; deletes[i].pending = true
         let token = deletes[i].token, ident = deletes[i].identifier
+        writer.stops.undo(token)
         write({ $0.restore(token, identifier: ident) }) { store, ok in
             store.deletes.removeAll { $0.token == token }
             if !ok { store.onError?("Could not undo") }
@@ -311,20 +317,21 @@ final class EventKitStore: CalendarStore {
     }
 
     func finishWrites() {
+        writer.stops.quit()
         let done = DispatchSemaphore(value: 0)
         writer.queue.async { done.signal() }
         if done.wait(timeout: .now() + 5) == .timedOut { Log.error(.store, "eventkit still saving at quit") }
     }
 
     /// Runs one save on `writer`'s queue, then `done` here.
-    private func write(_ work: @escaping @Sendable (Writer) -> Bool, done: @escaping @MainActor (EventKitStore, Bool) -> Void) {
+    private func write<T: Sendable>(_ work: @escaping @Sendable (Writer) -> T, done: @escaping @MainActor (EventKitStore, T) -> Void) {
         inFlight += 1
         writer.queue.async { [writer] in
-            let ok = work(writer)
+            let result = work(writer)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.inFlight -= 1
-                    done(self, ok)
+                    done(self, result)
                     self.onChange?()
                 }
             }
@@ -418,9 +425,10 @@ private final class Reader: @unchecked Sendable {
 /// Everything below runs on `queue` only.
 private final class Writer: @unchecked Sendable {
     let queue = DispatchQueue(label: "horion.eventkit.writer", qos: .userInitiated)
+    let stops = DeleteStops()
     private lazy var store = EKEventStore()
-    /// The series as it was before a delete, for its undo.
-    private var snapshots: [UUID: EventKitSeries] = [:]
+    /// The series as it was before a delete, for its undo. Nil: undo is not sure.
+    private var snapshots: [UUID: EventKitSeries?] = [:]
 
     struct Target: Sendable { let identifier: String; let start: Date; let end: Date; let calendarID: String }
 
@@ -431,32 +439,42 @@ private final class Writer: @unchecked Sendable {
             ?? store.event(withIdentifier: t.identifier).flatMap { $0.hasRecurrenceRules ? nil : $0 }
     }
 
+    /// `forGood`: the series could not be put back as it was.
+    enum Deleted { case failed, done, forGood }
+
     /// Already gone counts as done.
-    func delete(_ t: Target, span: EditSpan, token: UUID) -> Bool {
+    func delete(_ t: Target, span: EditSpan, token: UUID, math: CalendarMath) -> Deleted {
+        var sure = true
         do {
             switch span {
             case .this:
-                guard let ev = occurrence(t) else { return true }
+                guard let ev = occurrence(t) else { return .done }
                 try store.remove(ev, span: .thisEvent, commit: true)
             case .future, .all:
-                guard let first = store.event(withIdentifier: t.identifier) else { return true }
-                snapshots[token] = EventKitSeries(first)
+                sure = EventKitStore.isRegular(t.identifier, in: EKEventStore(), math: math) { [stops] in stops.skipsCheck(token) }
+                if stops.isUndone(token) { return .done }       // undo came first: the series stays
+                snapshots[token] = .some(nil)
+                guard let first = store.event(withIdentifier: t.identifier) else { return .forGood }
+                _ = first.refresh()     // what the app's other stores saved just before
+                if sure { snapshots[token] = EventKitSeries(first) }
                 if span == .all { try store.remove(first, span: .futureEvents, commit: true) }
                 else if let ev = occurrence(t) { try store.remove(ev, span: .futureEvents, commit: true) }
+                else { snapshots[token] = .some(nil); return .forGood }
             }
             Log.notice(.store, "eventkit delete ok", .id(t.identifier), .span(span))
-            return true
+            return sure ? .done : .forGood
         } catch {
             Log.error(.store, "eventkit delete failed", .id(t.identifier), .span(span), .error(error))
-            snapshots[token] = nil
+            snapshots.removeValue(forKey: token)
             store.reset()
-            return false
+            return .failed
         }
     }
 
     /// The series still there (it was cut short): its old rule again. Gone: made again from the snapshot.
     func restore(_ token: UUID, identifier: String) -> Bool {
-        guard let snap = snapshots.removeValue(forKey: token) else { return true }
+        guard let kept = snapshots.removeValue(forKey: token) else { return true }     // the delete failed or never began
+        guard let snap = kept else { return false }     // undo was faster than the answer that it is not sure
         do {
             if let first = store.event(withIdentifier: identifier) {
                 first.recurrenceRules = snap.rules.compactMap { $0.copy() as? EKRecurrenceRule }

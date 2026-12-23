@@ -48,6 +48,7 @@ protocol CalendarStore: AnyObject {
     /// Whether the event has other occurrences (the delete question).
     func repeats(_ event: CalendarEvent) -> Bool
     /// Set by each update and delete: the change to "All events" or "This and following" that it was, when it can surely be undone.
+    /// (`EventKitStore` may take it back after a delete: `onNoUndo`.)
     var seriesChange: UUID? { get }
     /// The series gets back its first event, rule and days as they were: the same series, and nobody gets an email. False: not known.
     func undoSeries(_ change: UUID) -> Bool

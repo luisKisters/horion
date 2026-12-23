@@ -163,7 +163,7 @@ extension AppModel {
             selectedEventID = nil
             wrote()
             overlay = nil
-            let text = "Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}"
+            let text = deletedText(e)
             if span == .this { showToast(text, undo: true) } else { seriesToast(text) }
             return true
         } catch { showToast("Could not delete event"); return false }
@@ -171,6 +171,13 @@ extension AppModel {
 
     /// After a change or delete of a series. Not every store can surely put it back as it was.
     func seriesToast(_ text: String) { showToast(edits.seriesCanBeUndone ? text : "\(text). This cannot be undone.", undo: edits.seriesCanBeUndone) }
+
+    /// The store found out after a delete of a series that it cannot put it back: Undo goes, and the toast says so.
+    func cannotUndo(_ change: UUID) {
+        guard let e = edits.undoStack.drop(series: change) else { return }     // Undo was already asked for: the store answers that
+        showToast("\(deletedText(e)). This cannot be undone.")
+    }
+    private func deletedText(_ e: CalendarEvent) -> String { "Deleted \u{201C}\(e.title.isEmpty ? "(No title)" : e.title)\u{201D}" }
 
     func undo() {
         flushPendingEdit()
