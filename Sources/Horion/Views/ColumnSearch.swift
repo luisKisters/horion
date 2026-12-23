@@ -15,6 +15,9 @@ struct ColumnSearchField: View {
                       prompt: Text("Search").foregroundStyle(Theme.fg3))
                 .textFieldStyle(.plain).font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg).tint(Theme.fg)
                 .focused($focused)
+                // only a search that was asked for (a click, / or ⌘F) takes the keyboard
+                .disabled(model.column != .search)
+                .allowsHitTesting(model.column == .search)
             if !q.isEmpty {
                 Button { model.endSearch() } label: {
                     SFIcon(name: "xmark.circle.fill", size: 11, color: Theme.fg3).frame(width: 16, height: 16).contentShape(Rectangle())
@@ -29,13 +32,10 @@ struct ColumnSearchField: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .overlay(RoundedRectangle(cornerRadius: Radius.control + 2).strokeBorder(focused ? Theme.focus : Color.clear, lineWidth: 2).padding(-2))
         .contentShape(Rectangle())
-        .onTapGesture { focused = true }
+        .onTapGesture { model.focusColumnSearch() }
         .help("Search events  /")
         .onChange(of: model.chromeState.searchFocusTick, initial: true) { _, _ in if model.chromeState.searchFocused { focus() } }
-        .onChange(of: focused) { _, f in
-            // a click from a time field: that field writes its text first
-            if f { after(0.02) { if focused { model.searchFieldFocused(true) } } } else { model.searchFieldFocused(false) }
-        }
+        .onChange(of: focused) { _, f in model.searchFieldFocused(f) }
         .onChange(of: model.chromeState.searchFocused) { _, f in if !f { focused = false } }
         .onChange(of: model.blurTick) { _, _ in focused = false }
         .animation(Motion.fast, value: focused)

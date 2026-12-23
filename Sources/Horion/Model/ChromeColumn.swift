@@ -33,13 +33,8 @@ extension AppModel {
     /// `/`, Command-F and the command menu's Search events: the column's field takes the keyboard.
     func focusColumnSearch() {
         if overlay == .command { overlay = nil }
-        // these fields write what was typed when they lose the keyboard, and the event must still be open then
-        if let s = panelMenus.stop, [.date, .start, .end, .link].contains(s) {
-            leaveField()
-            after(0.05) { [weak self] in self?.focusColumnSearch() }
-            return
-        }
         guard enterSearch() else { return }
+        expectKeys(has: chromeState.searchFocused)
         chromeState.searchFocused = true
         chromeState.searchFocusTick += 1
     }
@@ -51,6 +46,7 @@ extension AppModel {
         guard column != .search else { return true }
         gridState.dayList = nil
         closePanelMenu()
+        commitFields()
         flushPendingEdit()
         settleDraft()
         guard draft == nil else { return false }
@@ -58,9 +54,10 @@ extension AppModel {
         return true
     }
 
-    /// The field got or lost the keyboard. Left empty, the search is over; with text the results stay.
+    /// The field got or lost the keyboard. It never starts a search by itself: SwiftUI gives the keyboard to the first field of the
+    /// column when an event opens, and that closed the event. Left empty, the search is over; with text the results stay.
     func searchFieldFocused(_ on: Bool) {
-        if on, !enterSearch() { resignTextFocus(); return }
+        if on, column != .search { return }
         if chromeState.searchFocused != on { chromeState.searchFocused = on }
         if !on, overlay == nil, column == .search, !columnSearching { column = .agenda }
     }

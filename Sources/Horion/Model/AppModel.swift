@@ -79,6 +79,9 @@ final class AppModel {
     private var editTimer: Timer?
     var focusTitleTick = 0
     var titleFocusPending = false
+    @ObservationIgnored var titleRequest = 0
+    /// Keys wait for a field that was asked for (`KeyWait.swift`).
+    @ObservationIgnored var keyWait: KeyWait?
 
     // MARK: Chrome
     var rightColumnVisible = true
@@ -103,6 +106,7 @@ final class AppModel {
             if case .editRecurring? = oldValue, overlay != oldValue, recurringEdit != nil { recurringEdit = nil; storeChanged() }
             if overlay == nil && panelState.inviteAsked { returnToDraft() }
             if overlay == nil && oldValue != nil {
+                keyWait = nil
                 // Submitting with Return re-focuses the field after the action returns, so resign now and again once the event is done.
                 resignTextFocus()
                 for d in [0.02, 0.08] { after(d) { [weak self] in if self?.overlay == nil, self?.column != .search { self?.resignTextFocus() } } }
@@ -563,16 +567,6 @@ final class AppModel {
         blurTick += 1
         guard NSApp != nil else { return }      // unit tests run without an application object
         for w in NSApp.windows where w.firstResponder is NSText { w.makeFirstResponder(nil) }
-    }
-
-    /// The inspector may still be sliding in when a new event is created: nudge the title field a few times, then give up.
-    /// The nudges stop once the user has typed, so focusing again cannot select (and replace) what was typed.
-    func requestTitleFocus() {
-        titleFocusPending = true; panelState.titleTyped = false; focusTitleTick += 1
-        for delay in [0.03, 0.08, 0.16] {
-            after(delay) { [weak self] in if let self, self.titleFocusPending, !self.panelState.titleTyped { self.focusTitleTick += 1 } }
-        }
-        after(0.25) { [weak self] in self?.titleFocusPending = false }
     }
 
     func deselect() {
