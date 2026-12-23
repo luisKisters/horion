@@ -35,6 +35,8 @@ public struct Placement: Equatable, Sendable {
     /// Minutes from the start that show: up to the first later block drawn over it (mockup-v14). The text is planned on this part,
     /// so a tall block covered low down still wraps its title and shows its time, and nothing peeks out half hidden. Nil: uncovered.
     public var visibleMinutes: Int?
+    /// Where the first block beside the title starts (0...1 of the day column): the text ends before it. Nil: nothing beside it.
+    public var textRight: Double?
     /// Paint order: the mockup's `z-index: 1 + min(level, 4)`, then the layout order.
     public var z: Int { min(level, 4) * 1000 + order }
 }
@@ -196,7 +198,7 @@ public enum RangeLayoutBuilder {
     /// Sets `placement.covered` and `visibleMinutes` on the visible blocks: in start order (the longer first), the first later block
     /// that starts before this one ends and is drawn over it (their columns overlap) covers it from its start (mockup-v11 app.js
     /// `cascade`, the `cut` pass; mockup-v14 adds the column check, so a block beside it does not count).
-    /// Only a block over its title counts: one tucked in on the right of it (`OverlapV11` rule 3) leaves the title and time readable.
+    /// One that starts in the title line but right of the title (`OverlapV11` rule 3) does not cover it: the text ends before it.
     static func markCovered(_ placed: inout [PlacedEvent], width: Double = OverlapV11.defaultWidth) {
         let title = (OverlapV11.titleWidth(max(width, 1)) + OverlapV11.gap) / max(width, 1)
         let vis = Array(placed.indices)
@@ -207,14 +209,23 @@ public enum RangeLayoutBuilder {
             if end($0) - a.startMinute != end($1) - b.startMinute { return end($0) - a.startMinute > end($1) - b.startMinute }
             return $0 < $1
         }
-        func across(_ a: Int, _ b: Int) -> Bool {
+        func across(_ a: Int, _ b: Int, _ width: Double) -> Bool {
             let pa = placed[a].placement, pb = placed[b].placement
-            return pb.left < pa.left + min(pa.width, title) - 0.001 && pa.left < pb.left + pb.width - 0.001
+            return pb.left < pa.left + min(pa.width, width) - 0.001 && pa.left < pb.left + pb.width - 0.001
+        }
+        /// `j` is painted on `i` and reaches into the first `width` of it.
+        func over(_ i: Int, _ j: Int, _ width: Double) -> Bool {
+            placed[j].placement.order > placed[i].placement.order && placed[j].startMinute < end(i) && end(j) > placed[i].startMinute && across(i, j, width)
+        }
+        /// Painted on `i` right of its title, in its title line. It may have started a little earlier.
+        func beside(_ i: Int, _ j: Int) -> Bool {
+            placed[j].startMinute < placed[i].startMinute + OverlapV11.titleMinutes && over(i, j, 1) && !over(i, j, title)
         }
         for (k, i) in order.enumerated() {
             placed[i].placement.covered = false
             placed[i].placement.visibleMinutes = nil
-            if let j = order[(k + 1)...].first(where: { placed[$0].startMinute < end(i) && across(i, $0) }) {
+            placed[i].placement.textRight = order.filter { beside(i, $0) }.map { placed[$0].placement.left }.min()
+            if let j = order[(k + 1)...].first(where: { over(i, $0, 1) && !beside(i, $0) }) {
                 let shown = placed[j].startMinute - placed[i].startMinute
                 placed[i].placement.covered = shown < coverMinutes
                 placed[i].placement.visibleMinutes = shown

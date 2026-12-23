@@ -65,6 +65,7 @@ The mockup opens on the locked design. The first option of every element in the 
 
 ### Overlapping events: cascade
 - An event reaches across later columns unless something there starts inside its own head (title and time). A 15 minute event an hour into a lecture sits on the lecture's right half, cut out with the window colour, and the lecture keeps its full width. Events that start together split the column.
+- No block lies on a title (HORION-75, 23 Dec 2026). A title goes around the block beside it, over up to three lines in a narrow space. When there is no room for the title and the time, the time goes. Cut text always ends in "…".
 
 ## Menu bar: locked in design/menubar-v2
 
