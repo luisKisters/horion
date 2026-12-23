@@ -56,6 +56,10 @@ struct GoogleWriteQueue {
     /// It has no address, or something waits already: what comes now goes after that.
     func isHeld(_ id: String) -> Bool { homeless.contains(id) || waiting[id] != nil }
 
+    /// Something waits for it or is on the way.
+    func isBusy(_ id: String) -> Bool { open[id] != nil || waiting[id] != nil }
+    var hasWaiting: Bool { !waiting.isEmpty }
+
     mutating func hold(_ e: CalendarEvent, old: CalendarEvent, span: EditSpan, notify: Bool, report: Report?) {
         show(e)
         // edits of the same kind become one; a reply stays apart, as Google takes it in a request of its own

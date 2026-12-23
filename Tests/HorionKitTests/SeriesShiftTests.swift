@@ -123,6 +123,16 @@ struct SeriesShiftTests {
         #expect(try rules(ev(13, 10), ev(13, 10)) == ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE;TZID=Europe/Berlin:20261020T100000"])
     }
 
+    /// Also for "This and following" on the same day, and when the opened day had been moved alone before.
+    @Test func skippedDaysFollowTheTimeOfThisAndFollowing() throws {
+        func ev(_ d: Int, _ h: Int) -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600)) }
+        let lines = ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE;TZID=Europe/Berlin:20261020T100000"]
+        for from in [ev(13, 10), ev(13, 15)] {
+            let r = try SeriesShift(old: from, new: ev(13, 12), place: ev(13, 10).start, math: berlin).moved(first: nil, allDay: false, zone: berlin.timeZone, rules: lines)
+            #expect(r.rules == ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE:20261020T100000Z"] && r.start == ev(13, 12).start && r.end == ev(13, 13).start)
+        }
+    }
+
     @Test func placesBeforeTheMovedOne() {
         let first = berlin.date(year: 2026, month: 10, day: 5, hour: 10), e = CalendarEvent(id: "a", calendarID: "c", title: "", start: berlin.addDays(first, 9), end: berlin.addDays(first, 9))
         #expect(SeriesShift(old: e, new: e, math: berlin).count(first: first, allDay: false, zone: berlin.timeZone, rule: "RRULE:FREQ=WEEKLY;COUNT=9;BYDAY=MO,WE") == 3)
