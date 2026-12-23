@@ -188,7 +188,7 @@ struct GoogleOrderTests {
     }
 
     /// Three Mondays, 5 to 19 October; the second was moved alone to Wednesday 14.
-    func mondays() async -> (GoogleStore, FakeHTTPClient) {
+    func mondays(beforeMove: @escaping @Sendable () -> Void = {}) async -> (GoogleStore, FakeHTTPClient) {
         let berlin = zone.identifier
         func at(_ d: Int, _ h: Int = 10) -> GDateTime { GDateTime(dateTime: String(format: "2026-10-%02dT%02d:00:00+02:00", d, h), timeZone: berlin) }
         let main = GEvent(id: "club", status: "confirmed", summary: "Club", start: at(5), end: at(5, 11), recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO"])
@@ -200,7 +200,8 @@ struct GoogleOrderTests {
         let mine = cal
         return await store { r, _ in
             func json<T: Encodable>(_ v: T) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), 200) }
-            if r.path.hasSuffix("/events/club") || r.path.hasSuffix("/events/club/move") { return json(main) }
+            if r.path.hasSuffix("/move") { beforeMove() }
+            if r.path.contains("/events/club") { return json(r.path.contains("club_") ? items.first { r.path.hasSuffix($0.id!) } : main) }
             return r.method == "GET" && r.path.contains("/\(mine)/events") && r.query["syncToken"] == nil ? json(GEventsPage(items: items, nextSyncToken: "t")) : nil
         }
     }
@@ -232,6 +233,60 @@ struct GoogleOrderTests {
         now.start.addTimeInterval(3600); now.end.addTimeInterval(3600); now.location = "Room B"
         let e = edited.rebased(from: base, onto: now)
         #expect(e.title == "Plans" && e.reminders == [5] && e.location == "Room B" && e.start == now.start && e.recurrence == base.recurrence)
+    }
+
+    /// The series is on its way to another calendar, and everything else is done to it meanwhile.
+    func moving(_ gate: Gate) async throws -> (GoogleStore, FakeHTTPClient, CalendarEvent) {
+        let (s, http) = await mondays { gate.wait() }
+        var e = try event(s, "club_19")
+        let was = e
+        e.calendarID = "google:\(DemoGoogleServer.email)/\(DemoDataV4.family)"
+        try s.update(e, base: was, span: .all, notify: false, done: nil)
+        return (s, http, e)
+    }
+
+    @Test func editsOfASeriesOnItsWayAreAllSent() async throws {
+        let gate = Gate(), (s, http, e) = try await moving(gate)
+        var all = e; all.title = "Chess club"
+        try s.update(all, base: e, span: .all, notify: false, done: nil)
+        var one = try event(s, "club_5"); let was = one; one.location = "Room B"
+        try s.update(one, base: was, span: .this, notify: false, done: nil)
+        try s.delete(try event(s, "club_12"), span: .this, notify: false)
+        #expect(s.searchCorpus(around: .now).filter { $0.id.contains("/club_") }.count == 2)
+        gate.open()
+        await s.idle()
+        let sent = http.sent.filter { $0.path.contains("/\(DemoDataV4.family)/") && ["PATCH", "DELETE"].contains($0.method) }
+        #expect(sent.contains { $0.path.hasSuffix("/club") && $0.json?["summary"] as? String == "Chess club" }, "all events, not one")
+        #expect(sent.contains { $0.path.hasSuffix("/club_5") && $0.json?["location"] as? String == "Room B" })
+        #expect(sent.contains { $0.method == "DELETE" && $0.path.hasSuffix("/club_12") })
+        #expect(!http.sent.contains { $0.method == "DELETE" && $0.path.contains("/\(cal)/") }, "nothing goes to the old calendar")
+    }
+
+    @Test func undoOfADeleteThatWaitsSendsNothing() async throws {
+        let gate = Gate(), (s, http, e) = try await moving(gate)
+        try s.delete(e, span: .all, notify: false)
+        #expect(!s.searchCorpus(around: .now).contains { $0.title == "Club" })
+        s.restoreDeletedSeries(e)
+        #expect(s.searchCorpus(around: .now).filter { $0.title == "Club" }.count == 3)
+        gate.open()
+        await s.idle()
+        #expect(!http.sent.contains { $0.method == "DELETE" } && s.searchCorpus(around: .now).filter { $0.title == "Club" }.count == 3)
+    }
+
+    /// Renamed, moved to another calendar, answered and deleted while the first request is slow: in this order, at the right place.
+    @Test func manyKindsOfStepsKeepTheirOrder() async throws {
+        let gate = Gate(), n = Counter()
+        let (s, http) = await store { r, _ in if r.method == "PATCH", n.next() == 0 { gate.wait() }; return nil }
+        var e = try event(s, "a5"); let first = e
+        e.title = "Night walk"; try s.update(e, base: first, span: .this, notify: false, done: nil)
+        var moved = e; moved.calendarID = "google:\(DemoGoogleServer.email)/\(DemoDataV4.family)"
+        try s.update(moved, base: e, span: .this, notify: false, done: nil)
+        try s.delete(moved, span: .this, notify: false)
+        gate.open()
+        await s.idle()
+        let writes = http.sent.filter { $0.path.contains("/a5") }
+        #expect(writes.map(\.method) == ["PATCH", "POST", "DELETE"] && writes.last?.path.contains("/\(DemoDataV4.family)/") == true)
+        #expect(!s.searchCorpus(around: .now).contains { $0.id == e.id })
     }
 
     /// While a title is typed here, the phone moves the event: the new time stays.

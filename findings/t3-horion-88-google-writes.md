@@ -11,3 +11,5 @@
 - 2026-12-23 | review | medium | Google sync | A key held down made one request per step, too many to finish before quitting | fixed: yes, edits that wait become one, with a test
 - 2026-12-23 | review | low | Google sync | Held changes and undo of the other events of a series do not follow it into another calendar | fixed: no, rare
 - 2026-12-23 | review | low | Google sync | Writes that wait still go to Google after "Remove account" while the old access is valid | fixed: no, they were made before
+- 2026-12-23 | review | high | recurring events | While a series was on its way to another calendar, edits of all events changed one, edits of its other events were lost, and undo of a delete did not hold | fixed: yes, every step waits in order, with tests
+- 2026-12-23 | review | high | Google sync | Renamed, moved to another calendar and deleted at once: the delete went to the old calendar and the event came back | fixed: yes, with a test

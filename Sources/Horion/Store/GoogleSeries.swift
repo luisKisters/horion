@@ -29,6 +29,7 @@ extension GoogleStore {
 
     /// Google keeps a deleted event as "cancelled": the event or the series is confirmed again, or gets its old rule back. Nobody is emailed.
     func restoreDeletedSeries(_ event: CalendarEvent) {
+        if queue.cancelDelete(event.id) { rebuild(); onChange?(); return }       // it had not gone to Google
         guard let d = deletedSeries[event.id] else { return }
         guard d.taken else {
             // the delete's own answer starts the undo; it shows at once

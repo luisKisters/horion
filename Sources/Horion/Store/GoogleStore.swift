@@ -197,7 +197,7 @@ final class GoogleStore: CalendarStore {
                 for line in log.lines(after: before) { s.onRequest?(line) }
                 guard !s.isClosed else {
                     report?("\(s.email) was removed")
-                    for w in s.queue.takeAll() { w.edit?.report?("\(s.email) was removed") }
+                    for w in s.queue.takeAll() { w.report?("\(s.email) was removed") }
                     return
                 }
                 var why: String?
@@ -215,7 +215,7 @@ final class GoogleStore: CalendarStore {
                     if report == nil && !shows.isEmpty { s.onError?(why!) }
                 }
                 // a read (a series' rule) says itself when it brought news
-                if !shows.isEmpty { s.rebuild(); s.saveCache(); s.sendWaiting() }
+                if !shows.isEmpty { s.sendWaiting(); s.saveCache() }
                 if !shows.isEmpty || why != nil { s.onChange?() }
                 report?(why)
             }
@@ -271,29 +271,35 @@ final class GoogleStore: CalendarStore {
             failed: { [weak self] in
                 // what was typed, with edits made while the insert was on the way; nothing when it was deleted meanwhile (also undo)
                 guard let self else { return }
-                let w = self.queue.take(tempID)
-                var back = w?.edit?.event ?? self.list[tempID] ?? event; back.id = event.id   // a sync round drops it from the list
+                let steps = self.queue.take(tempID)
+                var back = self.list[tempID] ?? event, deleted = false
+                for w in steps { if case .edit(let e, _, _, _, _) = w { back = e } else { deleted = true } }
+                back.id = event.id
                 self.queue.homeless.remove(tempID)
-                w?.edit?.report?("Google did not take the new event")
+                for w in steps { w.report?("Google did not take the new event") }
                 self.dropLocal([tempID])
-                if w?.delete == nil { self.onInsertFailed?(back, tempID) }
+                if !deleted { self.onInsertFailed?(back, tempID) }
             })
         return temp
     }
 
-    /// Edits that waited for the write before them.
+    /// What waited for the write before it: the first step of every event that is free now.
     private func sendWaiting() {
-        for (id, w) in queue.takeReady() {
-            guard let now = list[id] else { w.edit?.report?("This event is no longer in your calendar"); continue }
+        while let (id, steps) = queue.takeReady() {
+            rebuild()       // as it is without them
+            guard let now = list[id] else { for w in steps { w.report?("This event is no longer in your calendar") }; continue }
             do {
-                if let d = w.delete { try delete(now, span: d.span, notify: d.notify); continue }
-                guard let e = w.edit else { continue }
-                _ = try update(e.event, base: e.base, span: .this, notify: e.notify, done: e.report)
+                switch steps[0] {
+                case .edit(let e, let base, let span, let notify, let report): _ = try update(e, base: base, span: span, notify: notify, done: report)
+                case .delete(_, let span, let notify, _): try delete(now, span: span, notify: notify)
+                }
             } catch {
                 // a held send waits for this answer (else it stays "sending")
-                Log.error(.store, "google held write failed", .id(id), .error(error)); w.edit?.report?((error as? LocalizedError)?.errorDescription ?? Self.reason(error))
+                Log.error(.store, "google held write failed", .id(id), .error(error)); steps[0].report?((error as? LocalizedError)?.errorDescription ?? Self.reason(error))
             }
+            queue.giveBack(id, steps.dropFirst())
         }
+        rebuild()
     }
 
     func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done report: Report?) throws -> CalendarEvent {
@@ -305,7 +311,7 @@ final class GoogleStore: CalendarStore {
             guard googleCalendar(event.calendarID) != nil else { throw NotGoogle() }
             if event.reminders.count > GoogleMapping.maxReminders { throw TooManyReminders() }
             local(event)
-            queue.hold(event, old: old, notify: notify, report: report)
+            queue.hold(event, old: old, span: span, notify: notify, report: report)
             return event
         }
         return try write(event, old: old, span: span, notify: notify, report: report)
@@ -342,9 +348,12 @@ final class GoogleStore: CalendarStore {
             }, on: main, shows: [id: event], report: report, done: { [weak self] g in
                 guard let self else { return }
                 self.queue.homeless.subtract(moving)
-                self.aliases["\(cal)/\(gid)"] = nil
-                guard let series else { self.removeG(cal, gid); self.upsert(target, g); return }
-                for (k, x) in self.syncs[cal]?.items ?? [:] where x.recurringEventId == series { self.removeG(cal, k); self.upsert(target, k == g.id ? g : x) }
+                guard let series else { self.aliases["\(cal)/\(gid)"] = nil; self.removeG(cal, gid); self.upsert(target, g); return }
+                for (k, x) in self.syncs[cal]?.items ?? [:] where x.recurringEventId == series {
+                    // each keeps the id the app knows it by: what waits for it, or can be undone, finds it
+                    self.aliases["\(target)/\(k)"] = self.aliases.removeValue(forKey: "\(cal)/\(k)") ?? self.eventID(cal, k)
+                    self.removeG(cal, k); self.upsert(target, k == g.id ? g : x)
+                }
                 self.scheduleResync()
             }, failed: { [weak self] in self?.queue.homeless.subtract(moving); self?.aliases["\(target)/\(gid)"] = nil })
             return event
@@ -415,13 +424,12 @@ final class GoogleStore: CalendarStore {
 
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         Log.notice(.store, "google delete", .id(event.id), .span(span), .flag("notify", notify))
-        if queue.homeless.contains(event.id) {
-            dropLocal([event.id])
-            queue.holdDelete(event.id, span: span, notify: notify)
+        if queue.isHeld(event.id) {
+            let gone = list.all.filter { $0.id == event.id || span != .this && $0.seriesID != nil && $0.seriesID == event.seriesID && (span == .all || $0.start >= event.start) }.map(\.id)
+            queue.holdDelete(event, span: span, notify: notify, hides: gone)
+            dropLocal(Set(gone))
             return
         }
-        // an edit that waits goes first: undo of the delete brings the event back with it
-        if let e = queue.take(event.id)?.edit { _ = try write(e.event, old: e.base, span: .this, notify: e.notify, report: e.report) }
         guard let ref = list.refs[event.id] ?? insertedSeries(event.id) else { dropLocal([event.id]); return }
         let api = api, cal = ref.cal, gid = ref.gid, series = syncs[cal]?.items[gid]?.recurringEventId ?? gid
         let master = span == .this ? gid : series, sid = eventID(cal, master), from = place(ref) ?? event.start, (cut, _) = cutoff(event, ref)
@@ -445,8 +453,8 @@ final class GoogleStore: CalendarStore {
     /// Undo of a delete. The deleted event itself comes back, never a copy: a copy of somebody's invitation would be my own event and
     /// invite all its guests again.
     func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
-        if queue.cancelDelete(event) {       // Google has not even answered that it was made
-            local(event)
+        if queue.cancelDelete(event.id) {       // it had not gone to Google
+            rebuild(); if list[event.id] == nil { list.put(event) }; onChange?()
         } else if deletedSeries[event.id] != nil { restoreDeletedSeries(event) } else if list[event.id] == nil { throw NotGoogle() }
         return list[event.id] ?? event
     }
