@@ -229,27 +229,27 @@ final class AppModel {
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh),
             NotificationCenter.default.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main, using: refresh),
             NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main, using: refresh),
-            NotificationCenter.default.addObserver(forName: NSNotification.Name.NSSystemTimeZoneDidChange, object: nil, queue: .main, using: refresh),
-            NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.localeChanged() }
-            },
+            NotificationCenter.default.addObserver(forName: NSNotification.Name.NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.timeZoneChanged() } },
+            NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.localeChanged() } },
         ]
     }
 
-    /// The calendar maths of this Mac (the demo: its own), with the first day of the week from Settings when one is chosen.
-    private static func math(_ s: AppSettings, demo: Bool) -> CalendarMath {
-        var m = demo ? DemoDataV4.math : CalendarMath.system
-        if let d = s.firstWeekday { m.calendar.firstWeekday = d }
-        return m
+    func localeChanged() {      // Language and Region, or the week start in Settings
+        if !options.demo { use24h = Fmt.uses24h() }
+        use(Self.math(settings, demo: options.demo))
     }
 
-    /// Language and Region (or the week start in Settings) changed: re-read the clock style and the first weekday.
-    private func localeChanged() {
-        if !options.demo { use24h = Fmt.uses24h() }
-        math = Self.math(settings, demo: options.demo)
-        index.reset(math)
-        reload()
-        refreshUpcoming()
+    /// Other calendar maths: a first weekday, or a time zone, which moves every day's start.
+    func use(_ new: CalendarMath) {
+        let old = math
+        if new.timeZone != old.timeZone {
+            opened = (selectedEvent ?? opened).map { new.keepingDay($0, from: old) }      // it may be outside the days that are read again
+            pendingEdit = pendingEdit.map { (new.keepingDay($0.event, from: old), $0.span) }
+            keepDays(from: old, in: new)
+            store.timeZoneChanged(to: new.timeZone)
+        }
+        math = new; index.reset(new)
+        eventsChanged()
     }
 
     private func tick() {

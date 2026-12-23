@@ -52,7 +52,7 @@ final class GoogleAccounts {
     @ObservationIgnored private var unreadable: Set<String> = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observer: NSObjectProtocol?
-    @ObservationIgnored private var zone: TimeZone = .current
+    @ObservationIgnored var zone: TimeZone = .current
     @ObservationIgnored private var peopleCounts: [String: Int] = [:]
 
     init(config: GoogleConfig, tokens: TokenStore, http: HTTPClient) {

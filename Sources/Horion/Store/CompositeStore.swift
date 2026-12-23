@@ -104,6 +104,7 @@ final class CompositeStore: CalendarStore {
     func defaultReminders(calendarID: String, allDay: Bool) -> [Int] { owner(calendarID).defaultReminders(calendarID: calendarID, allDay: allDay) }
 
     func requestAccess() async { await base.requestAccess() }
+    func timeZoneChanged(to zone: TimeZone) { base.timeZoneChanged(to: zone); for g in google { g.timeZoneChanged(to: zone) } }
     func refresh() { if showsBase { base.refresh() }; for g in google { g.refresh() } }
 
     /// Base events that a connected Google account also brings: the accounts with the same address (the rule above, a fallback

@@ -224,6 +224,23 @@ struct GoogleWriteResultTests {
         #expect(found(0) && found(39) && !found(41) && !found(-2))
     }
 
+    /// HORION-77: the Mac changes its time zone while a new all-day event is on its way to Google. Its day does not move.
+    @Test func anAllDayEventOnItsWayKeepsItsDay() async throws {
+        let gate = Gate(), server = DemoGoogleServer()
+        let http = FakeHTTPClient { r in if r.method == "POST" { gate.wait() }; return server.handle(r) }
+        let s = await store(http), day = DemoDataV4.math.date(year: 2026, month: 10, day: 5)
+        var e = try s.create(CalendarEvent(id: "", calendarID: try #require(s.defaultCalendarID), title: "Fair", start: day, end: day.addingTimeInterval(86400), isAllDay: true))
+        e.title = "Fair in town"
+        _ = try s.update(e, span: .this, notify: false)      // waits for the insert
+        let away = CalendarMath(timeZone: TimeZone(identifier: "America/New_York")!)
+        s.timeZoneChanged(to: away.timeZone)
+        func start() -> Date? { s.searchCorpus(around: .now).first { $0.id == e.id }?.start }
+        #expect(start() == away.date(year: 2026, month: 10, day: 5))
+        gate.open(); await s.idle()
+        let patch = try #require(http.sent.last { $0.method == "PATCH" })
+        #expect(patch.json?["summary"] as? String == "Fair in town" && patch.json?["start"] == nil && start() == away.date(year: 2026, month: 10, day: 5))
+    }
+
     /// Several calls at once with an expired access token make one refresh.
     @Test func callsSideBySideShareOneTokenRefresh() async throws {
         let http = FakeHTTPClient { _ in (Data(#"{"access_token":"new","expires_in":3600}"#.utf8), 200) }

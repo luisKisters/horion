@@ -224,8 +224,8 @@ extension AppModel {
         // a new rule without a question (no occurrence before this one, or quit) goes to the whole series
         let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
         do {
-            try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
-                guard let self else { return }
+            try store.send(u.edited, base: u.base, span: span, notify: notify) { [weak self, was = math] why in
+                guard let self, case let u = u.keepingDay(self.math, from: was) else { return }      // the Mac may be in another time zone by now
                 self.panelState.sending.remove(id)
                 if let why {
                     self.showToast("\(why.hasSuffix(".") ? String(why.dropLast()) : why). Your changes are kept.")

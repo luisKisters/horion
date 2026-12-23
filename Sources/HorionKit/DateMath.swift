@@ -40,6 +40,18 @@ public struct CalendarMath: Sendable {
         calendar.date(from: calendar.dateComponents([.year, .month], from: d)) ?? startOfDay(d)
     }
 
+    /// The start of the day that `d` is in by `old`, in this time zone.
+    public func keepingDay(_ d: Date, from old: CalendarMath) -> Date {
+        calendar.date(from: old.calendar.dateComponents([.year, .month, .day], from: d)) ?? d
+    }
+    /// An all-day event stays on its days in another time zone; any other event is a moment and stays as it is.
+    public func keepingDay(_ e: CalendarEvent, from old: CalendarMath) -> CalendarEvent {
+        guard e.isAllDay else { return e }
+        var e = e
+        e.start = keepingDay(e.start, from: old); e.end = keepingDay(e.end, from: old)
+        return e
+    }
+
     public func isWeekend(_ d: Date) -> Bool { let w = calendar.component(.weekday, from: d); return w == 1 || w == 7 }
 
     public func isSameDay(_ a: Date, _ b: Date) -> Bool { calendar.isDate(a, inSameDayAs: b) }

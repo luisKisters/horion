@@ -14,7 +14,7 @@ import HorionKit
 final class GoogleStore: CalendarStore {
     let email: String
     let api: GoogleCalendarAPI
-    let zone: TimeZone
+    private(set) var zone: TimeZone
     private let file: GoogleCacheFile?
     /// Hands a finished background result to the main actor. Called off the main thread; set once (tests use a main-actor Task).
     nonisolated(unsafe) var deliver: @Sendable (@escaping @MainActor () -> Void) -> Void = GoogleStore.runLoopDeliver
@@ -101,13 +101,6 @@ final class GoogleStore: CalendarStore {
 
     // MARK: CalendarStore
 
-    var accounts: [CalendarAccount] {
-        [CalendarAccount(id: accountID, name: email, calendars: calendars.filter { $0.accessRole != "freeBusyReader" }.map { c in
-            CalendarInfo(id: calendarKey(c.id), accountID: accountID, title: c.summaryOverride ?? c.summary ?? c.id, colorHex: c.backgroundColor ?? "#5B8DEF",
-                         icon: c.accessRole == "reader" ? .feed : .standard, isDefault: c.primary == true,
-                         isVisibleByDefault: c.primary == true || c.selected == true && c.hidden != true, isWritable: c.accessRole == "owner" || c.accessRole == "writer")
-        })]
-    }
     var teammates: [Teammate] { [] }
     var authorization: StoreAuthorization { .authorized }
     var defaultCalendarID: String? { calendars.first { $0.primary == true }.map { calendarKey($0.id) } }
@@ -118,8 +111,15 @@ final class GoogleStore: CalendarStore {
     var coalescesTextEdits: Bool { true }
 
     func requestAccess() async {}
-    /// ⌘R, focus and the 60 s poll.
-    func refresh() { sync() }
+    func refresh() { sync() }      // ⌘R, focus and the 60 s poll
+    /// Also what waits for Google's answer: an all-day event with the old zone's midnight would go to Google as another day.
+    func timeZoneChanged(to new: TimeZone) {
+        let old = CalendarMath(timeZone: zone), m = CalendarMath(timeZone: new); zone = new; mapped = [:]
+        openWrites = openWrites.mapValues { ($0.token, $0.event.map { m.keepingDay($0, from: old) }) }
+        for (id, w) in waiting { if let e = w.edit { waiting[id]?.edit?.event = m.keepingDay(e.event, from: old) } }
+        for (id, d) in deletedSeries { deletedSeries[id]?.events = d.events.map { m.keepingDay($0, from: old) } }
+        rebuild()
+    }
 
     func events(in range: DateInterval) -> [CalendarEvent] {
         let first = events.partitionIndex { $0.start >= range.start.addingTimeInterval(-longest) }
@@ -537,7 +537,7 @@ final class GoogleStore: CalendarStore {
         }
         let master = syncs[cal]?.items[gid]?.recurringEventId ?? gid, sid = eventID(cal, master)
         let removed = events.filter { $0.id == event.id || $0.seriesID == sid && (span == .all || $0.start >= event.start) }
-        deletedSeries[event.id] = DeletedSeries(cal: cal, master: master, events: removed, items: removed.compactMap { refs[$0.id].flatMap { syncs[cal]?.items[$0.gid] } })
+        deletedSeries[event.id] = DeletedSeries(cal: cal, master: master, items: removed.compactMap { refs[$0.id].flatMap { syncs[cal]?.items[$0.gid] } }, events: removed)
         dropLocal(Set(removed.map(\.id)))
         run({ () -> [String]? in
             if span == .all { try await api.delete(calendarID: cal, eventID: master, notify: notify); return nil }

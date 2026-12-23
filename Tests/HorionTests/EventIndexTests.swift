@@ -235,6 +235,32 @@ struct EventIndexTests {
         await s.settle()
     }
 
+    /// After a trip the grid is in the new zone at once. All-day events and the open day stay on their day, timed ones keep their moment.
+    @Test(arguments: ["Asia/Tokyo", "America/New_York"]) func anotherTimeZoneShowsAtOnce(_ name: String) async throws {
+        let s = SlowStore(), old = DemoDataV4.math, new = CalendarMath(timeZone: TimeZone(identifier: name)!)
+        let m = AppModel(store: CompositeStore(base: s), options: LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"]), persist: false)
+        let g = try await m.connectDemoGoogleAndWait()
+        await s.settle()
+        let day = old.addDays(DemoDataV4.weekStart, 2), cal = try #require(g.defaultCalendarID)
+        m.go(to: day)
+        let fair = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Fair", start: day, end: old.addDays(day, 1), isAllDay: true))
+        let call = try g.create(CalendarEvent(id: "", calendarID: cal, title: "Call", start: day.addingTimeInterval(12 * 3600), end: day.addingTimeInterval(13 * 3600)))
+        try await waitOnMainLoop("Google took both") { g.inFlight == 0 }
+        m.storeChanged()
+        // a change that waits for "Send update"
+        var held = try #require(m.event(id: fair.id)); let base = held; held.title = "Fair, day two"
+        m.panelState.unsent[fair.id] = UnsentEdit(base: base, edited: held)
+        s.holds = true
+        m.use(new)
+        func date(_ d: Date) -> [Int] { let c = new.calendar.dateComponents([.year, .month, .day, .hour], from: d); return [c.year!, c.month!, c.day!, c.hour!] }
+        #expect(m.visibleDays.map(date) == (0..<7).map { [2026, 9, 28 + $0, 0] }.map { $0[2] > 30 ? [2026, 10, $0[2] - 30, 0] : $0 })
+        #expect(date(m.anchor) == [2026, 9, 30, 0])
+        let e = try #require(m.event(id: fair.id)), stored = try #require(m.index.event(id: fair.id))
+        #expect(e.title == "Fair, day two" && date(e.start) == [2026, 9, 30, 0] && date(e.end) == [2026, 10, 1, 0] && stored.start == e.start && stored.end == e.end)
+        #expect(m.event(id: call.id)?.start == call.start)
+        await s.settle()
+    }
+
     /// An answered invitation, while the view is elsewhere and this Mac's calendars are still being read.
     @Test func anAnswerShowsAtOnce() async throws {
         let s = SlowStore()
