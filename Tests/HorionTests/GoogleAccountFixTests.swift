@@ -124,7 +124,7 @@ struct GoogleAccountFixTests {
         let noContacts = GoogleOAuth.missingAccess(granted: calendarOnly)
         #expect(noContacts?.blocks == false && noContacts?.text == "Connected. Google did not allow access to your contacts, so some guests show only their address.")
         let none = GoogleOAuth.missingAccess(granted: "openid email")
-        #expect(none?.blocks == true && none?.text == "Horion needs access to your events and your calendar list. Connect again and allow it.")
+        #expect(none?.blocks == true && none?.text == "Google did not give Horion your events and your calendar list. Sign in again and tick every box.")
     }
 
     // MARK: G12
@@ -182,7 +182,7 @@ extension GoogleSignInTests {
         let (g, _) = F.accounts(http: F.server(scope: "openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly"), tokens: tokens)
         g.onError = { errors.append($0) }
         try await F.signIn(g)
-        #expect(errors == ["Horion needs access to your events. Connect again and allow it."])
+        #expect(errors == ["Google did not give Horion your events. Sign in again and tick every box."])
         #expect(tokens.emails().isEmpty && g.accounts.isEmpty)
     }
 

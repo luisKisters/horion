@@ -46,7 +46,7 @@ extension AppModel {
     func setMacCalendars(_ on: Bool) {
         settings.macCalendars = on
         composite?.showsBase = on
-        if on { services.onboarding.welcomes = false }
+        if on { services.onboarding.welcomes = false; services.onboarding.prefersGoogle = false }
         storeChanged()
         guard on, let base = composite?.base, base.authorization != .authorized else { return }
         if base.authorization == .notDetermined { requestAccess() } else if !options.isHeadless { openPrivacySettings() }

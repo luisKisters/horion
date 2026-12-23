@@ -60,6 +60,7 @@ extension GoogleStore {
                     Log.error(.sync, "google calendar did not sync", .id(id), .error(e))
                     out.errors[id] = "\(e)"
                     switch e {
+                    case let e as GoogleCalendarAPI.APIError where e.isBusy: break
                     case GoogleCalendarAPI.APIError.status(403, _), GoogleCalendarAPI.APIError.status(404, _): out.refused.insert(id)
                     case let e as URLError where [.notConnectedToInternet, .networkConnectionLost].contains(e.code): out.offline = true
                     default: break

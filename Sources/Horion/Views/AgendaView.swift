@@ -20,7 +20,7 @@ struct AgendaView: View {
                 }
             }
             if !t.later.isEmpty { section("Later") { ForEach(t.later) { AgendaRow(event: $0) } } }
-            if t.live == nil && t.next == nil && t.later.isEmpty && model.authState == .authorized {
+            if t.live == nil && t.next == nil && t.later.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
                 Text("Nothing else today").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg3)
                     .padding(.horizontal, ColumnDim.content).padding(.top, Space.xs)
             }

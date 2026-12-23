@@ -127,11 +127,11 @@ extension AppModel {
             if g.needsReconnect { buttons.append(SettingsControl(id: "again:" + g.email, kind: .button("Connect again", .primary) { google.reconnect(g.email) })) }
             return SettingsGroupData(id: g.email, rows: [SettingsRowData(title: g.email, detail: g.statusLine, controls: buttons)] + rows(accounts.first { $0.id == g.accountID }))
         }
-        var add = [SettingsControl(id: "connect", kind: .button(google.connecting ? "Open the page again" : "Add", google.accounts.isEmpty ? .primary : .secondary) { [weak self] in self?.connectGoogle() })]
+        var add = google.finishing ? [] : [SettingsControl(id: "connect", kind: .button(google.connecting ? "Open the page again" : "Add", google.accounts.isEmpty ? .primary : .secondary) { [weak self] in self?.connectGoogle() })]
         if google.connecting { add.insert(SettingsControl(id: "cancel", kind: .button("Cancel", .secondary) { google.cancelConnect() }), at: 0) }
         let problem = google.config.clientID == nil && google.showsClientIDNote ? GoogleConfig.missingClientIDText : google.connectProblem
         out.append(SettingsGroupData(id: "add", rows: [SettingsRowData(title: google.accounts.isEmpty ? "Google account" : "Another Google account",
-                                                                       detail: google.connecting ? "Finish in your browser." : problem, controls: add)]))
+                                                                       detail: google.finishing ? google.connectingLine : google.connecting ? "Finish in your browser. If Google does not let you in, cancel and use another account." : problem, controls: add)]))
         var mac = [SettingsControl(id: "mac", kind: .toggle(usesMacCalendars) { [weak self] in guard let self else { return }; setMacCalendars(!usesMacCalendars) })]
         if macCalendarsBlocked { mac.insert(SettingsControl(id: "macAllow", kind: .button("Allow\u{2026}", .secondary) { [weak self] in self?.setMacCalendars(true) }), at: 0) }
         let twice = hiddenDuplicateAccounts

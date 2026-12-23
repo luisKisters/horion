@@ -14,6 +14,18 @@ struct GoogleCalendarAPI: Sendable {
         case needsReconnect
         case status(Int, String)
         case decoding(String)
+
+        /// Google cannot answer now: down, or asked too often (a 403 too). A later try can work.
+        var isBusy: Bool {
+            guard case .status(let code, let body) = self else { return false }
+            return code >= 500 || code == 429 || (code == 403 && (body.contains("ateLimitExceeded") || body.contains("quotaExceeded")))
+        }
+        /// The account itself may not be read: its organization blocks the app, or it has no Google Calendar.
+        var isBlocked: Bool {
+            guard case .status(let code, let body) = self else { return false }
+            let ours = ["accessNotConfigured", "SERVICE_DISABLED", "insufficientPermissions"].contains { body.contains($0) }    // Horion's own setup
+            return !isBusy && (code == 403 && !ours || GoogleOAuth.isBlocked(body))
+        }
     }
 
     let http: HTTPClient
@@ -80,7 +92,7 @@ struct GoogleCalendarAPI: Sendable {
         case 200..<300: return data
         case 401: throw APIError.unauthorized
         case 410: throw APIError.gone
-        default: throw APIError.status(status, String(decoding: data.prefix(300), as: UTF8.self))
+        default: throw APIError.status(status, String(decoding: data.prefix(1000), as: UTF8.self))
         }
     }
 

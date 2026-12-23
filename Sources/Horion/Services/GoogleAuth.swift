@@ -37,9 +37,8 @@ final class KeychainTokenStore: TokenStore {
         // the account list only records an account whose token is in the Keychain
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else { Log.error(.auth, "keychain save failed", .n("status", Int(status))); return false }
-        var order = emails().filter { $0 != email }
-        order.append(email)
-        UserDefaults.standard.set(order, forKey: orderKey)
+        // a known account keeps its place: the first one gives the default calendar
+        if !emails().contains(email) { UserDefaults.standard.set(emails() + [email], forKey: orderKey) }
         return true
     }
 
@@ -63,7 +62,7 @@ final class MemoryTokenStore: TokenStore {
     @discardableResult
     func save(refreshToken: String, for email: String) -> Bool {
         guard !failsSaves else { return false }
-        tokens.removeAll { $0.0 == email }; tokens.append((email, refreshToken))
+        if let i = tokens.firstIndex(where: { $0.0 == email }) { tokens[i].1 = refreshToken } else { tokens.append((email, refreshToken)) }
         return true
     }
     func remove(_ email: String) { tokens.removeAll { $0.0 == email } }
@@ -104,6 +103,7 @@ actor GoogleTokenProvider {
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)
         r.httpMethod = "POST"
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        r.timeoutInterval = GoogleAuth.patience
         r.httpBody = GoogleOAuth.refreshRequestBody(refreshToken: refreshToken, clientID: clientID)
         var attempt = 0
         while true {
@@ -163,7 +163,10 @@ final class GoogleAuth {
         self.config = config; self.http = http; self.openURL = openURL
     }
 
-    enum AuthError: Error, Equatable { case noClientID, cancelled, noBrowser, noCode, tokenExchange(Int), noEmail }
+    enum AuthError: Error, Equatable { case noClientID, cancelled, noBrowser, noCode, blocked, tokenExchange(Int), noEmail }
+
+    /// How long Google may take to answer a sign-in: the user waits for it.
+    static let patience: TimeInterval = 20
 
     /// The one sign-in that waits for Google's redirect.
     private static var waiting: (state: String, reopen: () -> Void, cont: CheckedContinuation<URL, Error>)?
@@ -179,6 +182,8 @@ final class GoogleAuth {
     static func problem(_ e: Error) -> String {
         switch e {
         case AuthError.noBrowser: "Your browser did not open. Choose a default browser in System Settings, then try again."
+        case AuthError.blocked: "Your organization does not let Horion use this account. Ask its admin, or use another account."
+        case let e as URLError where e.code == .timedOut: "Google does not answer. Try again in a minute."
         case is URLError: "No connection to Google. Check your internet connection, then try again."
         case AuthError.tokenExchange(let code) where code >= 500: "Google is busy right now. Try again in a minute."
         default: "Google did not finish the sign-in. Try again."
@@ -197,7 +202,8 @@ final class GoogleAuth {
     }
 
     /// `loginHint`: the address Google's page fills in ("Connect again").
-    func signIn(loginHint: String? = nil) async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
+    /// `answered`: the browser is done and Google is asked for the tokens.
+    func signIn(loginHint: String? = nil, answered: () -> Void = {}) async throws -> (email: String, tokens: GoogleOAuth.TokenResponse) {
         guard let clientID = config.clientID else { throw AuthError.noClientID }
         let verifier = PKCE.verifier()
         let state = PKCE.verifier()
@@ -215,13 +221,17 @@ final class GoogleAuth {
         }
         // Cancel on Google's page: the user changed their mind, which is not an error
         if GoogleOAuth.wasCancelled(redirect, state: state) { throw AuthError.cancelled }
-        guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw AuthError.noCode }
+        guard let code = GoogleOAuth.code(from: redirect, state: state) else { throw GoogleOAuth.isBlocked(redirect.query ?? "") ? AuthError.blocked : .noCode }
+        answered()
         var r = URLRequest(url: GoogleOAuth.tokenEndpoint)
         r.httpMethod = "POST"
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        r.timeoutInterval = Self.patience
         r.httpBody = GoogleOAuth.tokenRequestBody(code: code, verifier: verifier, clientID: clientID)
         let (d, status) = try await http.send(r)
-        guard status == 200, let t = try? JSONDecoder().decode(GoogleOAuth.TokenResponse.self, from: d) else { throw AuthError.tokenExchange(status) }
+        guard status == 200, let t = try? JSONDecoder().decode(GoogleOAuth.TokenResponse.self, from: d) else {
+            throw GoogleOAuth.isBlocked(String(decoding: d, as: UTF8.self)) ? AuthError.blocked : .tokenExchange(status)
+        }
         guard let email = t.id_token.flatMap(GoogleOAuth.email(fromIDToken:)) else { throw AuthError.noEmail }
         return (email, t)
     }

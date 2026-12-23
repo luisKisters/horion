@@ -50,6 +50,9 @@ struct AccessEmptyState: View {
                 if model.authState == .notDetermined { PrimaryButton(title: "Allow access") { model.requestAccess() } }
                 else { PrimaryButton(title: "Open Privacy Settings") { model.openPrivacySettings() } }
             }.padding(.top, Space.l)
+            if model.services.google.config.clientID != nil {
+                HButton(title: "Continue with Google instead", kind: .ghost) { model.continueWithGoogle() }.padding(.top, Space.s)
+            }
             HStack(spacing: 6) {
                 SFIcon(name: "lock", size: 11, color: Theme.fg3)
                 Text("System Settings, Privacy & Security, Calendars").font(.small).foregroundStyle(Theme.fg3)
