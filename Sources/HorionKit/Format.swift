@@ -46,22 +46,13 @@ public struct Fmt: Sendable {
     public func monthTitle(_ d: Date) -> String { "\(monthLong(d)) \(math.year(d))" }
     /// "Wed Sep 30"
     public func inspectorDate(_ d: Date) -> String { "\(weekdayShort(d)) \(monthShort(d)) \(math.day(d))" }
-    /// "Thu Oct 1"
-    public func sectionDate(_ d: Date) -> String { inspectorDate(d) }
     /// "Oct 12"
     public func monthDay(_ d: Date) -> String { "\(monthShort(d)) \(math.day(d))" }
 }
 
-public struct RecurrenceText: Equatable, Sendable {
-    /// Bright part, e.g. "Every week".
-    public var lead: String
-    /// Dim part, e.g. "on Wed until Dec 18".
-    public var rest: String
-    public var full: String { rest.isEmpty ? lead : "\(lead) \(rest)" }
-}
-
+/// "Every week on Wed until Dec 18"
 public enum RecurrenceDescriber {
-    public static func describe(_ r: Recurrence, start: Date, fmt: Fmt) -> RecurrenceText {
+    public static func describe(_ r: Recurrence, start: Date, fmt: Fmt) -> String {
         let unit: String
         switch r.frequency {
         case .daily: unit = "day"
@@ -88,7 +79,7 @@ public enum RecurrenceDescriber {
         if let u = r.until {
             rest.append("until \(fmt.monthDay(u))")
         }
-        return RecurrenceText(lead: lead, rest: rest.joined(separator: " "))
+        return ([lead] + rest).joined(separator: " ")
     }
 }
 

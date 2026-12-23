@@ -42,7 +42,7 @@ struct FixtureV4Tests {
         #expect(cleaning.status == .declined && m.fmt.timeRange(cleaning.start, cleaning.end).hasPrefix("18:00"))
         // Club board meeting is not answered yet.
         let board = m.layout.timed[2].first { $0.event.title == "Club board meeting" }!.event
-        #expect(board.status == .needsAction && board.myReply == .needsAction && board.isUnaccepted && board.isRecurring && board.conferencing.contains("oet-mzpa-wdr"))
+        #expect(board.status == .needsAction && board.myReply == .needsAction && board.isRecurring && board.conferencing.contains("oet-mzpa-wdr"))
     }
 
     @Test func everyAddressUsesAReservedExampleDomain() {

@@ -52,7 +52,7 @@ struct GoogleMappingTests {
 
     @Test func invitationIsUnansweredAndUsesDefaultReminders() throws {
         let e = try #require(map(events()[1], defaults: [10, 30]))
-        #expect(e.status == .needsAction && e.isUnaccepted && !e.iAmOrganizer && e.organizer?.email == "jonas.weber@example.org")
+        #expect(e.status == .needsAction && !e.iAmOrganizer && e.organizer?.email == "jonas.weber@example.org")
         #expect(e.reminders == [10, 30])
         // "Z" and fractional seconds are both RFC 3339
         #expect(e.start == RFC3339.date("2026-10-01T17:00:00+02:00") && e.durationMinutes == 60)
@@ -113,7 +113,7 @@ struct GoogleMappingTests {
         let json = String(decoding: try JSONEncoder().encode(p), as: UTF8.self)
         #expect(json == #"{"summary":"Flat dinner and games"}"#)
         #expect(GoogleMapping.patch(old: e, new: e, zone: berlin) == nil)
-        n = e; n.addGuest("kim.lindqvist@example.org")
+        n = e; n.attendees.append(Attendee.parse("kim.lindqvist@example.org")!)
         let g = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin))
         #expect(g.attendees?.count == 6 && g.summary == nil)
     }

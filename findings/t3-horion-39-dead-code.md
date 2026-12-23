@@ -1,0 +1,3 @@
+- 2026-12-23 | ticket | medium | code structure | The list of next events (`Upcoming`) was worked out every minute and shown nowhere; nine more parts were used by tests only or by nothing (HORION-39) | fixed: yes, removed
+- 2026-12-23 | ticket | low | build | The build had three warnings, two more came with HORION-91 | fixed: yes
+- 2026-12-23 | ticket | low | code structure | `isoWeek`, `mateColorHex`, `dismissToast` and `closeOverlay` are short names that only the views use; the all-day scroll target is never set | fixed: no, after HORION-69 with the views

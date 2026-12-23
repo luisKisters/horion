@@ -115,9 +115,8 @@ struct EventIndexTests {
         #expect(i.events(in: DateInterval(start: math.addDays(monday, 2), end: math.addDays(monday, 7))).map(\.id) == ["trip"])
     }
 
-    @Test func aChangeKeepsTheOldDaysAndTouchesOnlyTheChangedOnes() async {
+    @Test func aChangeKeepsTheOldDaysUntilTheNewOnesAreThere() async {
         let (i, s) = await index([event("a", day: 1), event("b", day: 3)])
-        let a = i.generation(of: math.addDays(monday, 1)), b = i.generation(of: math.addDays(monday, 3))
         var told = 0
         i.onChange = { told += 1 }
         s.holds = true
@@ -127,7 +126,6 @@ struct EventIndexTests {
         #expect(i.event(id: "a")?.title == "a", "the old day stays until the new one is there")
         await s.settle()
         #expect(i.event(id: "a")?.title == "a, renamed" && told == 1)
-        #expect(i.generation(of: math.addDays(monday, 1)) != a && i.generation(of: math.addDays(monday, 3)) == b)
         // a notice that brought nothing: nobody is told
         i.storeChanged(); await s.settle()
         #expect(told == 1)
@@ -262,12 +260,12 @@ struct EventIndexTests {
         let (m, s) = await model([event("sunday", day: -1), event("a", day: 1), event("next", day: 3)])
         m.setNow(monday); m.go(to: math.addDays(monday, 2)); await s.settle()
         s.holds = true
-        let direct = s.direct.count, next = m.upcoming.next?.id
+        let direct = s.direct.count, next = m.panelState.today.next?.id
         m.settings.firstWeekday = 1
         #expect(m.visibleDays.first == math.addDays(monday, -1) && m.layout.timed[0].map(\.event.id) == ["sunday"] && m.layout.timed[2].map(\.event.id) == ["a"])
-        #expect(s.direct.count == direct && m.upcoming.next?.id == next && m.index.isLoaded(math.addDays(monday, 30)), "the loaded days stay")
+        #expect(s.direct.count == direct && m.panelState.today.next?.id == next && m.index.isLoaded(math.addDays(monday, 30)), "the loaded days stay")
         m.toggleCalendar("c")
-        #expect(m.layout.timed.allSatisfy(\.isEmpty) && m.upcoming.next == nil)
+        #expect(m.layout.timed.allSatisfy(\.isEmpty) && m.panelState.today.next == nil)
         m.toggleCalendar("c")
         #expect(m.layout.timed[2].map(\.event.id) == ["a"])
         await s.settle()

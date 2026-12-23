@@ -67,7 +67,7 @@ struct GoogleStoreTests {
     @Test func guestsAreWritten() async throws {
         let (s, http) = await store()
         var e = try #require(event(s, "wg"))
-        e.addGuest("Kim Lindqvist <kim.lindqvist@example.org>")
+        e.attendees.append(Attendee.parse("Kim Lindqvist <kim.lindqvist@example.org>")!)
         try s.update(e, span: .this, notify: true)
         await s.idle()
         let p = try #require(http.sent.last { $0.method == "PATCH" })

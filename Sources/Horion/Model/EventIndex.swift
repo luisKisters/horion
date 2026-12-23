@@ -9,12 +9,10 @@ import HorionKit
 /// once when a day is asked for.
 @MainActor @Observable
 final class EventIndex {
-    private struct Day { var events: [CalendarEvent]; var generation: Int }
-
     /// Goes up when the store's changes reached the loaded days. Reading a day for the first time in an in-memory store does not count,
     /// so a view may ask in its body.
     private(set) var version = 0
-    /// Goes up with every change to `days`: a day's generation, and the key of the caches.
+    /// Goes up with every change to `days`: the key of the caches.
     @ObservationIgnored private var stamp = 0
     /// Loaded events changed by a background read.
     @ObservationIgnored var onChange: (() -> Void)?
@@ -22,7 +20,7 @@ final class EventIndex {
     @ObservationIgnored private let store: CalendarStore
     @ObservationIgnored private var math: CalendarMath
     /// By the start of the day.
-    @ObservationIgnored private var days: [Date: Day] = [:]
+    @ObservationIgnored private var days: [Date: [CalendarEvent]] = [:]
     @ObservationIgnored private var byID: [String: CalendarEvent] = [:]
     /// Loaded days that the store may know newer events for. They stay in use until they are read again.
     @ObservationIgnored private var stale: Set<Date> = []
@@ -52,7 +50,7 @@ final class EventIndex {
         _ = version
         let d = math.startOfDay(day)
         need(DateInterval(start: d, end: after(d)))
-        return days[d]?.events ?? []
+        return days[d] ?? []
     }
 
     /// Every event that touches the range, each once, by start.
@@ -62,16 +60,13 @@ final class EventIndex {
         var out: [CalendarEvent] = []
         var before = false      // the day before is loaded: what goes on from it is in `out`
         for d in dayStarts(range) {
-            for e in days[d]?.events ?? [] where (!before || e.start >= d) && e.touches(range) { out.append(e) }
+            for e in days[d] ?? [] where (!before || e.start >= d) && e.touches(range) { out.append(e) }
             before = days[d] != nil
         }
         return out
     }
 
     func event(id: String) -> CalendarEvent? { _ = version; return byID[id] }
-
-    /// Goes up when this day's events changed.
-    func generation(of day: Date) -> Int { _ = version; return days[math.startOfDay(day)]?.generation ?? 0 }
 
     // MARK: What stays loaded
 
@@ -203,7 +198,7 @@ final class EventIndex {
             // a read from before our own write must not bring the old state back
             if days[d] != nil && writes != self.writes { continue }
             if changes == self.changes { stale.remove(d) } else { stale.insert(d) }
-            if days[d]?.events != events { changed[d] = .some(events) }
+            if days[d] != events { changed[d] = .some(events) }
         }
         replace(changed)
         return !changed.isEmpty
@@ -215,15 +210,15 @@ final class EventIndex {
         stamp += 1
         var gone: [CalendarEvent] = []
         for (d, events) in changed {
-            gone += days[d]?.events ?? []
-            days[d] = events.map { Day(events: $0, generation: stamp) }
+            gone += days[d] ?? []
+            days[d] = events
             if events == nil { stale.remove(d) }
         }
         for e in gone { byID[e.id] = nil }
         for case let events? in changed.values { for e in events { byID[e.id] = e } }
         // still there on another day: it goes over several, or it moved and only its old day is read again now
         let lost = Set(gone.map(\.id)).filter { byID[$0] == nil }
-        if !lost.isEmpty { for day in days.values { for e in day.events where lost.contains(e.id) { byID[e.id] = e } } }
+        if !lost.isEmpty { for day in days.values { for e in day where lost.contains(e.id) { byID[e.id] = e } } }
     }
 
     /// Lets days go that are far from the view, from today and from a search. Not part of `show`: it takes time that a jump needs.
@@ -238,7 +233,7 @@ final class EventIndex {
         for d in old {
             let next = after(d)
             stale.remove(d)
-            for e in days.removeValue(forKey: d)?.events ?? [] {
+            for e in days.removeValue(forKey: d) ?? [] {
                 // an event that moved is known by its new day
                 guard let at = byID.index(forKey: e.id), case let known = byID[at].value, known.start == e.start else { continue }
                 byID.remove(at: at)
@@ -248,7 +243,7 @@ final class EventIndex {
         // as a day that stays has it: the day that goes may not know yet that it was deleted
         for e in longer {
             byID[e.id] = dayStarts(DateInterval(start: e.start, end: max(e.start, e.end))).lazy
-                .compactMap { self.days[$0]?.events.first { $0.id == e.id } }.first
+                .compactMap { self.days[$0]?.first { $0.id == e.id } }.first
         }
     }
 

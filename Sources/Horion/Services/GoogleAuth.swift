@@ -166,7 +166,7 @@ final class GoogleAuth {
     enum AuthError: Error, Equatable { case noClientID, cancelled, noBrowser, noCode, blocked, tokenExchange(Int), noEmail }
 
     /// How long Google may take to answer a sign-in: the user waits for it.
-    static let patience: TimeInterval = 20
+    nonisolated static let patience: TimeInterval = 20
 
     /// The one sign-in that waits for Google's redirect.
     private static var waiting: (state: String, reopen: () -> Void, cont: CheckedContinuation<URL, Error>)?

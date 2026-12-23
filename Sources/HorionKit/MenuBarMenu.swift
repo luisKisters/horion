@@ -37,14 +37,6 @@ public struct MenuBarMenuModel: Equatable, Sendable {
         public enum Hint: Equatable, Sendable { case call, guests }
     }
 
-    /// The rows drawn with a Join button (indices into `rows`), as the mockup's menu: every timed row of today (the head row
-    /// included) whose event has a call. Empty when nothing today has a call.
-    public var joinIndices: [Int] = []
-    /// The first of them.
-    public var joinIndex: Int? { joinIndices.first }
-    /// That row.
-    public var joinRow: Row? { joinIndex.map { rows[$0] } }
-
     public struct Section: Equatable, Sendable {
         public var title: String
         public var rows: [Row]
@@ -145,23 +137,13 @@ public enum MenuBarMenu {
             sections.append(.init(title: sectionTitle(math.addDays(today, k), k: k, fmt: fmt), rows: list.map(row), day: k))
         }
         var m = MenuBarMenuModel(focus: f, head: f.map { row($0.event) }, sections: sections)
-        m.joinIndices = joinIndices(m, today: sectionTitle(today, k: 0, fmt: fmt))
-        // the same rows, marked on the row so a laid-out line (`MenuBarMenu.lines`) knows it too
+        // Join: the head row if it has a call, and every timed row of today with one
         if m.head?.call != nil { m.head?.join = true }
         if let first = m.sections.first, first.day == 0 {
             for k in first.rows.indices where first.rows[k].call != nil && !first.rows[k].event.isAllDay { m.sections[0].rows[k].join = true }
         }
         return m
     }
-    /// The head row if it has a call, and every timed row of the Today section with one.
-    static func joinIndices(_ m: MenuBarMenuModel, today: String) -> [Int] {
-        var out: [Int] = []
-        if let h = m.head, h.call != nil { out.append(0) }
-        guard let first = m.sections.first, first.title == today else { return out }
-        let offset = m.head == nil ? 0 : 1
-        return out + first.rows.indices.filter { first.rows[$0].call != nil && !first.rows[$0].event.isAllDay }.map { $0 + offset }
-    }
-
     /// "meet", "zoom", or "video" (Teams and the other hosts).
     public static func logo(_ kind: CallLink.Kind) -> String {
         switch kind {

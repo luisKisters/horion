@@ -129,7 +129,7 @@ final class EditSession {
         // a new rule without a question (no occurrence before this one, or quit) goes to the whole series
         let span = u.base.recurrence != u.edited.recurrence && u.base.seriesID != nil && span == .this ? .all : span
         do {
-            try logged("send held change failed", u.edited, span) {
+            _ = try logged("send held change failed", u.edited, span) {
                 try store.update(u.edited, base: u.base, span: span, notify: notify) { [weak self] why in
                     self?.answered(id, failed: why != nil)
                     done(why)

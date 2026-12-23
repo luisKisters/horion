@@ -78,7 +78,7 @@ enum PanelText {
             default: break
             }
         }
-        return RecurrenceDescriber.describe(r, start: e.start, fmt: fmt).full
+        return RecurrenceDescriber.describe(r, start: e.start, fmt: fmt)
     }
     /// First line of a location, for one-line places ("Halden College, North Campus").
     static func place(_ location: String) -> String? {

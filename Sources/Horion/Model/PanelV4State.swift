@@ -137,8 +137,6 @@ extension AppModel {
         mailsGuests(e) && (e.organizer == nil || e.iAmOrganizer) && draft?.id != e.id
     }
 
-    /// The store writes my reply (Google). EventKit shows Going? read-only.
-    var canRespond: Bool { store.canRespond }
     /// Going? and my own row write my reply for this event's calendar (Google yes, EventKit no).
     func canRespond(_ e: CalendarEvent) -> Bool { store.canRespond(calendarID: e.calendarID) }
 

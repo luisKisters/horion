@@ -94,8 +94,6 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public var ownerEmail: String?
     /// Per-event color override (replaces the calendar color).
     public var colorHex: String?
-    /// Optional second leading bar (e.g. a tag color next to the calendar bar).
-    public var secondaryBarHex: String?
     /// The id the server shares with other clients (Google `iCalUID`, EventKit `calendarItemExternalIdentifier`): the same event seen
     /// through EventKit's CalDAV copy and through the Google API has the same one.
     public var externalID: String? = nil
@@ -105,19 +103,19 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public init(id: String = UUID().uuidString, seriesID: String? = nil, calendarID: String, title: String,
                 start: Date, end: Date, isAllDay: Bool = false,
                 status: ResponseStatus = .confirmed, location: String = "", notes: String = "",
-                recurrence: Recurrence? = nil, participants: [String] = [], attendees: [Attendee]? = nil, conferencing: String = "",
+                recurrence: Recurrence? = nil, attendees: [Attendee] = [], conferencing: String = "",
                 reminders: [Int] = [], availability: Availability = .busy,
                 visibility: EventVisibility = .standard, timeZoneID: String = "Europe/Berlin",
-                ownerEmail: String? = nil, colorHex: String? = nil, secondaryBarHex: String? = nil) {
+                ownerEmail: String? = nil, colorHex: String? = nil) {
         self.id = id; self.seriesID = seriesID; self.calendarID = calendarID; self.title = title
         self.start = start; self.end = max(end, start); self.isAllDay = isAllDay
         self.status = status; self.location = location; self.notes = notes; self.recurrence = recurrence
-        self.attendees = attendees ?? participants.compactMap { Attendee.parse($0) }
+        self.attendees = attendees
         if let i = self.attendees.firstIndex(where: \.isMe) { self.attendees[i].status = status }
         self.conferencing = conferencing
         self.reminders = Self.normalized(reminders)
         self.availability = availability; self.visibility = visibility; self.timeZoneID = timeZoneID
-        self.ownerEmail = ownerEmail; self.colorHex = colorHex; self.secondaryBarHex = secondaryBarHex
+        self.ownerEmail = ownerEmail; self.colorHex = colorHex
     }
 
     /// This edit of `base`, made to the event as it is now: only what the edit changed is taken over. The times are one thing.
@@ -147,10 +145,6 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public var participants: [String] { attendees.filter { !$0.isMe }.map(\.label) }
 
     /// Adds a typed guest ("Name <address>", an address or a name) as not answered.
-    public mutating func addGuest(_ text: String) {
-        if let a = Attendee.parse(text) { attendees.append(a) }
-    }
-
     /// The organizer's entry, when the guest list has one.
     public var organizer: Attendee? { attendees.first { $0.isOrganizer } }
     /// My own entry is the organizer's.
@@ -158,8 +152,6 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
 
     /// My answer as the grid and the "+N" stack read it: the organizer counts as accepted (mockup `myResp`).
     public var myReply: ResponseStatus { iAmOrganizer ? .confirmed : status }
-    /// Declined or not answered: these go on the right half and never push accepted events (v4 overlap layout).
-    public var isUnaccepted: Bool { myReply == .declined || myReply == .needsAction }
 }
 
 public enum ViewMode: Hashable, Sendable {

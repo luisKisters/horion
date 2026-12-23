@@ -27,19 +27,11 @@ struct ModelV4Tests {
         #expect(EventKitMapping.responseStatus(myStatus: .pending, iAmOrganizer: true, eventTentative: false, eventCanceled: false) == .confirmed)
         // The organizer's reply counts as accepted even when the stored status says otherwise.
         let mine = ev(attendees: [Attendee(email: "me@example.com", isOrganizer: true, isMe: true), Attendee(email: "a@example.com")], status: .needsAction)
-        #expect(mine.iAmOrganizer && mine.myReply == .confirmed && !mine.isUnaccepted)
+        #expect(mine.iAmOrganizer && mine.myReply == .confirmed)
     }
 
     @Test func canceledMapsToDeclined() {
         #expect(EventKitMapping.responseStatus(myStatus: .accepted, iAmOrganizer: true, eventTentative: false, eventCanceled: true) == .declined)
-    }
-
-    @Test func unacceptedIsDeclinedOrNoReply() {
-        let invite = [Attendee(email: "o@example.com", isOrganizer: true, status: .confirmed), Attendee(email: "me@example.com", isMe: true)]
-        #expect(ev(attendees: invite, status: .needsAction).isUnaccepted)
-        #expect(ev(attendees: invite, status: .declined).isUnaccepted)
-        #expect(!ev(attendees: invite, status: .tentative).isUnaccepted)
-        #expect(!ev(attendees: invite, status: .confirmed).isUnaccepted)
     }
 
     @Test func statusKeepsMyAttendeeEntryInStep() {
@@ -67,8 +59,6 @@ struct ModelV4Tests {
         let e = ev(attendees: [Attendee(email: "me@example.com", name: "Me", isOrganizer: true, isMe: true),
                                Attendee(email: "mara@example.com", name: "Mara", status: .confirmed)])
         #expect(e.participants == ["Mara"])
-        // The old `participants:` argument still builds a guest list.
-        #expect(CalendarEvent(calendarID: "c", title: "t", start: .now, end: .now, participants: ["Sam Okafor", "a@example.com"]).participants == ["Sam Okafor", "a@example.com"])
     }
 
     // MARK: Reminders
@@ -162,10 +152,8 @@ struct ModelV4Tests {
     }
 
     @Test func aTypedGuestIsAddedAsNotAnswered() {
-        var f = ev(attendees: [Attendee(email: "sam1@example.com", name: "Sam")])
-        f.addGuest("Lea <lea@example.org>")
-        f.addGuest("   ")
-        #expect(f.participants == ["Sam", "Lea"] && f.attendees[1].status == .needsAction)
+        let lea = Attendee.parse("Lea <lea@example.org>")
+        #expect(lea?.name == "Lea" && lea?.email == "lea@example.org" && lea?.status == .needsAction && Attendee.parse("   ") == nil)
         #expect(Attendee.parse("<>") == nil && Attendee.parse(" < > ") == nil && Attendee.parse("") == nil)
         #expect(Attendee.parse("<a@example.com>")?.email == "a@example.com")
     }
@@ -197,16 +185,5 @@ struct ModelV4Tests {
         let mine = "\(fence)\nMy own divider\n\n" + Self.boiler("abc-defg-hij") + "\nAfter."
         let (m, had2) = CallLink.stripMeetBoilerplate(mine)
         #expect(had2 && m == "\(fence)\nMy own divider\n\nAfter.")
-    }
-
-    @Test func overnightEventsEndAtMidnightOfTheirDay() {
-        let day = d(2026, 9, 30)
-        let s = d(2026, 9, 30, 23), e = d(2026, 10, 1, 0, 30)
-        #expect(berlin.minutesOnDay(s, e, day: day) == (1380, 1440))
-        #expect(berlin.minutesOnDay(s, e, day: d(2026, 10, 1)) == (0, 30))
-        #expect(berlin.minutesOnDay(d(2026, 9, 29, 12), d(2026, 10, 2), day: day) == (0, 1440))
-        let it = V5Item(id: "x", start: s, end: e, day: day, math: berlin)
-        #expect(it.startMinute == 1380 && it.endMinute == 1440 && !it.isShort)
-        #expect(V5Item(id: "t", start: s, end: s, day: day, math: berlin).isShort)
     }
 }

@@ -18,6 +18,7 @@ extension AppModel {
     }
 
     /// False: there is no event at `p`.
+    @discardableResult
     func monthDragBegan(_ p: CGPoint) -> Bool {
         let day = monthPlace(at: p).day
         guard overlay == nil, let e = monthItem(at: p)?.event else { return false }

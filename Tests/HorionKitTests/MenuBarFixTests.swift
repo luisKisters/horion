@@ -7,7 +7,7 @@ struct MenuBarFixTests {
     let fmt = Fmt(math: berlin)
     func ev(_ t: String, _ start: Date, mins: Int = 60, guests: [String] = [], video: String = "") -> CalendarEvent {
         CalendarEvent(id: t, calendarID: "c", title: t, start: start, end: start.addingTimeInterval(Double(mins) * 60),
-                      isAllDay: false, status: .confirmed, participants: guests, conferencing: video)
+                      isAllDay: false, status: .confirmed, attendees: guests.compactMap { Attendee.parse($0) }, conferencing: video)
     }
     func build(_ evs: [CalendarEvent], at h: Int, _ m: Int, canRespond: Bool = false) -> MenuBarMenuModel {
         MenuBarMenu.build(events: evs, now: d(2026, 9, 29, h, m), fmt: fmt, canRespond: canRespond) { _ in "#5C88E4" }

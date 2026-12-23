@@ -148,14 +148,4 @@ public enum OverlapV11 {
         }
         return c
     }
-
-    /// The most spans running at one moment (a span ends before one that starts at its end).
-    public static func concurrency(_ spans: [(Int, Int)]) -> Int {
-        var edges: [(at: Int, d: Int)] = []
-        for sp in spans { edges.append((sp.0, 1)); edges.append((sp.1, -1)) }
-        edges.sort { a, b in a.at != b.at ? a.at < b.at : a.d < b.d }
-        var n = 0, m = 0
-        for e in edges { n += e.d; m = max(m, n) }
-        return m
-    }
 }

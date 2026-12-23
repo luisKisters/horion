@@ -15,7 +15,7 @@ struct MenuBarV4Tests {
 
     @Test func zoomEventGivesTheZoomLogo() {
         let m = build([ev("Client call", d(2026, 9, 29, 17, 30), link: "https://us02web.zoom.us/j/88123456789")], at: 17, 20)
-        #expect(m.joinRow?.call?.kind == .zoom && m.joinRow?.logo == "zoom")
+        #expect(m.head?.join == true && m.head?.call?.kind == .zoom && m.head?.logo == "zoom")
         #expect(MenuBarMenu.logo(.teams) == "video" && MenuBarMenu.logo(.other) == "video")
     }
 
@@ -25,16 +25,13 @@ struct MenuBarV4Tests {
                    ev("Tomorrow call", d(2026, 9, 30, 9), link: "meet.google.com/aaa-bbbb-ccc")]
         let m = build(evs, at: 9, 50)
         #expect(m.head?.title == "Focus" && m.head?.call == nil)
-        #expect(m.joinRow?.title == "Flat dinner" && m.joinIndices == [2])
+        #expect(m.rows.filter { $0.join }.map { $0.title } == ["Flat dinner"])
         // Nothing today with a call: no Join row (tomorrow's call keeps its row menu only).
-        #expect(build(Array(evs.prefix(2)) + [evs[3]], at: 9, 50).joinIndices.isEmpty)
+        #expect(!build(Array(evs.prefix(2)) + [evs[3]], at: 9, 50).rows.contains { $0.join })
         // The mockup's menu: Join on each of today's rows with a call, the head row included.
         let two = [ev("Standup", d(2026, 9, 29, 10), link: "meet.google.com/abc-defg-hij"), ev("Lunch", d(2026, 9, 29, 12)),
                    ev("Client call", d(2026, 9, 29, 17), link: "https://zoom.us/j/123"), evs[3]]
         let b = build(two, at: 9, 50)
-        #expect(b.joinIndices == [0, 2] && b.joinIndices.map { b.rows[$0].logo } == ["meet", "zoom"])
-        // The rows carry it too, so the laid-out lines (`MenuBarMenu.lines`) draw the Join pill on the same rows.
-        #expect(b.rows.indices.filter { b.rows[$0].join } == b.joinIndices)
-        #expect(m.rows.indices.filter { m.rows[$0].join } == m.joinIndices)
+        #expect(b.rows.map { $0.join } == [true, false, true, false] && b.rows.filter { $0.join }.map { $0.logo } == ["meet", "zoom"])
     }
 }

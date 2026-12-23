@@ -30,8 +30,6 @@ public struct Placement: Equatable, Sendable {
     public var order: Int = 0
     /// Where the block is drawn to when that differs from the event end (a short item spans 22 minutes).
     public var drawEndMinute: Int?
-    /// A later block starts on it within `RangeLayoutBuilder.coverMinutes` of its start (mockup-v11 `cut`).
-    public var covered = false
     /// Minutes from the start that show: up to the first later block drawn over it (mockup-v14). The text is planned on this part,
     /// so a tall block covered low down still wraps its title and shows its time, and nothing peeks out half hidden. Nil: uncovered.
     public var visibleMinutes: Int?
@@ -175,7 +173,7 @@ public enum RangeLayoutBuilder {
     public static func item(_ p: PlacedEvent, id: String) -> V5Item {
         let e = p.event
         let short = !e.isAllDay && e.end.timeIntervalSince(e.start) <= Double(OverlapV5.shortLimit) * 60
-        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short, isUnaccepted: e.isUnaccepted)
+        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short)
     }
 
     /// Lays out one day with `OverlapV11` (the v11 cascade; crowded spots side by side) and sorts it into paint order.
@@ -192,10 +190,7 @@ public enum RangeLayoutBuilder {
         return order.map { placed[$0] }
     }
 
-    /// A block covered by a later one within this many minutes of its start keeps one line (mockup-v11 `cascade`: `c.s - it.s < 40`).
-    public static let coverMinutes = 40
-
-    /// Sets `placement.covered` and `visibleMinutes` on the visible blocks: in start order (the longer first), the first later block
+    /// Sets `placement.visibleMinutes` and `textRight` on the visible blocks: in start order (the longer first), the first later block
     /// that starts before this one ends and is drawn over it (their columns overlap) covers it from its start (mockup-v11 app.js
     /// `cascade`, the `cut` pass; mockup-v14 adds the column check, so a block beside it does not count).
     /// One that starts in the title line but right of the title (`OverlapV11` rule 3) does not cover it: the text ends before it.
@@ -222,13 +217,10 @@ public enum RangeLayoutBuilder {
             placed[j].startMinute < placed[i].startMinute + OverlapV11.titleMinutes && over(i, j, 1) && !over(i, j, title)
         }
         for (k, i) in order.enumerated() {
-            placed[i].placement.covered = false
             placed[i].placement.visibleMinutes = nil
             placed[i].placement.textRight = order.filter { beside(i, $0) }.map { placed[$0].placement.left }.min()
             if let j = order[(k + 1)...].first(where: { over(i, $0, 1) && !beside(i, $0) }) {
-                let shown = placed[j].startMinute - placed[i].startMinute
-                placed[i].placement.covered = shown < coverMinutes
-                placed[i].placement.visibleMinutes = shown
+                placed[i].placement.visibleMinutes = placed[j].startMinute - placed[i].startMinute
             }
         }
     }

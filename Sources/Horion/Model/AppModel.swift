@@ -12,7 +12,7 @@ func after(_ delay: TimeInterval, _ block: @escaping @MainActor () -> Void) {
     RunLoop.main.add(t, forMode: .common)
 }
 
-/// Everything the views bind to. Derived data (layouts, month cells, upcoming) is computed in `reload()`
+/// Everything the views bind to. Derived data (layouts, month cells, today) is computed in `reload()`
 /// and never inside a view body.
 @MainActor @Observable
 final class AppModel {
@@ -119,7 +119,6 @@ final class AppModel {
     var stripAllDay = StripAllDay()
     @ObservationIgnored private var stripMode: ViewMode?
     var flatTimed: [PlacedEvent] = []
-    private(set) var upcoming: UpcomingSummary
     private(set) var searchGroups: [SearchGroup] = []
     private(set) var layoutGeneration = 0
     /// What the days show changed (not only which days are on screen): the key of `gridDays`.
@@ -169,7 +168,6 @@ final class AppModel {
         visibleStart = m.startOfWeek(n)
         strip = DayStrip(math: m)
         miniMonth = m.startOfMonth(n)
-        upcoming = UpcomingSummary(next: nil, sections: [])
         authState = store.authorization
         macAccess = macStore.authorization
         shownAccounts = store.accounts
@@ -306,7 +304,6 @@ final class AppModel {
         index.pin(today: days)
         let others = notMine
         let evs = index.events(in: days).filter { !others.contains($0.calendarID) }
-        upcoming = Upcoming.summarize(events: evs, now: now, fmt: fmt)
         refreshPanelToday(evs)
         refreshMeetingAlerts(near: evs)
     }
