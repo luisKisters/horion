@@ -38,15 +38,18 @@ struct PanelTimeList: View {
 }
 
 /// The mini month under the date field: the month and ‹ ›, weekday letters, six weeks of days. Today on the accent pill, the event's
-/// day on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3. Under it the All day switch.
+/// days on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3. Under it the All day switch.
 struct PanelDatePicker: View {
     @Environment(AppModel.self) private var model
+    /// It picks the last day: days before the first one are out of reach, and the switch is left to the first day's.
+    var last = false
     static let cell = CGSize(width: 32, height: 28)
 
     var body: some View {
         let math = model.math
         let month = model.panelMenus.pickMonth ?? math.startOfMonth(model.selectedEvent?.start ?? model.now)
-        let chosen = model.selectedEvent.map { math.startOfDay($0.start) }
+        let from = model.selectedEvent.map { math.startOfDay($0.start) } ?? month
+        let to = model.selectedEvent.map { $0.isAllDay ? model.lastDay($0).day : from } ?? from
         let cursor = model.panelMenus.picking ? model.panelMenus.pickDay : nil
         let first = math.calendar.firstWeekday
         VStack(alignment: .leading, spacing: 0) {
@@ -69,15 +72,17 @@ struct PanelDatePicker: View {
                 HStack(spacing: 0) {
                     ForEach(week, id: \.self) { d in
                         PickerDay(day: d, inMonth: math.isSameMonth(d, month), today: math.isSameDay(d, model.now),
-                                  chosen: chosen.map { math.isSameDay($0, d) } ?? false, cursor: cursor.map { math.isSameDay($0, d) } ?? false)
+                                  chosen: from <= d && d <= to, off: last && d < from, cursor: cursor.map { math.isSameDay($0, d) } ?? false)
                     }
                 }
             }
-            PopSep()
-            PanelSwitch(label: "All day", isOn: model.selectedEvent?.isAllDay == true, focused: model.panelMenus.stop == .allDay) {
-                model.setSelectedAllDay(model.selectedEvent?.isAllDay != true)
+            if !last {
+                PopSep()
+                PanelSwitch(label: "All day", isOn: model.selectedEvent?.isAllDay == true, focused: model.panelMenus.stop == .allDay) {
+                    model.setSelectedAllDay(model.selectedEvent?.isAllDay != true)
+                }
+                .padding(.horizontal, Space.s).frame(height: Dim.row)
             }
-            .padding(.horizontal, Space.s).frame(height: Dim.row)
         }
     }
 }
@@ -88,6 +93,8 @@ struct PickerDay: View {
     let inMonth: Bool
     let today: Bool
     let chosen: Bool
+    /// It cannot be picked.
+    let off: Bool
     let cursor: Bool
     @State private var hover = false
     @Environment(\.hoverWash) private var wash
@@ -96,14 +103,14 @@ struct PickerDay: View {
         Button { model.pickDate(day) } label: {
             Text(verbatim: String(model.math.day(day)))
                 .font(today ? .smallTabSemibold : .smallTab)
-                .foregroundStyle(today ? Theme.onAct : (inMonth ? Theme.fg : Theme.fg3))
+                .foregroundStyle(today ? Theme.onAct : off ? Theme.fg4 : inMonth ? Theme.fg : Theme.fg3)
                 .frame(width: PanelDatePicker.cell.width - 4, height: PanelDatePicker.cell.height - 4)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? ShadeColors.of(.raised).selected : (hover ? wash : Color.clear))))
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? ShadeColors.of(.raised).selected : (hover && !off ? wash : Color.clear))))
                 .focusRing(cursor, radius: Radius.small, inset: 0)
                 .frame(width: PanelDatePicker.cell.width, height: PanelDatePicker.cell.height)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).disabled(off)
         .onHover { hover = $0 }
     }
 }

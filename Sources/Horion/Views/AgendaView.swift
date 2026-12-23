@@ -1,14 +1,28 @@
 import SwiftUI
 import HorionKit
 
-/// The column at rest: what runs now (the only card, with Join), what comes next, the rest of today and tomorrow.
+/// The column at rest: today's all-day events in one row, what runs now (the only card, with Join), what comes next, the rest of today and tomorrow.
 struct AgendaView: View {
     @Environment(AppModel.self) private var model
+    @State private var showsAllDay = false
 
     var body: some View {
         let t = model.panelState.today
         VStack(alignment: .leading, spacing: Space.m) {
             ColumnNotices()
+            if let first = t.allDay.first {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        AgendaRow(event: first)
+                        if t.allDay.count > 1 {
+                            HButton(title: showsAllDay ? "Less" : "+\(t.allDay.count - 1)", kind: .ghost) { showsAllDay.toggle() }
+                                .accessibilityLabel(showsAllDay ? "Fewer all-day events" : "\(t.allDay.count - 1) more all-day events")
+                                .padding(.trailing, ColumnDim.pad)
+                        }
+                    }
+                    if showsAllDay { ForEach(t.allDay.dropFirst()) { AgendaRow(event: $0) } }
+                }
+            }
             if t.live != nil || !t.alsoLive.isEmpty {
                 section("Now") {
                     if let live = t.live { AgendaCard(event: live, live: true) }
@@ -23,7 +37,7 @@ struct AgendaView: View {
                 }
             }
             if !t.later.isEmpty { section("Later") { ForEach(t.later) { AgendaRow(event: $0) } } }
-            if t.live == nil && t.alsoLive.isEmpty && t.next == nil && t.later.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
+            if t.live == nil && t.alsoLive.isEmpty && t.next == nil && t.later.isEmpty && t.allDay.isEmpty && model.authState == .authorized && !model.services.google.accounts.contains(where: \.gotNothing) {
                 Text("Nothing else today").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg3)
                     .padding(.horizontal, ColumnDim.content).padding(.top, Space.xs)
             }

@@ -21,7 +21,7 @@ struct PanelTabOrderTests {
             c.isAllDay = true; c.canRespond = true; c.call = .linkAndJoin; c.hasPlace = true
             c.addsGuest = true; c.guests = [1, 2]; c.moreGuests = true; c.foot = .send
         }
-        #expect(PanelTabOrder.stops(full) == [.title, .date, .allDay, .going, .link, .join, .place, .maps, .add(.participants), .person(1), .person(2), .moreGuests,
+        #expect(PanelTabOrder.stops(full) == [.title, .date, .end, .allDay, .going, .link, .join, .place, .maps, .add(.participants), .person(1), .person(2), .moreGuests,
                                               .repeats, .notes, .reminders, .busy, .visibility, .more, .calendar, .saveQuiet, .save])
         // an invitation: my own fields, Join, the map and the more menu
         let invited = ctx([.title, .when, .call, .location, .notes, .reminders]) { $0.canEdit = false; $0.call = .joinOnly; $0.hasPlace = true }

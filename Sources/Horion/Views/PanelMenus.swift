@@ -52,7 +52,7 @@ struct PanelMenuLayer: View {
         case .call: 190
         case .startTime: use24h ? 64 : 84
         case .endTime: use24h ? 144 : 164
-        case .datePicker: 236
+        case .datePicker, .lastDay: 236
         case .timeZone: 296
         case .repeats: 264
         }
@@ -179,7 +179,7 @@ struct PanelMenuContent: View {
             case .places: places
             case .guests: PanelGuestMenu()
             case .startTime, .endTime: PanelTimeList(menu: menu)
-            case .datePicker: PanelDatePicker()
+            case .datePicker, .lastDay: PanelDatePicker(last: menu == .lastDay)
             case .timeZone: PanelZoneList()
             case .repeats: PanelRepeatMenu()
             }

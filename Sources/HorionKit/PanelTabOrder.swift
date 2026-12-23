@@ -76,8 +76,6 @@ public struct PanelStopContext: Equatable, Sendable {
     public var canEdit = true
     /// I may change my own fields (calendar, availability, visibility, reminders).
     public var writable = true
-    /// The date field takes typing (one day only).
-    public var dateEditable = true
     public var isAllDay = false
     public var canRespond = false
     public var call = Call.none
@@ -125,7 +123,8 @@ public enum PanelTabOrder {
         case .title: return c.canEdit ? [.title] : []
         case .when:
             guard c.canEdit else { return [] }
-            return (c.dateEditable ? [.date] : []) + (c.isAllDay ? [] : [.start, .end]) + [.allDay]
+            // the end of an all-day event is its last day
+            return [.date] + (c.isAllDay ? [.end] : [.start, .end]) + [.allDay]
         case .going: return c.canRespond ? [.going] : []
         case .call:
             return switch c.call { case .none: []; case .link: [.link]; case .linkAndJoin: [.link, .join]; case .joinOnly: [.join]; case .button: [.callButton] }

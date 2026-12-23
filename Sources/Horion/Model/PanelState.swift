@@ -28,6 +28,8 @@ struct PanelToday: Equatable {
     var live: CalendarEvent?
     var alsoLive: [CalendarEvent] = []
     var next: CalendarEvent?
+    /// Today's all-day events: first what I said yes to, then what blocks the day, then the shorter one (a birthday before a trip).
+    var allDay: [CalendarEvent] = []
     var later: [CalendarEvent] = []
     var tomorrow: [CalendarEvent] = []
 
@@ -39,11 +41,15 @@ struct PanelToday: Equatable {
         let short = { (e: CalendarEvent) in e.end.timeIntervalSince(e.start) <= 15 * 60 && CallLink.parse(e) == nil && !EditorRows.hasGuests(e) }
         let rest = list.filter { $0.start > now }
         let next = rest.first { !short($0) }
+        let allDay = events.filter { $0.isAllDay && $0.status != .declined && $0.start <= now && $0.end > now }.sorted { a, b in
+            let rank = { (e: CalendarEvent) in (e.myReply == .needsAction ? 1 : 0, e.availability == .busy ? 0 : 1, math.daysBetween(e.start, e.end), e.title) }
+            return rank(a) < rank(b)
+        }
         let day = math.addDays(math.startOfDay(now), 1)
         let tomorrow = events.filter { !$0.isAllDay && $0.status != .declined && math.isSameDay($0.start, day) }.sorted { $0.start < $1.start }
         let running = list.filter { $0.start <= now && $0.end > now }
         let live = running.last { !short($0) && $0.end.timeIntervalSince($0.start) < 86400 }
-        return PanelToday(live: live, alsoLive: running.filter { $0 != live }, next: next, later: rest.filter { $0 != next }, tomorrow: tomorrow)
+        return PanelToday(live: live, alsoLive: running.filter { $0 != live }, next: next, allDay: allDay, later: rest.filter { $0 != next }, tomorrow: tomorrow)
     }
 }
 
@@ -125,8 +131,11 @@ extension AppModel {
 
     /// Opens an event from the Today column; the grid follows when it shows another period.
     func panelOpen(_ e: CalendarEvent) {
-        showWeekend(of: e.start)
-        if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
+        // a trip that began last week stays where it is seen now
+        if !visibleDays.contains(where: { math.isSameDay($0, e.start) || e.isAllDay && $0 >= e.start && $0 < e.end }) {
+            showWeekend(of: e.start)
+            if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
+        }
         select(eventID: e.id)
         scrollToHourTick += 1
     }
@@ -170,6 +179,21 @@ extension AppModel {
         return true
     }
 
+    /// The last day of an all-day event, as typed. Returns false when the text is not a date, or a day before the first one.
+    func setSelectedLastDay(_ text: String) -> Bool {
+        guard let e = selectedEvent else { return false }
+        // "fri" is the Friday after the first day, not after today
+        let weekday = text.range(of: #"^\s*(mon|tue|wed|thu|fri|sat|sun|die|mit|don|fre|sam|son)\p{L}*\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return PanelText.parseDay(text, now: weekday ? e.start : now, event: e.start, math: math).map(setSelectedLastDay) ?? false
+    }
+
+    /// The first day stays. The end is the midnight after the last day.
+    func setSelectedLastDay(_ d: Date) -> Bool {
+        guard let e = selectedEvent, e.isAllDay, math.daysBetween(e.start, d) >= 0 else { return false }
+        updateSelected { $0.end = math.addDays(math.startOfDay(d), 1) }
+        return true
+    }
+
     /// Moves the event to the day of `d`, times unchanged (the date picker).
     func setSelectedDate(_ d: Date) {
         guard let e = selectedEvent else { return }
@@ -208,6 +232,9 @@ extension AppModel {
             else if let before, before.duration > 0 {
                 let shift = math.daysBetween(before.start, day)
                 ev.start = math.addDays(before.start, shift); ev.end = math.addDays(before.end, shift)
+                // days added since stay
+                let last = lastDay(e).day
+                if last > day { ev.end = math.date(on: last, minutes: math.minutesSinceMidnight(before.end)) }
             } else {
                 ev.start = math.date(on: day, minutes: 9 * 60); ev.end = ev.start.addingTimeInterval(Double(settings.defaultDurationMinutes) * 60)
             }

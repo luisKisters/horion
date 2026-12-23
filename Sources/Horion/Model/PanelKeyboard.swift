@@ -56,7 +56,6 @@ extension AppModel {
         c.adds = panelAdds(e)
         c.canEdit = context.canEdit
         c.writable = isWritable(e)
-        c.dateEditable = !isMultiDay(e)
         c.isAllDay = e.isAllDay
         c.canRespond = canRespond(e)
         // the same cases, in the same order, as `PanelCallRow`
@@ -82,9 +81,6 @@ extension AppModel {
 
     /// The add strip's buttons.
     func panelAdds(_ e: CalendarEvent) -> [EditorRow] { EditorRows.adds(editorContext(e)).filter { $0 != .repeats || ruleEditable(e) } }
-
-    /// An all-day event of several days: its dates are read-only text.
-    func isMultiDay(_ e: CalendarEvent) -> Bool { e.isAllDay && math.daysBetween(e.start, e.end) > 1 }
 
     /// Google adds guests; Apple's calendar API does not.
     func canEditGuests(_ e: CalendarEvent) -> Bool { editorCanEdit(e) && store.canEditParticipants(calendarID: e.calendarID) }
@@ -171,6 +167,10 @@ extension AppModel {
         if let f {
             panelMenus.stop = f.stop
             if let r = f.row { panelMenus.opened = r }
+            // Tab left a field: what it has typed counts for this one's list
+            let typed = panelMenus.pending
+            panelMenus.pending = nil
+            typed?()
             openFieldPicker(f)
             return
         }
