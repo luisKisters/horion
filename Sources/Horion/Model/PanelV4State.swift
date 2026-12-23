@@ -11,6 +11,9 @@ enum PanelMenu: String, Hashable, CaseIterable {
     case startTime, endTime
     /// The mini month under the date field.
     case datePicker
+    /// The same under the last day of an all-day event.
+    case lastDay
+    var isMonth: Bool { self == .datePicker || self == .lastDay }
     /// The event's time zone: a list searched by typing.
     case timeZone
     /// The Repeat menu: the common rules, then a custom one.

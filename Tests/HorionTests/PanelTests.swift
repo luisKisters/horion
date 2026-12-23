@@ -19,7 +19,8 @@ struct PanelTests {
         #expect(t.later.first?.title == "[P1] Take vitamins")
         #expect(t.later.last?.title == "Bedtime")
         m.setNow(m.math.date(on: m.now, minutes: 23 * 60 + 30))
-        #expect(m.panelState.today == PanelToday())
+        let night = m.panelState.today
+        #expect(night == PanelToday(allDay: night.allDay) && night.allDay.count == 4, "only what is all day is left")
     }
 
     @Test func texts() {

@@ -19,6 +19,19 @@ struct AgendaTests {
         #expect(t.live?.title == "Call" && Set(t.alsoLive.map(\.title)) == ["Fair", "Workshop", "Pill"])
     }
 
+    @Test func allDayEventsOfTodayMostRelevantFirst() {
+        let day = math.startOfDay(now)
+        func allDay(_ title: String, _ from: Int, _ to: Int, _ change: (inout CalendarEvent) -> Void = { _ in }) -> CalendarEvent {
+            var e = CalendarEvent(id: title, calendarID: "c", title: title, start: math.addDays(day, from), end: math.addDays(day, to), isAllDay: true, availability: .free)
+            change(&e)
+            return e
+        }
+        let list = [allDay("Yesterday", -1, 0), allDay("Tomorrow", 1, 2), allDay("Trip", -3, 2), allDay("Birthday", 0, 1), allDay("Asked", 0, 1) { $0.status = .needsAction },
+                    allDay("Day off", 0, 1) { $0.availability = .busy }, allDay("Not me", 0, 1) { $0.status = .declined }]
+        let t = PanelToday.build(list, now: now, math: math)
+        #expect(t.allDay.map(\.title) == ["Day off", "Birthday", "Trip", "Asked"] && t.live == nil && t.alsoLive.isEmpty && t.next == nil)
+    }
+
     @Test func theCallOfAFairWaitsBehindTheNextMeeting() {
         let m = makeModelV4(), call = { (e: inout CalendarEvent) in e.conferencing = "https://meet.google.com/abc-defg-hij" }
         m.refreshPanelToday([event("Fair", -2000, 4000, call), event("Review", 5, 30, call)])
