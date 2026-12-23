@@ -85,26 +85,15 @@ struct JoinBigButton: View {
 /// The filled ink Join's face, shared by the event's Join and the right column's (design/call-link `.btn--fill.jw`).
 struct JoinFillLabel: View {
     let call: CallLink
-    var height: CGFloat = Dim.button
+    var height: CGFloat?
     var hot = false
     var body: some View {
         HStack(spacing: 7) {
-            CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onAct)
+            CallLogo(kind: call.kind, size: 15, glyphColor: Theme.onKey)
             Text(call.kind == .other ? "Join call" : "Join \(call.name)").font(.textSemibold).tracking(TypeTrack.text)
-            HStack(spacing: 3) { JoinKbd(text: "\u{2318}"); JoinKbd(text: "J") }.padding(.leading, 2)
+            Keycap(text: "\u{2318}J", onAct: true)
         }
         .buttonFace(.primary, hot: hot, fullWidth: true, height: height)
-    }
-}
-
-/// `.btn--fill kbd`: one key, 18 pt square-ish, radius 4, onAct text on a 16 % onAct tint, no edge.
-struct JoinKbd: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.smallTabMedium).foregroundStyle(Theme.onAct)
-            .padding(.horizontal, 4).frame(minWidth: 18, minHeight: 18, maxHeight: 18)
-            .background(RoundedRectangle(cornerRadius: Radius.mark).fill(Theme.onAct.opacity(0.16)))
-            .fixedSize()
     }
 }
 

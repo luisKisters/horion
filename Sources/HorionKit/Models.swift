@@ -90,7 +90,7 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public var timeZoneID: String
     /// Set for events that belong to an overlaid teammate.
     public var ownerEmail: String?
-    /// Per-event color override (fill tint). The leading bar keeps the calendar color.
+    /// Per-event color override (replaces the calendar color).
     public var colorHex: String?
     /// Optional second leading bar (e.g. a tag color next to the calendar bar).
     public var secondaryBarHex: String?

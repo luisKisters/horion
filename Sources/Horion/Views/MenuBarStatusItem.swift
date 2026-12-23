@@ -75,10 +75,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             button.attributedTitle = NSAttributedString()
             return
         }
-        // a template bar: white on a dark menu bar, black on a light one, like the text beside it
-        let bar = MenuBarArt.bar(color: .black, second: nil, height: 13, tentative: false)
-        bar.isTemplate = true
-        button.image = bar
+        // a template dot: white on a dark menu bar, black on a light one, like the text beside it
+        let dot = MenuBarArt.dot(color: .black)
+        dot.isTemplate = true
+        button.image = dot
         button.imagePosition = .imageLeading
         button.attributedTitle = Self.itemTitle(title: model.settings.menuBarDisplay == .titleAndCountdown ? m.itemTitle : nil, countdown: f.text)
     }
@@ -356,7 +356,7 @@ final class MenuBarRowView: NSView {
     /// Titles longer than this end in an ellipsis (design/menubar-v2: "Where long titles are cut").
     static let maxTitle: CGFloat = 220
     /// The menu's highlight inset and the text start, matching the native items around the rows.
-    static let inset: CGFloat = 5, barX: CGFloat = 14, timeX: CGFloat = 25, trailing: CGFloat = 14
+    static let inset: CGFloat = 5, dotX: CGFloat = 14, timeX: CGFloat = 30, trailing: CGFloat = 14
     static let timeWidth = max(width("all-day", timeFont), width("00:00", timeFont))
     static var titleX: CGFloat { timeX + timeWidth + 8 }
 
@@ -436,9 +436,8 @@ final class MenuBarRowView: NSView {
         }
         switch content {
         case .event(let r):
-            let bar = NSRect(x: Self.barX, y: mid - 7, width: 3, height: 14)
-            if hl { MenuBarArt.drawBar(in: bar, color: on, second: nil, tentative: false) }
-            else { MenuBarArt.drawBar(in: bar, color: MenuBarArt.calendar(r.colorHex), second: r.secondColorHex.map(MenuBarArt.calendar), tentative: r.tentative) }
+            let dot = NSRect(x: Self.dotX, y: mid - Dim.dot / 2, width: Dim.dot, height: Dim.dot)
+            MenuBarArt.drawDot(in: dot, color: hl ? on : MenuBarArt.calendar(r.colorHex), second: hl ? nil : r.secondColorHex.map(MenuBarArt.calendar), tentative: r.tentative)
             _ = text(r.start, Self.timeFont, dim, x: Self.timeX)
             let joins = logo != nil
             let right = bounds.width - Self.trailing - drawChevron(dim, mid: mid) - Self.chevronGap
@@ -480,33 +479,34 @@ private extension NSImage {
     }
 }
 
-/// Images for the item and the rows: the calendar colour bar (striped when tentative) and the ring glyph.
+/// Images for the item and the rows: the calendar's dot (a ring when tentative) and the ring glyph.
 enum MenuBarArt {
     /// The ring glyph's red dot when an event is close (menubar.html #FF6B61). Text is never red.
     static let soon = NSColor(srgbRed: 1, green: 0x6B / 255, blue: 0x61 / 255, alpha: 1)
 
-    /// A calendar's bar colour in the event recipe, resolved for the appearance the menu bar or its menu draws in.
+    /// A calendar's colour, resolved for the appearance the menu bar or its menu draws in.
     static func calendar(_ hex: String) -> NSColor {
-        NSColor(name: nil) { ap in NSColor(Palettes.barColor(hex, dark: ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua).color) }
+        NSColor(name: nil) { ap in NSColor(Palettes.cc(hex, dark: ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua).color) }
     }
 
-    static func bar(color: NSColor, second: NSColor?, height: CGFloat, tentative: Bool) -> NSImage {
-        NSImage(size: NSSize(width: 3, height: height), flipped: true) { r in drawBar(in: r, color: color, second: second, tentative: tentative); return true }
+    static func dot(color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: Dim.dot, height: Dim.dot), flipped: true) { r in drawDot(in: r, color: color, second: nil, tentative: false); return true }
     }
 
-    /// The calendar bar: striped when tentative; top and bottom halves in two colours when the event is in two calendars.
-    static func drawBar(in r: NSRect, color: NSColor, second: NSColor?, tentative: Bool) {
+    /// The calendar's dot: a ring when tentative; two halves in two colours when the event is in two calendars.
+    static func drawDot(in r: NSRect, color: NSColor, second: NSColor?, tentative: Bool) {
         NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: r, xRadius: Radius.bar, yRadius: Radius.bar).addClip()
-        color.setFill()
+        color.set()
         if tentative {
-            var y = r.minY
-            while y < r.maxY { NSRect(x: r.minX, y: y, width: r.width, height: 3).fill(); y += 6 }
+            let ring = NSBezierPath(ovalIn: r.insetBy(dx: 0.75, dy: 0.75))
+            ring.lineWidth = 1.5
+            ring.stroke()
         } else {
+            NSBezierPath(ovalIn: r).addClip()
             r.fill()
             if let second {
                 second.setFill()
-                NSRect(x: r.minX, y: r.midY, width: r.width, height: r.height / 2).fill()
+                NSRect(x: r.midX, y: r.minY, width: r.width / 2, height: r.height).fill()
             }
         }
         NSGraphicsContext.restoreGraphicsState()

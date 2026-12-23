@@ -2,8 +2,7 @@ import SwiftUI
 import HorionKit
 
 // Settings (design/mockup-v11 `settingsHTML`, app.css `.modal.sheet`): a 900 x 620 dialog on `pop`. On the left a 200 pt `rail` nav
-// with the pages; on the right the page: its title, one line of lede in fg2, then groups (`.sbox`: fg1 3.5 % over the dialog,
-// radius 12) of rows (`.srow`: at least 44 high, padding 8 x 16, a hairline between rows).
+// with the pages; on the right the page: its title, one line of lede in fg2, then groups (`.sbox`: `groupFill`, radius 8) of rows (`.srow`: at least 44 high, padding 8 x 16, a hairline between rows).
 
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
@@ -66,7 +65,7 @@ struct SettingsNav: View {
         .frame(width: 200, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.rail)
-        .shade(.sidebar)
+        .shade(.window)
         .overlay(alignment: .trailing) { Rectangle().fill(Theme.hair).frame(width: 1) }
     }
 }
@@ -117,12 +116,12 @@ struct SettingsLede: View {
     }
 }
 
-/// `.sbox`: a group of rows, fg1 3.5 % over the dialog, radius 12, 16 under it.
+/// `.sbox`: a group of rows, `groupFill`, 16 under it.
 struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Theme.groupBox))
+            .background(RoundedRectangle(cornerRadius: Radius.card).fill(Theme.groupFill))
             .clipShape(RoundedRectangle(cornerRadius: Radius.card))
             .padding(.bottom, 16)
     }

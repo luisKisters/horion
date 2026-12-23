@@ -54,7 +54,7 @@ struct RepeatFollowUpTests {
         #expect(demo.notices.count == notices && m.overlay == nil, "nothing written, nobody mailed")
         #expect(m.selectedUnsent?.edited.recurrence?.frequency == .daily && m.selectedUnsent?.edited.title == "Flat dinner and games")
         m.sendUnsent(notify: true)
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .all, .future])
+        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .future, .all])
         m.chooseEdit(wg.id, .all)
         #expect(demo.notices.count == notices + 1 && demo.notices.last.map { $0.kind == "update" && $0.notify } == true)
         let now = try #require(m.selectedEvent)

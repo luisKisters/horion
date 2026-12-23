@@ -114,11 +114,9 @@ enum TypeSize {
     /// Event titles: 12 / 15.5.
     static let event: CGFloat = 12
 
-    static let titleLine: CGFloat = 21
     static let textLine: CGFloat = 18
     /// The right-column lead title (`heading`, 12 / 20).
     static let headingLine: CGFloat = 20
-    static let eventLine: CGFloat = 15.5
     /// Event times and other 11 pt text in lists.
     static let smallLine: CGFloat = 14
 }
@@ -161,14 +159,6 @@ extension Font {
     static let smallTabMedium = geist(TypeSize.small, 500, tabular: true)
     static let smallTabSemibold = geist(TypeSize.small, 600, tabular: true)
 
-    /// Chrome labels that are 500 in Dark and 400 in Paper (mockup theme.css `.desk:not(.light) :is(.lab2, .ad .g .lbl, .mm .wd,
-    /// .mm .wkn, .tcol .end, .dh .c) { font-weight: 500 }`): "Later today", "all-day", the mini month's weekday letters and week
-    /// numbers, the end time of a right-column card. `smallLabelTab` is the tabular one.
-    static func smallLabel(dark: Bool) -> Font { dark ? smallMedium : small }
-    static func smallLabelTab(dark: Bool) -> Font { dark ? smallTabMedium : smallTab }
-
     /// Event titles: Geist 12 / 500.
     static let event = geist(TypeSize.event, 500)
-    /// Event times: Geist 11 tabular.
-    static let eventTab = geist(TypeSize.small, tabular: true)
 }

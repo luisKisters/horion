@@ -1,12 +1,12 @@
 import SwiftUI
 import AppKit
 
-// Shared building blocks (design/mockup-v4 `.ds` controls): key hints, buttons, the one segmented control, empty-state art.
+// The shared controls (design/design-system/components.md): icon buttons, key hints, buttons, the segmented control.
 
 struct SFIcon: View {
     let name: String
     var size: CGFloat = 16
-    var color: Color = Theme.haze
+    var color: Color = Theme.fg2
     var weight: Font.Weight = .regular
     var body: some View {
         Image(systemName: name).font(.system(size: size, weight: weight)).foregroundStyle(color)
@@ -23,8 +23,8 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// `.ibtn`: 26 pt square with a 16 pt icon (panel, header), or 22 with a 14 pt icon (`small`: sidebar, rows); radius 6, fg2 glyph,
-/// hover wash and fg. An SF Symbol at point size p is about 1.33 p tall, so the icon box of g points uses a symbol of 0.75 g.
+/// An icon button: 28 pt square with a 16 pt glyph, or 22 with 14 (`small`, inside a row); hover is the fill of its surface.
+/// An SF Symbol at point size p is about 1.33 p tall, so the icon box of g points uses a symbol of 0.75 g.
 struct IconButton: View {
     let name: String
     var small = false
@@ -49,9 +49,7 @@ struct IconButton: View {
     }
 }
 
-/// The v11 `.ibtn` with one of the mockup's stroke icons: 26 pt square with a 16 pt glyph (header), or 22 with 14 (`small`:
-/// sidebar), radius 6, fg3; hover (and `on`) is the hover wash with an fg1 glyph. `rail`: on the sidebar or the right column, whose
-/// hover is `hoverRail`.
+/// The same icon button with one of the app's own stroke icons. `on` holds the hover look.
 struct ChromeIconButton: View {
     let icon: ChromeIcon.Name
     var small = false
@@ -65,9 +63,9 @@ struct ChromeIconButton: View {
         let hot = hover || on
         let glyph = small ? Dim.iconGlyphSmall : Dim.iconGlyph, box = small ? Dim.iconButtonSmall : Dim.iconButton
         Button(action: action) {
-            ChromeIcon(name: icon, size: glyph, color: hot ? Theme.fg : Theme.fg3)
+            ChromeIcon(name: icon, size: glyph, color: hot ? Theme.fg : Theme.fg2)
                 .frame(width: box, height: box)
-                .background(RoundedRectangle(cornerRadius: Radius.row).fill(hot ? (rail ? Theme.hoverRail : wash) : Color.clear))
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hot ? (rail ? Theme.hoverRail : wash) : Color.clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -77,16 +75,14 @@ struct ChromeIconButton: View {
     }
 }
 
-/// One keycap (v12 keycaps, round 1: `design/mockup-v12-keycaps`): 16 pt tall, at least 16 wide, 4 pt sides, radius 4, the raised
-/// fill with a 1 pt `capEdge`, the key in small / 400 fg3. On a filled button (`onAct`) it has no fill, its edge and glyph in the
-/// button ink at 30 % and 62 %. One cap holds a whole shortcut ("⌘Z"); alternatives ("↑", "↓") are separate caps.
+/// One keycap: 16 pt high, at least 16 wide, the key in 11 / 400 on a quiet fill, no edge. On a primary or danger button the fill is
+/// a tint of the label. One cap holds a whole shortcut ("⌘Z"); alternatives ("↑", "↓") are separate caps.
 struct Keycap: View {
     let text: String
     var onAct = false
     /// The label colour of the filled button the cap sits on (Primary: onAct, Danger: onDanger).
-    var ink: Color = Theme.onAct
+    var ink: Color = Theme.onKey
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.mark)
         HStack(spacing: 1) {
             // Geist draws ↩ as a thin squiggle: the SF Symbol, at the cap's text size, reads as the Return key.
             ForEach(Array(Self.parts(text).enumerated()), id: \.offset) { _, p in
@@ -94,10 +90,9 @@ struct Keycap: View {
                 else { Text(p).font(.smallTab) }
             }
         }
-        .foregroundStyle(onAct ? ink.opacity(0.62) : Theme.fg3)
+        .foregroundStyle(onAct ? ink.opacity(0.75) : Theme.fg3)
         .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16, maxHeight: 16)
-        .background(shape.fill(onAct ? Color.clear : Theme.bg2))
-        .overlay(shape.strokeBorder(onAct ? ink.opacity(0.3) : Theme.capEdge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Radius.mark).fill(onAct ? ink.opacity(0.1) : Theme.track))
         .fixedSize()
     }
     /// The return glyph is drawn as a symbol, so a shortcut is split around it ("⌘↩" → "⌘", "↩").
@@ -113,7 +108,7 @@ struct Keycap: View {
 struct Keycaps: View {
     let keys: [String]
     var onAct = false
-    var ink: Color = Theme.onAct
+    var ink: Color = Theme.onKey
     /// Between alternatives (and around "or").
     var spacing: CGFloat = 3
     var body: some View {
@@ -130,29 +125,24 @@ struct Keycaps: View {
     }
 }
 
-/// The kinds of button (design/mockup-v21 round 1). One height (`Dim.button`, 26), radius 9, 12 pt sides, the same on every shade:
-/// - primary: the ink fill (`act`, `onAct` 600). One per place: Save, Join, Send.
-/// - secondary: the neutral button. Its fill, edge and hover come from the shade it sits on (`ShadeColors`), fg1 500.
-/// - ghost: text only, fg2 500; on hover the shade's hover fill and fg1. Icon buttons are ghosts too.
-/// - danger: the red fill with a white 600 label, only to confirm a delete.
-/// Disabled: the label in fg4; Primary and Danger lose their fill for the shade's selected fill.
+/// The kinds of button. All are 28 high (32 over the full width), radius 8:
+/// - primary: the key finish (`KeyFace`), one per place: Save, Join, Send.
+/// - secondary: a neutral fill one step above the surface it sits on, no edge in Dark, a 0.5 pt edge in Light.
+/// - ghost: text only; on hover the surface's hover fill. Icon buttons are ghosts too.
+/// - danger: the red fill, only to confirm a delete.
 enum ButtonKind: Sendable { case primary, secondary, ghost, danger }
 
-/// The face of a button of one kind: fill, edge, label colour, height and radius. `ButtonFace` draws it around any label.
-struct ButtonColors {
-    let fill, edge, ink: Color
-    init(_ kind: ButtonKind, shade: Shade, hot: Bool, disabled: Bool = false) {
-        let s = ShadeColors.of(shade)
-        let label: Color
-        switch kind {
-        case .primary: fill = disabled ? s.selected : hot ? Theme.actHover : Theme.act; edge = .clear; label = Theme.onAct
-        case .danger: fill = disabled ? s.selected : hot ? Theme.dangerHover : Theme.danger; edge = .clear; label = Theme.onDanger
-        case .secondary: fill = hot ? s.secondaryHover : s.secondary; edge = s.secondaryEdge; label = Theme.fg
-        case .ghost: fill = hot ? s.hover : .clear; edge = .clear; label = hot ? Theme.fg : Theme.fg2
-        }
-        ink = disabled ? Theme.fg4 : label
+/// The primary button's face: nearly white in Dark, charcoal in Light, lit from above, with an edge that darkens toward the bottom.
+struct KeyFace: View {
+    var hot = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let t = InkRGB.of(scheme == .dark)
+        let shape = RoundedRectangle(cornerRadius: Radius.control)
+        shape.fill(LinearGradient(colors: hot ? [t.keyHover.color] : [t.keyTop.color, t.keyBottom.color], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [t.keyEdgeTop.color, t.keyEdgeBottom.color], startPoint: .center, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
     }
-    static func filled(_ k: ButtonKind) -> Bool { k == .primary || k == .danger }
 }
 
 struct ButtonFace: ViewModifier {
@@ -160,22 +150,37 @@ struct ButtonFace: ViewModifier {
     var hot = false
     var disabled = false
     var fullWidth = false
-    var height: CGFloat = Dim.button
-    var padding: CGFloat = Space.m
+    var height: CGFloat?
     @Environment(\.shade) private var shade
     func body(content: Content) -> some View {
-        let c = ButtonColors(kind, shade: shade, hot: hot && !disabled, disabled: disabled)
+        let shape = RoundedRectangle(cornerRadius: Radius.control)
         content
-            .foregroundStyle(c.ink)
-            .padding(.horizontal, padding).frame(maxWidth: fullWidth ? .infinity : nil).frame(height: height)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(c.fill))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(c.edge, lineWidth: 1))
+            .foregroundStyle(disabled ? Theme.fg4 : label)
+            .padding(.horizontal, Space.m).frame(maxWidth: fullWidth ? .infinity : nil).frame(height: height ?? (fullWidth ? Dim.field : Dim.button))
+            .background {
+                let s = ShadeColors.of(shade), on = hot && !disabled
+                switch kind {
+                case .primary where disabled, .danger where disabled: shape.fill(s.selected)
+                case .primary: KeyFace(hot: on)
+                case .danger: shape.fill(on ? Theme.dangerHover : Theme.danger)
+                case .secondary: shape.fill(on ? s.buttonHover : s.button).overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
+                case .ghost: shape.fill(on ? s.hover : .clear)
+                }
+            }
             .contentShape(Rectangle())
+    }
+    private var label: Color {
+        switch kind {
+        case .primary: Theme.onKey
+        case .danger: Theme.onDanger
+        case .secondary: Theme.fg
+        case .ghost: hot ? Theme.fg : Theme.fg2
+        }
     }
 }
 
 extension View {
-    func buttonFace(_ kind: ButtonKind, hot: Bool = false, disabled: Bool = false, fullWidth: Bool = false, height: CGFloat = Dim.button) -> some View {
+    func buttonFace(_ kind: ButtonKind, hot: Bool = false, disabled: Bool = false, fullWidth: Bool = false, height: CGFloat? = nil) -> some View {
         modifier(ButtonFace(kind: kind, hot: hot, disabled: disabled, fullWidth: fullWidth, height: height))
     }
 }
@@ -193,12 +198,12 @@ struct HButton: View {
     @State private var hover = false
 
     var body: some View {
-        let filled = ButtonColors.filled(kind)
+        let filled = kind == .primary || kind == .danger
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon { SFIcon(name: icon, size: 12, color: ButtonColors(kind, shade: .window, hot: hover, disabled: disabled).ink) }
+                if let icon { Image(systemName: icon).font(.system(size: 12)) }
                 Text(title).font(filled ? .textSemibold : .textMedium).tracking(TypeTrack.text)
-                if !keys.isEmpty { Keycaps(keys: keys, onAct: filled, ink: kind == .danger ? Theme.onDanger : Theme.onAct) }
+                if !keys.isEmpty { Keycaps(keys: keys, onAct: filled, ink: kind == .danger ? Theme.onDanger : Theme.onKey) }
             }
             .buttonFace(kind, hot: hover, disabled: disabled, fullWidth: fullWidth)
         }
@@ -244,9 +249,8 @@ struct SecondaryButton: View {
     var body: some View { HButton(title: title, kind: .secondary, keys: keys, action: action) }
 }
 
-/// The one segmented control (Day / Week / Month, Going?, every settings choice), mockup-v11 `.segc`: a `surface` track, padding 2,
-/// radius 8, 26 pt in all. Segments are 22 pt high, radius 6, 10 pt side padding. The selected one is fg1 500 on `raised` with a
-/// 1 pt `segRing` edge (and a soft shadow in Paper); the others are fg2 400, and hover only turns their text fg1.
+/// The one segmented control (Day / Week / Month, Going?, every choice in Settings): a 28 pt track with 2 pt padding, no edge, and the
+/// chosen segment raised on it with text 1. Hover only turns the other labels to text 1.
 struct Segmented<T: Hashable>: View {
     let options: [(T, String)]
     let selection: T
@@ -269,10 +273,10 @@ struct Segmented<T: Hashable>: View {
 }
 
 private extension View {
-    /// The track of `Segmented`: padding 2 on `surface`, radius 8, no edge.
+    /// The track of `Segmented`.
     func segmentedFrame() -> some View {
         padding(2)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg1))
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.track))
             .fixedSize()
     }
 }
@@ -284,17 +288,15 @@ struct SegmentButton: View {
     var enabled = true
     let action: () -> Void
     @State private var hover = false
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let h = hover && enabled && !on
         Button { if enabled { action() } } label: {
-            // `.segc button`: 12 / 400 fg2 (fg1 on hover, no fill). The selected segment is the today mark (mockup-v16 round 1):
-            // a filled `act` pill with `onAct` text, 500. Disabled (`.segc.off`): fg4, the selected one fg3 with a hair2 edge.
             Text(title).font(on ? .textMedium : .text).tracking(TypeTrack.text)
-                .foregroundStyle(!enabled ? (on ? Theme.fg3 : Theme.fg4) : on ? Theme.onAct : h ? Theme.fg : Theme.fg2)
+                .foregroundStyle(!enabled ? Theme.fg4 : on || h ? Theme.fg : Theme.fg2)
                 .padding(.horizontal, 10).frame(minWidth: minWidth, minHeight: Dim.segment, maxHeight: Dim.segment)
-                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(on && enabled ? Theme.act : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: Radius.inner).strokeBorder(on && !enabled ? Theme.hair2 : Color.clear, lineWidth: 1))
+                .background {
+                    if on { RoundedRectangle(cornerRadius: Radius.small).fill(Theme.thumb).shadow(color: .black.opacity(0.12), radius: 1, y: 0.5) }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -306,37 +308,4 @@ struct SegmentButton: View {
 struct Hairline: View {
     var color: Color = Theme.hair
     var body: some View { Rectangle().fill(color).frame(height: 1) }
-}
-
-// MARK: Empty-state art
-
-/// 7-column hairline grid tile with an act ring; the glyph decides the variant.
-struct EmptyArt: View {
-    enum Kind { case lock, search, ring }
-    let kind: Kind
-    var size: CGFloat = 64
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28).fill(Theme.ink700)
-            Canvas { ctx, sz in
-                var p = Path()
-                for i in 1..<7 { let x = sz.width * CGFloat(i) / 7; p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: sz.height)) }
-                ctx.stroke(p, with: .color(Theme.hair), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28))
-            RoundedRectangle(cornerRadius: size * 0.28).strokeBorder(Theme.hairStrong, lineWidth: 1)
-            switch kind {
-            case .lock:
-                Circle().stroke(Theme.act, style: StrokeStyle(lineWidth: size * 0.045, dash: [size * 0.04, size * 0.07])).frame(width: size * 0.56, height: size * 0.56)
-                SFIcon(name: "lock.fill", size: size * 0.24, color: Theme.actLift)
-            case .search:
-                Circle().strokeBorder(Theme.act, lineWidth: size * 0.05).frame(width: size * 0.56, height: size * 0.56)
-                Rectangle().fill(Theme.act).frame(width: size * 0.36, height: size * 0.05).rotationEffect(.degrees(-45))
-            case .ring:
-                Circle().strokeBorder(Theme.act, lineWidth: size * 0.05).frame(width: size * 0.5, height: size * 0.5)
-                Circle().fill(Theme.actLift).frame(width: size * 0.12, height: size * 0.12)
-            }
-        }
-        .frame(width: size, height: size)
-    }
 }

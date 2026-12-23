@@ -1,5 +1,8 @@
 # Locked designs: what to build (v3, superseded by v4)
 
+> **The look since 23 December 2026 is in `design/design-system/`** (HORION-69: graphite and white, no bars, a selected event is solid).
+> It replaces the colours, corners and sizes below and in every mockup.
+
 > **Superseded (2026-11-20) by `design/mockup-v11/DECISIONS.md` and `design/design-system/`** (round h lock: R10 · Mine, three sizes 15 / 12 / 11, Dark + derived Paper). Kept for history.
 
 

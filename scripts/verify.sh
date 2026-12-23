@@ -51,7 +51,6 @@ step "file length (500-line rule: the files over 500 lines today may not grow, n
 # path:lines on 10 Dec 2026. Lower a number when the file gets shorter. To raise one, give the reason in the PR.
 LONG="Sources/Horion/Model/AppModel.swift:861
 Sources/Horion/Store/GoogleStore.swift:649
-Sources/Horion/Views/Theme.swift:618
 Sources/Horion/Model/PanelV4State.swift:606
 Sources/Horion/Views/MenuBarStatusItem.swift:537
 Sources/Horion/Store/EventKitStore.swift:516"

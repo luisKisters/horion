@@ -6,7 +6,7 @@ import HorionKit
 @MainActor
 enum TextCache {
     enum Kind: Int {
-        case title, titleMedium, titleSmall, time, hour, hourBold, header, headerLight, headerToday, headerNum, headerNumToday, headerPast, allDayLabel, more, monthTitle, monthNum, monthNumToday, micro, dayNum
+        case title, titleSmall, time, hour, hourBold, header, headerNum, headerNumToday, more, monthTitle, monthNum, monthNumToday
     }
     struct Key: Hashable { var text: String; var kind: Int }
     private static var lines: [Key: (CTLine, CGFloat, CGFloat, CGFloat)] = [:]   // line, width, ascent, descent
@@ -16,25 +16,18 @@ enum TextCache {
         func f(_ size: CGFloat, _ w: Int, _ tab: Bool = false) -> CTFont { Typeface.ctFont(size, weight: w, tabular: tab) }
         switch k {
         case .title: return f(TypeSize.event, 500)
-        case .titleMedium: return f(TypeSize.event, 500)
-        case .titleSmall: return f(TypeSize.small, 500)            // `.ev.thin .t`
+        case .titleSmall: return f(TypeSize.small, 500)
         case .time: return f(TypeSize.small, 400, true)
         case .hour: return f(TypeSize.small, 400, true)
         case .hourBold: return f(TypeSize.small, 600, true)          // the now pill (11 / 600 on live red)
-        // Day header: weekday 12 / 500 fg3 (400 in Paper), date 12 / 500, today's date 12 / 600 (the only 600 in the grid).
+        // Day header: weekday 12 / 500 text 2, date 12 / 500, today's date 12 / 600 (the only 600 in the grid).
         case .header: return f(TypeSize.text, 500)
-        case .headerLight: return f(TypeSize.text, 400)
-        case .headerToday: return f(TypeSize.text, 500)
         case .headerNum: return f(TypeSize.text, 500, true)
         case .headerNumToday: return f(TypeSize.text, 600, true)
-        case .headerPast: return f(TypeSize.text, 500, true)
-        case .allDayLabel: return f(TypeSize.small, 400)
         case .more: return f(TypeSize.small, 400, true)
         case .monthTitle: return f(TypeSize.small, 400)
         case .monthNum: return f(TypeSize.small, 500, true)
         case .monthNumToday: return f(TypeSize.small, 600, true)
-        case .micro: return f(TypeSize.small, 500)
-        case .dayNum: return f(TypeSize.small, 500, true)
         }
     }
 
@@ -126,10 +119,10 @@ enum TextCache {
         if let hit = lines[key] { return (hit.0, hit.1, hit.2, hit.3) }
         var attrs: [NSAttributedString.Key: Any] = [.font: font(kind), NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true]
         switch kind {
-        case .title, .titleMedium, .titleSmall: attrs[.kern] = TypeTrack.text
-        case .time, .allDayLabel, .micro: attrs[.kern] = TypeTrack.small
-        case .header, .headerLight, .headerToday: attrs[.kern] = TypeTrack.label
-        case .headerNum, .headerNumToday, .headerPast: attrs[.kern] = TypeTrack.text
+        case .title, .titleSmall: attrs[.kern] = TypeTrack.text
+        case .time: attrs[.kern] = TypeTrack.small
+        case .header: attrs[.kern] = TypeTrack.label
+        case .headerNum, .headerNumToday: attrs[.kern] = TypeTrack.text
         default: break
         }
         let l = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))

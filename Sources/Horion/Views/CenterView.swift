@@ -5,7 +5,7 @@ import HorionKit
 enum ChromeDim {
     static let headerHeight: CGFloat = Dim.toolbarHeight
     /// Window edge to sheet, and sheet to column.
-    static let gap: CGFloat = 6
+    static let gap: CGFloat = Dim.sheetGap
     /// The close button's left edge and the three buttons' centre, from the window's top left (`WindowChrome`).
     static let lightsX: CGFloat = 20
     static let lightsY: CGFloat = gap + headerHeight / 2
@@ -36,9 +36,10 @@ struct CenterView: View {
                 TimeGridView()
             }
         }
-        .background(Theme.bg)
+        .background(Theme.sheet)
+        .shade(.sheet)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Theme.sheetEdge, lineWidth: 0.5))
+        .overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
         .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }
     }
 }
@@ -78,8 +79,9 @@ struct PeriodButtons: View {
             ChromeIconButton(icon: .right, small: true, help: "Next \(unit)  J") { model.next() }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.bg1))
-        .shade(.inset)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(ShadeColors.of(.sheet).button))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
+        .shade(.raised)
         .fixedSize()
     }
 }
@@ -92,7 +94,7 @@ struct TodayButton: View {
         Button { model.goToToday() } label: {
             Text("Today").font(.textMedium).tracking(TypeTrack.text).foregroundStyle(hover ? Theme.fg : Theme.fg2)
                 .padding(.horizontal, Space.s).frame(height: Dim.segment)
-                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover ? wash : .clear))
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle(scale: 0.97))
@@ -102,13 +104,13 @@ struct TodayButton: View {
     }
 }
 
-/// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg3, line 24. In week and day view its tooltip is the ISO week.
+/// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg2, line 24. In week and day view its tooltip is the ISO week.
 struct HeaderTitle: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         let t = model.chromeTitle
         (Text(t.main).font(.title15).tracking(TypeTrack.title).foregroundColor(Theme.fg)
-         + Text(" " + t.year).font(.title15Light).tracking(TypeTrack.title).foregroundColor(Theme.fg3))
+         + Text(" " + t.year).font(.title15Light).tracking(TypeTrack.title).foregroundColor(Theme.fg2))
             .lineLimit(1).fixedSize()
             .frame(height: 24)
             // The mockup's 21 pt line box sits at y 13.5 and Chrome snaps it to 14: half a point below SwiftUI's centring.
@@ -175,11 +177,6 @@ extension ViewMode {
 
 // MARK: The calendar sheet (HORION-70)
 
-extension Radius { static let sheet: CGFloat = 10 }
-extension Theme {
-    /// The sheet's edge: none in Dark, where the sheet is lighter than the window.
-    static let sheetEdge = searchEdge
-}
 extension Motion {
     /// The column opening and closing.
     static var column: Animation? { reduced ? nil : .spring(response: 0.32, dampingFraction: 1) }

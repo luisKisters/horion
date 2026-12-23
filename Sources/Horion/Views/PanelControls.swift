@@ -6,7 +6,7 @@ import HorionKit
 
 enum PanelMetrics {
     /// One column, one width.
-    static let width: CGFloat = 300
+    static let width: CGFloat = Dim.panelWidth
 }
 
 enum PanelFocus: Hashable { case title, date, start, end, place, guest, video, notes }
@@ -138,17 +138,16 @@ struct PanelSwitch: View {
     var focused = false
     let action: () -> Void
     @State private var hover = false
-    /// v11 `.sw`: a 26 x 16 track, `surface` with a hairStrong edge when off, inverted ink when on; a 12 pt knob (fg3, then onAccent)
+    /// A 26 x 16 track without an edge, ink when on; a 12 pt knob
     /// that travels 10; the label in `small` fg2, fg1 under the pointer. An empty label leaves the switch alone.
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 ZStack(alignment: .leading) {
-                    Capsule().fill(isOn ? Theme.act : Theme.bg1)
-                        .overlay(Capsule().strokeBorder(isOn ? Color.clear : Theme.hair2, lineWidth: 1))
+                    Capsule().fill(isOn ? Theme.act : Theme.switchOff)
                         .frame(width: 26, height: 16)
                         .overlay { if focused { Capsule().strokeBorder(Theme.focus, lineWidth: 2).padding(-3) } }
-                    Circle().fill(isOn ? Theme.onAct : Theme.fg3).frame(width: 12, height: 12).offset(x: isOn ? 12 : 2)
+                    Circle().fill(isOn ? Theme.onAct : Theme.knob).frame(width: 12, height: 12).offset(x: isOn ? 12 : 2)
                 }
                 if !label.isEmpty { Text(label).font(.small).foregroundStyle(hover ? Theme.fg : Theme.fg2) }
             }

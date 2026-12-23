@@ -41,15 +41,15 @@ struct OverlayHost: View {
     }
 }
 
-/// Floating surface (menus, dialogs): pop, radius 12, hair2 edge, the big shadow.
+/// Floating surface (menus, dialogs): raised, radius 12, a 0.5 pt edge, the big shadow.
 private struct SurfaceStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
+            .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
             .clipShape(RoundedRectangle(cornerRadius: Radius.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
             .popShadow()
-            .shade(.window)
+            .shade(.raised)
     }
 }
 
@@ -76,7 +76,7 @@ struct ToastHost: View {
     }
 }
 
-/// 38 pt pill on bg2: message, "Undo ⌘Z" when it can be undone, ×.
+/// 40 pt high: message, "Undo ⌘Z" when it can be undone, ×.
 struct ToastView: View {
     @Environment(AppModel.self) private var model
     let toast: AppModel.ToastState
@@ -90,9 +90,9 @@ struct ToastView: View {
                         Text("Undo").font(.textSemibold).foregroundStyle(Theme.fg)
                         Keycaps(keys: ["\u{2318}", "Z"])
                     }
-                    .padding(.leading, 9).padding(.trailing, 5).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hoverUndo ? Theme.hoverPop : .clear))
-                    .contentShape(RoundedRectangle(cornerRadius: Radius.inner))
+                    .padding(.leading, 9).padding(.trailing, 5).frame(height: Dim.button)
+                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(hoverUndo ? Theme.hoverPop : .clear))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle(scale: 0.97))
                 .onHover { hoverUndo = $0 }
@@ -100,11 +100,11 @@ struct ToastView: View {
             }
             IconButton(name: "xmark", small: true, color: Theme.fg3) { model.dismissToast() }
         }
-        .padding(.leading, 14).padding(.trailing, 5).frame(height: 38)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
+        .padding(.leading, 14).padding(.trailing, 6).frame(height: 40)
+        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
         .popShadow()
-        .environment(\.hoverWash, Theme.hoverPop)
+        .shade(.raised)
         .fixedSize()
     }
 }
@@ -126,7 +126,7 @@ struct CommandMenu: View {
                 if let crumb = Self.crumb(mode) {
                     Text(crumb).font(.textMedium).foregroundStyle(Theme.fg)
                         .padding(.horizontal, 8).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: Radius.row).fill(Theme.bg3))
+                        .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
                 }
                 TextField("", text: Binding(get: { model.chromeState.paletteQuery }, set: { model.setPaletteQuery($0) }),
                           prompt: Text(Self.placeholder(mode)).foregroundStyle(Theme.fg3))
@@ -145,7 +145,7 @@ struct CommandMenu: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                                 if i == 0 || rows[i - 1].section != r.section {
-                                    MicroLabel(text: r.section, color: Theme.fg3)
+                                    MicroLabel(text: r.section)
                                         .padding(.horizontal, 10).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
                                 }
                                 PaletteRowView(row: r, current: i == idx) { model.run(r) }
@@ -153,7 +153,7 @@ struct CommandMenu: View {
                                     .id(r.id)
                             }
                         }
-                        .padding(6)
+                        .padding(Space.xs)
                     }
                     .frame(height: Self.listHeight(rows))
                     .onChange(of: idx) { _, i in if rows.indices.contains(i) { proxy.scrollTo(rows[i].id) } }
@@ -200,7 +200,7 @@ struct CommandMenu: View {
 
     /// Rows are 32 pt, section labels 13 pt of text with their padding; the list stops growing at 392.
     static func listHeight(_ rows: [PaletteRow]) -> CGFloat {
-        var h: CGFloat = 12
+        var h: CGFloat = 2 * Space.xs
         for (i, r) in rows.enumerated() {
             if i == 0 || rows[i - 1].section != r.section { h += (i == 0 ? 5 : 10) + 13 + 5 }
             h += PaletteRowView.height
@@ -229,7 +229,7 @@ struct PaletteRowView: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
-                ChromeIcon(name: row.icon, color: row.colorHex.map { Theme.calendarBar($0) } ?? Theme.fg3).frame(width: 16)
+                ChromeIcon(name: row.icon, color: row.colorHex.map { Theme.calendarMark($0) } ?? Theme.fg3).frame(width: 16)
                 Text(row.title + (row.more ? "\u{2026}" : "")).font(.text).foregroundStyle(row.past ? Theme.fg2 : Theme.fg)
                     .lineLimit(1).truncationMode(.tail)
                 if let sub = row.sub { Text(sub).font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
@@ -267,7 +267,7 @@ struct PaletteEmpty: View {
 
 // MARK: Sheets
 
-/// Centred sheet: 17 pt title, a small close button, content below.
+/// Centred sheet: 15 / 600 title, a small close button, content below.
 struct SheetFrame<Content: View>: View {
     @Environment(AppModel.self) private var model
     let title: String
@@ -294,10 +294,10 @@ struct SheetFrame<Content: View>: View {
     }
 }
 
-/// Section label of a sheet: 10.5 / 600 caps in fg3.
+/// Section label of a sheet.
 struct SheetLabel: View {
     let text: String
-    var body: some View { MicroLabel(text: text, color: Theme.fg3) }
+    var body: some View { MicroLabel(text: text) }
 }
 
 struct ShortcutsSheet: View {
@@ -332,16 +332,14 @@ struct ShortcutsSheet: View {
                                 }
                                 .fixedSize()
                             }
-                            .frame(height: 30)
-                            .overlay(alignment: .top) { Hairline() }
-                        }
+                            .frame(height: Dim.row)
+                            }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.top, 14)
-            // `.win p` resets `.sh__n`'s margin: the note sits right under the rows
-            Text("Single keys work whenever the caret is not in a field.").font(.small).foregroundStyle(Theme.fg3)
+            Text("Single keys work whenever the caret is not in a field.").font(.small).foregroundStyle(Theme.fg3).padding(.top, 12)
         }
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import HorionKit
 
-// The editor's menus (design/mockup-v4 `.pop`, `popHTML`, `place()`): Theme.pop, radius 12, a hair2 edge, padding 6, 28 pt rows.
+// The editor's menus (design/mockup-v4 `.pop`, `popHTML`, `place()`): `.surface()`, padding 4, 28 pt rows.
 // They are drawn in the window (not as NSMenus) so the calendar menu can hold the colour grid and snapshots can show them.
 
 /// The layer over the whole window that draws the open menu next to its anchor. A press outside closes it. `frames` are the anchor
@@ -24,7 +24,7 @@ struct PanelMenuLayer: View {
                     }
                     let size = sizes[m]
                     PanelMenuContent(menu: m)
-                        .padding(6)
+                        .padding(Space.xs)
                         .frame(width: Self.width(m), alignment: .topLeading)
                         .surface()
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[m] = $0 }
@@ -85,21 +85,24 @@ extension View {
     }
 }
 
-/// `.pop .it`: 28 pt, padding 4 x 10, radius 6, hover wash. An optional check column (14 pt) leads.
+/// `.pop .it`: 28 pt, padding 4 x 10, hover fill. An optional check column (14 pt) leads.
 struct PopItem<Label: View, End: View>: View {
     var check: Bool?
     var danger = false
     var alignTop = false
     /// The keyboard's row (Return picks it).
     var highlighted = false
+    /// The row's key in a menu that is not typed into: the pointer moves the keyboard's highlight, so only one row looks chosen.
+    var row: String?
     let action: () -> Void
     @ViewBuilder var label: Label
     @ViewBuilder var end: End
     @State private var hover = false
+    @Environment(AppModel.self) private var model
     @Environment(\.hoverWash) private var wash
 
     var body: some View {
-        let h = hover || highlighted
+        let h = row.map { $0 == model.panelMenus.highlight } ?? (hover || highlighted)
         Button(action: action) {
             HStack(alignment: alignTop ? .top : .center, spacing: 10) {
                 if let check {
@@ -116,13 +119,18 @@ struct PopItem<Label: View, End: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .onHover { hover = $0; if $0, let row { model.panelMenus.pointAt(row) } }
     }
 }
 
+extension PanelMenuState {
+    /// The pointer moves the highlight. A menu that a key press opens under a resting pointer keeps the keyboard's row.
+    func pointAt(_ row: String) { if NSApp.currentEvent?.type != .keyDown { highlight = row } }
+}
+
 extension PopItem where End == EmptyView {
-    init(check: Bool? = nil, danger: Bool = false, alignTop: Bool = false, highlighted: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
-        self.init(check: check, danger: danger, alignTop: alignTop, highlighted: highlighted, action: action, label: label, end: { EmptyView() })
+    init(check: Bool? = nil, danger: Bool = false, alignTop: Bool = false, highlighted: Bool = false, row: String? = nil, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.init(check: check, danger: danger, alignTop: alignTop, highlighted: highlighted, row: row, action: action, label: label, end: { EmptyView() })
     }
 }
 
@@ -196,7 +204,7 @@ struct PanelMenuContent: View {
     private var reminders: some View {
         let on = model.selectedEvent?.reminders ?? []
         return ForEach(Reminders.choices, id: \.self) { r in
-            PopItem(check: on.contains(r), highlighted: model.panelMenus.highlight == "menu:rem\(r)", action: { model.toggleReminder(r) }) {
+            PopItem(check: on.contains(r), row: "menu:rem\(r)", action: { model.toggleReminder(r) }) {
                 Text(Reminders.label(r)).font(.textTab).lineLimit(1).fixedSize()
             }
         }
@@ -206,7 +214,7 @@ struct PanelMenuContent: View {
         let cur = model.selectedEvent?.availability
         return ForEach(Availability.allCases, id: \.self) { a in
             let key = "menu:avail:\(a.rawValue)"
-            PopItem(check: cur == a, highlighted: model.panelMenus.highlight == key, action: {
+            PopItem(check: cur == a, row: key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.availability = a }
             }) { Text(PanelDetailView.availability(a)).lineLimit(1).fixedSize() }
         }
@@ -216,7 +224,7 @@ struct PanelMenuContent: View {
         let cur = model.selectedEvent?.visibility
         return ForEach(EventVisibility.allCases, id: \.self) { v in
             let key = "menu:vis:\(v.rawValue)"
-            PopItem(check: cur == v, highlighted: model.panelMenus.highlight == key, action: {
+            PopItem(check: cur == v, row: key, action: {
                 model.closePanelMenu(); model.updateSelected { $0.visibility = v }
             }) { Text(PanelDetailView.visibility(v)).lineLimit(1).fixedSize() }
         }
@@ -252,7 +260,7 @@ struct PanelMenuContent: View {
 
     @ViewBuilder private var call: some View {
         if model.canInventVideoLink {
-            PopItem(alignTop: true, highlighted: model.panelMenus.highlight == "menu:meet", action: { model.addMeet() }) {
+            PopItem(alignTop: true, row: "menu:meet", action: { model.addMeet() }) {
                 HStack(alignment: .top, spacing: 10) {
                     CallLogo(kind: .meet, size: 16).padding(.top, 2)
                     PopTwoLine(title: Text("Google Meet"), sub: model.isDraftOpen ? "Link made when you save" : "A new meeting link")
@@ -260,7 +268,7 @@ struct PanelMenuContent: View {
             }
             PopSep()
         }
-        PopItem(highlighted: model.panelMenus.highlight == "menu:paste", action: { model.startPastingLink() }) {
+        PopItem(row: "menu:paste", action: { model.startPastingLink() }) {
             HStack(spacing: 10) { PanelIcon(name: .link, size: 16); Text("Paste a link\u{2026}") }
         }
     }

@@ -45,7 +45,7 @@ struct EventsCanvas: View {
                         EventPainter.draw(cg, event: p, rect: g.rect(for: p), style: s, fmt: fmt, dayView: dayView)
                     } else {
                         var s = styles(p)
-                        s.selected = true; s.over = false; s.past = false
+                        s.selected = true; s.over = false
                         cg.saveGState(); cg.setAlpha(0.92)
                         EventPainter.draw(cg, event: p, rect: g.rect(for: p), style: s, fmt: fmt, dayView: dayView)
                         cg.restoreGState()
