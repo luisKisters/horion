@@ -144,6 +144,7 @@ final class CompositeStore: CalendarStore {
     }
 
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent { try owner(event.calendarID).create(event, notify: notify) }
+    @discardableResult
     func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         try route(event).update(event, base: base, span: span, notify: notify, done: done)
     }

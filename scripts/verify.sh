@@ -75,8 +75,10 @@ swift build > artifacts/build.log 2>&1 || {
 }
 tail -1 artifacts/build.log
 WARN="$(grep "^${ROOT}Sources/.*: warning:" artifacts/build.log | sed "s|^$ROOT||" | awk '!seen[$0]++' || true)"
-echo "$(grep -c . <<<"$WARN" || true) warnings in Sources/ (full log: artifacts/build.log)"
-[ -z "$WARN" ] || head -20 <<<"$WARN"
+if [ -n "$WARN" ]; then
+  head -20 <<<"$WARN"; echo "warnings in Sources/: fix them (full log: artifacts/build.log)"; exit 1
+fi
+echo "no warnings in Sources/"
 
 step "swift test"
 scripts/test.sh

@@ -302,6 +302,7 @@ final class GoogleStore: CalendarStore {
         rebuild()
     }
 
+    @discardableResult
     func update(_ edited: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done report: Report?) throws -> CalendarEvent {
         guard let current = list[edited.id] else { throw NotGoogle() }
         // onto the event as it is now: what others changed since the edit began stays

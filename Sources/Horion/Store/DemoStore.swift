@@ -37,14 +37,10 @@ final class DemoStore: CalendarStore {
         accounts = v11 ? DemoDataV11.accounts : DemoDataV4.accounts
         teammates = v11 ? DemoDataV11.teammates : DemoDataV4.teammates
         defaultCalendarID = v11 ? DemoDataV11.cal("personal") : DemoDataV4.personal
-        let t0 = CFAbsoluteTimeGetCurrent()
         events = ((v11 ? DemoDataV11.buildEvents() : DemoDataV4.buildEvents()) + (dense ? DemoDataV4.denseEvents() : []) + (around && !v11 ? DemoDataAround.events() : [])).sorted { $0.start < $1.start }
-        if ProcessInfo.processInfo.environment["HORION_PROF"] != nil { print(String(format: "buildEvents %.0f ms (%d events)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, events.count)) }
-        let t1 = CFAbsoluteTimeGetCurrent()
         var byMail: [String: [CalendarEvent]] = [:]
         for e in v11 ? [] : DemoDataV4.teammateEvents() { byMail[e.ownerEmail ?? "", default: []].append(e) }
         teamEvents = byMail
-        if ProcessInfo.processInfo.environment["HORION_PROF"] != nil { print(String(format: "teammates %.0f ms", (CFAbsoluteTimeGetCurrent() - t1) * 1000)) }
         recomputeMax()
     }
 

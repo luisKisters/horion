@@ -9,7 +9,7 @@ struct MenuBarMenuTests {
             guests: [String] = [], video: String = "") -> CalendarEvent {
         CalendarEvent(id: t, calendarID: "c", title: t, start: start,
                       end: allDay ? berlin.addDays(start, 1) : start.addingTimeInterval(Double(mins) * 60),
-                      isAllDay: allDay, status: status, participants: guests, conferencing: video)
+                      isAllDay: allDay, status: status, attendees: guests.compactMap { Attendee.parse($0) }, conferencing: video)
     }
     func build(_ evs: [CalendarEvent], at h: Int, _ m: Int) -> MenuBarMenuModel {
         MenuBarMenu.build(events: evs, now: d(2026, 9, 29, h, m).addingTimeInterval(30), fmt: fmt) { _ in "#5C88E4" }

@@ -3,42 +3,26 @@ import Foundation
 // MARK: - Block placement
 
 public struct Placement: Equatable, Sendable {
-    /// A single full-width column (a block with no overlap layout).
-    public init(id: String, column: Int, columns: Int, span: Int = 1, over: Bool = false) {
-        self.id = id; self.column = column; self.columns = columns; self.span = span; self.over = over
-        left = Double(column) / Double(columns); width = Double(span) / Double(columns); order = column
-    }
-    /// A v4 placement (`OverlapV5`), `order` is its place in the day's drawing order.
-    public init(v5 p: V5Placement, order: Int) {
-        id = p.id; column = 0; columns = 1; span = 1; over = p.cut
-        left = p.left; width = p.width; indent = p.indent; level = p.level; self.order = order; drawEndMinute = p.endMinute
-    }
     public var id: String
-    public var column: Int
-    public var columns: Int
-    /// Columns this event reaches across, starting at `column`.
-    public var span: Int
-    /// Cut: laid against or over another block, drawn with a window-coloured ring so it reads as cut out.
-    public var over: Bool
     /// 0...1 of the day column width.
     public var left: Double
     public var width: Double
-    /// Extra points from the left (the v5 cascade).
-    public var indent: Double = 0
-    /// v5 level: 0 for the base, +1 per cascade step, 8 unaccepted, 9 short items.
-    public var level: Int = 0
-    public var order: Int = 0
+    /// Laid against or over another block: drawn with a window-coloured ring so it reads as cut out.
+    public var over: Bool
+    /// Its place in the day's drawing order: later ones are on top.
+    public var order = 0
     /// Where the block is drawn to when that differs from the event end (a short item spans 22 minutes).
     public var drawEndMinute: Int?
-    /// A later block starts on it within `RangeLayoutBuilder.coverMinutes` of its start (mockup-v11 `cut`).
-    public var covered = false
     /// Minutes from the start that show: up to the first later block drawn over it (mockup-v14). The text is planned on this part,
     /// so a tall block covered low down still wraps its title and shows its time, and nothing peeks out half hidden. Nil: uncovered.
     public var visibleMinutes: Int?
     /// Where the first block beside the title starts (0...1 of the day column): the text ends before it. Nil: nothing beside it.
     public var textRight: Double?
-    /// Paint order: the mockup's `z-index: 1 + min(level, 4)`, then the layout order.
-    public var z: Int { min(level, 4) * 1000 + order }
+
+    /// Without values: the full width of the day.
+    public init(id: String = "", left: Double = 0, width: Double = 1, over: Bool = false, drawEndMinute: Int? = nil) {
+        self.id = id; self.left = left; self.width = width; self.over = over; self.drawEndMinute = drawEndMinute
+    }
 }
 
 // MARK: - All-day lanes
@@ -175,7 +159,7 @@ public enum RangeLayoutBuilder {
     public static func item(_ p: PlacedEvent, id: String) -> V5Item {
         let e = p.event
         let short = !e.isAllDay && e.end.timeIntervalSince(e.start) <= Double(OverlapV5.shortLimit) * 60
-        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short, isUnaccepted: e.isUnaccepted)
+        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short)
     }
 
     /// Lays out one day with `OverlapV11` (the v11 cascade; crowded spots side by side) and sorts it into paint order.
@@ -184,18 +168,15 @@ public enum RangeLayoutBuilder {
     public static func packDay(_ day: [PlacedEvent], width: Double = OverlapV11.defaultWidth) -> [PlacedEvent] {
         var placed = day
         let placements = OverlapV11.layout(placed.indices.map { item(placed[$0], id: String($0)) }, width: width)
-        for (k, p) in placements.enumerated() { if let i = Int(p.id) { placed[i].placement = Placement(v5: p, order: k) } }
+        for (k, p) in placements.enumerated() { if let i = Int(p.id) { placed[i].placement = p; placed[i].placement.order = k } }
         markCovered(&placed, width: width)
         // Sort small integer keys, not the (large) PlacedEvent values.
-        let keys = placed.map { $0.placement.z }
+        let keys = placed.map { $0.placement.order }
         let order = (0..<placed.count).sorted { keys[$0] != keys[$1] ? keys[$0] < keys[$1] : $0 < $1 }
         return order.map { placed[$0] }
     }
 
-    /// A block covered by a later one within this many minutes of its start keeps one line (mockup-v11 `cascade`: `c.s - it.s < 40`).
-    public static let coverMinutes = 40
-
-    /// Sets `placement.covered` and `visibleMinutes` on the visible blocks: in start order (the longer first), the first later block
+    /// Sets `placement.visibleMinutes` and `textRight` on the visible blocks: in start order (the longer first), the first later block
     /// that starts before this one ends and is drawn over it (their columns overlap) covers it from its start (mockup-v11 app.js
     /// `cascade`, the `cut` pass; mockup-v14 adds the column check, so a block beside it does not count).
     /// One that starts in the title line but right of the title (`OverlapV11` rule 3) does not cover it: the text ends before it.
@@ -222,13 +203,10 @@ public enum RangeLayoutBuilder {
             placed[j].startMinute < placed[i].startMinute + OverlapV11.titleMinutes && over(i, j, 1) && !over(i, j, title)
         }
         for (k, i) in order.enumerated() {
-            placed[i].placement.covered = false
             placed[i].placement.visibleMinutes = nil
             placed[i].placement.textRight = order.filter { beside(i, $0) }.map { placed[$0].placement.left }.min()
             if let j = order[(k + 1)...].first(where: { over(i, $0, 1) && !beside(i, $0) }) {
-                let shown = placed[j].startMinute - placed[i].startMinute
-                placed[i].placement.covered = shown < coverMinutes
-                placed[i].placement.visibleMinutes = shown
+                placed[i].placement.visibleMinutes = placed[j].startMinute - placed[i].startMinute
             }
         }
     }
@@ -293,7 +271,7 @@ public enum RangeLayoutBuilder {
         for d in 0..<dayCount {
             let placed = perDaySpans[d].map { sp in
                 PlacedEvent(id: "\(sp.event.id)|\(d)", event: sp.event, dayIndex: d, startMinute: sp.s, endMinute: sp.e,
-                            placement: Placement(id: "", column: 0, columns: 1), continuesFromPrevious: sp.from, continuesToNext: sp.to)
+                            placement: Placement(), continuesFromPrevious: sp.from, continuesToNext: sp.to)
             }
             timed.append(packDay(placed, width: columnWidth))
         }

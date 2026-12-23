@@ -23,7 +23,8 @@ final class KeyRouter {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let model = self.model else { return event }
-            return MainActor.assumeIsolated { self.handle(event, model: model) ? nil : event }
+            let used = MainActor.assumeIsolated { self.handle(event, model: model) }
+            return used ? nil : event
         }
         // Option alone, held outside a text field: the panel shows its jump letters.
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in

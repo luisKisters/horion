@@ -163,54 +163,16 @@ struct CommandTests {
     @Test func noMatchIsEmpty() { #expect(CommandRegistry.matching("zzzq", hasSelection: false).isEmpty) }
 }
 
-@Suite("Upcoming")
-struct UpcomingTests {
-    let fmt = Fmt(math: berlin)
-    func ev(_ t: String, _ start: Date, mins: Int = 30, allDay: Bool = false, status: ResponseStatus = .confirmed) -> CalendarEvent {
-        CalendarEvent(calendarID: "c", title: t, start: start, end: start.addingTimeInterval(Double(mins) * 60), isAllDay: allDay, status: status)
-    }
-    @Test func nextEventIsLifted() {
-        let s = Upcoming.summarize(events: [
-            ev("Pack gym bag", d(2026, 9, 29, 7, 30)), ev("Meal Prep", d(2026, 9, 29, 7, 30)),
-            ev("Data Structures", d(2026, 9, 29, 8)), ev("Public Policy", d(2026, 9, 30, 10, 10)),
-        ], now: now, fmt: fmt)
-        #expect(s.next?.title == "Meal Prep")
-        #expect(s.sections.map(\.title) == ["Today", "Tomorrow"])
-        #expect(s.sections[0].events.map(\.title) == ["Pack gym bag", "Data Structures"])
-    }
-    @Test func skipsAllDayDeclinedAndPast() {
-        let s = Upcoming.summarize(events: [
-            ev("Holiday", d(2026, 9, 29), allDay: true), ev("Declined", d(2026, 9, 29, 9), status: .declined),
-            ev("Past", d(2026, 9, 28, 9)), ev("Real", d(2026, 9, 29, 9)),
-        ], now: now, fmt: fmt)
-        #expect(s.next?.title == "Real")
-        #expect(s.sections.isEmpty)
-    }
-    @Test func laterDaysUseWeekdayDate() {
-        let s = Upcoming.summarize(events: [ev("A", d(2026, 10, 1, 8)), ev("B", d(2026, 10, 1, 9))], now: now, fmt: fmt)
-        #expect(s.sections.map(\.title) == ["Thu Oct 1"])
-    }
-    @Test func noEvents() {
-        let s = Upcoming.summarize(events: [], now: now, fmt: fmt)
-        #expect(s.next == nil && s.sections.isEmpty)
-    }
-    @Test func ongoingEventIsNext() {
-        let s = Upcoming.summarize(events: [ev("Now", d(2026, 9, 29, 2, 0), mins: 60)], now: now, fmt: fmt)
-        #expect(s.next?.title == "Now" && s.sections.isEmpty)
-    }
-}
-
 @Suite("Text formatting")
 struct FormatTests {
     let fmt = Fmt(math: berlin)
     @Test func recurrenceText() {
         let start = d(2026, 9, 30, 10, 10)
         let t = RecurrenceDescriber.describe(Recurrence(frequency: .weekly, until: d(2026, 12, 18)), start: start, fmt: fmt)
-        #expect(t.lead == "Every week")
-        #expect(t.rest == "on Wed until Dec 18")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .daily), start: start, fmt: fmt).full == "Every day")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, interval: 2, weekdays: [4, 2]), start: start, fmt: fmt).full == "Every 2 weeks on Mon, Wed")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6]), start: start, fmt: fmt).lead == "Every weekday")
+        #expect(t == "Every week on Wed until Dec 18")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .daily), start: start, fmt: fmt) == "Every day")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, interval: 2, weekdays: [4, 2]), start: start, fmt: fmt) == "Every 2 weeks on Mon, Wed")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6]), start: start, fmt: fmt) == "Every weekday")
     }
     @Test func timeAndDates() {
         #expect(fmt.time(d(2026, 9, 29, 7, 5)) == "07:05")

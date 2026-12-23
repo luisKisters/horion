@@ -8,7 +8,7 @@ import Foundation
 struct OverlapV11Tests {
     static func m(_ t: String) -> Int { let p = t.split(separator: ":").compactMap { Int($0) }; return p[0] * 60 + p[1] }
     func it(_ id: String, _ s: String, _ e: String) -> V5Item { V5Item(id: id, startMinute: Self.m(s), endMinute: Self.m(e)) }
-    func lay(_ items: [V5Item]) -> [String: V5Placement] { Dictionary(uniqueKeysWithValues: OverlapV11.layout(items).map { ($0.id, $0) }) }
+    func lay(_ items: [V5Item]) -> [String: Placement] { Dictionary(uniqueKeysWithValues: OverlapV11.layout(items).map { ($0.id, $0) }) }
 
     static let W = 178.0
     /// Each block's span in points of a 178 pt column.
@@ -22,7 +22,7 @@ struct OverlapV11Tests {
         #expect(near(p["review"]!.a, 0) && near(p["review"]!.b, 178))
         #expect(near(p["hiring"]!.a, 12) && near(p["hiring"]!.b, 178))
         let l = OverlapV11.layout([it("review", "16:30", "18:45"), it("hiring", "17:00", "18:00")], width: Self.W)
-        #expect(l.map(\.id) == ["review", "hiring"] && !l[0].cut && l[1].cut && l.allSatisfy { $0.indent == 0 })
+        #expect(l.map(\.id) == ["review", "hiring"] && !l[0].over && l[1].over)
     }
 
     @Test func similarLengthsWithinOneTitleLineShareTheWidth() {
@@ -52,7 +52,7 @@ struct OverlapV11Tests {
         let items = (0..<12).map { V5Item(id: "e\($0)", startMinute: 600 + $0 * 5, endMinute: 720) } + [it("later", "13:00", "14:00")]
         let r = OverlapV11.layout(items)
         #expect(r.count == items.count)
-        #expect(r.first { $0.id == "later" }!.left == 0 && !r.first { $0.id == "later" }!.cut && r.first { $0.id == "later" }!.width == 1)
+        #expect(r.first { $0.id == "later" }!.left == 0 && !r.first { $0.id == "later" }!.over && r.first { $0.id == "later" }!.width == 1)
     }
 
     /// The example days of design/mockup-v18 give the same spans as the mockup's `layoutF`, in the same paint order.
@@ -94,17 +94,12 @@ struct OverlapV11Tests {
         }
     }
 
-    @Test func concurrencyCountsSpansAtOneMoment() {
-        #expect(OverlapV11.concurrency([(0, 60), (30, 90), (60, 120)]) == 2)      // a span ends before the next starts at its end
-        #expect(OverlapV11.concurrency([]) == 0)
-    }
-
     @Test func shortItemsSpan22Minutes() {
         let p = lay([it("task", "09:00", "09:00"), it("standup", "09:30", "09:45")])
-        #expect(p["task"]!.endMinute == 9 * 60 + 22 && p["standup"]!.endMinute == 9 * 60 + 52)
+        #expect(p["task"]!.drawEndMinute == 9 * 60 + 22 && p["standup"]!.drawEndMinute == 9 * 60 + 52)
     }
 
-    @Test func aBlockCoveredWithinFortyMinutesIsMarked() {
+    @Test func aBlockShowsUpToTheOneOnIt() {
         let math = CalendarMath(timeZone: TimeZone(identifier: "Europe/Berlin")!)
         let day = math.date(year: 2026, month: 11, day: 4)
         func ev(_ id: String, _ s: String, _ e: String) -> CalendarEvent {
@@ -112,8 +107,6 @@ struct OverlapV11Tests {
         }
         let r = RangeLayoutBuilder.build(events: [ev("review", "16:30", "18:45"), ev("hiring", "17:00", "18:00"), ev("walk", "19:00", "20:00"),
                                                   ev("talk", "19:45", "20:30")], days: [day], math: math)
-        let c = Dictionary(uniqueKeysWithValues: r.timed[0].map { ($0.event.id, $0.placement.covered) })
-        #expect(c == ["review": true, "hiring": false, "walk": false, "talk": false])   // walk: talk starts 45 minutes in
         let v = Dictionary(uniqueKeysWithValues: r.timed[0].map { ($0.event.id, $0.placement.visibleMinutes) })
         #expect(v == ["review": 30, "hiring": nil, "walk": 45, "talk": nil])
     }
@@ -129,7 +122,7 @@ struct OverlapV11Tests {
         let r = RangeLayoutBuilder.build(events: [ev("dinner", "19:00", "22:00"), ev("mum", "19:10", "19:40"), ev("jolie", "21:30", "22:30")],
                                          days: [day], math: math)
         let p = Dictionary(uniqueKeysWithValues: r.timed[0].map { ($0.event.id, $0.placement) })
-        #expect(p["mum"]!.left == 0.5 && !p["dinner"]!.covered && p["dinner"]!.visibleMinutes == 150)
+        #expect(p["mum"]!.left == 0.5 && p["dinner"]!.visibleMinutes == 150)
     }
 
     /// HORION-75: a block beside the title ends the text there; one that starts lower ends it above. Nothing lies on a title.

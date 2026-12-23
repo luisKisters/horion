@@ -178,7 +178,7 @@ final class GoogleAccounts {
                 let said = missing?.text ?? note(signedIn: email, asked: loginHint)
                 unreadable.remove(email)
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: cacheURL(email)))
-                if let missing { Log.notice(.auth, "sign-in: contacts not granted") }
+                if missing != nil { Log.notice(.auth, "sign-in: contacts not granted") }
                 if let said { onError?(said) }
             } catch {
                 if error as? GoogleAuth.AuthError == .cancelled || Task.isCancelled { Log.notice(.auth, "sign-in cancelled"); return }
