@@ -5,10 +5,10 @@ import HorionKit
 
 /// The meeting notifications (design/mockup-v23) on a plain desk: "meeting-alerts" in Dark, "meeting-alerts-paper" in Paper.
 /// Top: a Meet call in 1 min (Join, the ⌃⌘J cap). Then a Zoom call that started 4 min ago (Join, not answered), and a Teams call
-/// in 15 min (an earlier reminder: no Join).
+/// in 15 min (an earlier reminder: no Join). "reminders": a call to join above a dentist appointment and a whole day; "reminders-many": six at once.
 @MainActor
 enum SnapshotMeetingAlerts {
-    static let screens = ["meeting-alerts", "meeting-alerts-paper"]
+    static let screens = ["meeting-alerts", "meeting-alerts-paper", "reminders", "reminders-many"]
 
     /// `paper`: the `~paper` suffix (`meeting-alerts~paper` is the same as `meeting-alerts-paper`).
     static func run(_ state: String, _ m: AppModel, _ o: HarnessOptions, out: String, paper forcePaper: Bool = false) -> Int32? {
@@ -29,9 +29,21 @@ enum SnapshotMeetingAlerts {
         ]
         let alerts = MeetingAlerts.active(events: evs, now: n, closed: [:], leadMinute: true)
             + evs.suffix(1).compactMap { e in MeetingAlerts.call(e).map { MeetingAlert(id: e.id, event: e, call: $0, firedAt: n, canJoin: false) } }
+        func plain(_ title: String, in minutes: Double, cal: Int, place: String = "", allDay: Bool = false) -> MeetingAlert {
+            let s = allDay ? m.math.addDays(m.math.startOfDay(n), 1) : n.addingTimeInterval(minutes * 60)
+            let e = CalendarEvent(id: title, calendarID: cals[cal % max(cals.count, 1)], title: title, start: s, end: s.addingTimeInterval(allDay ? 86400 : 2700),
+                                  isAllDay: allDay, location: place)
+            return MeetingAlert(id: title, event: e, call: nil, firedAt: n, canJoin: false)
+        }
+        let reminders = [plain("Dentist", in: 10, cal: 0, place: "Kantstra\u{00DF}e 12"), plain("Rent is due", in: 0, cal: 1, allDay: true)]
+        let shown = switch state {
+        case "reminders": alerts.filter { $0.event.id == "m" } + reminders
+        case "reminders-many": reminders + (1...4).map { plain("Errand \($0)", in: 30, cal: $0) }
+        default: alerts
+        }
         let view = ZStack(alignment: .topTrailing) {
             (paper ? Color(hex: "#E9E9EA") : Color(hex: "#242426")).ignoresSafeArea()
-            MeetingAlertStack(preview: alerts).environment(m)
+            MeetingAlertStack(preview: shown).environment(m)
         }
         let size = CGSize(width: 560, height: 300)
         let w = OffscreenWindow(view, size: size, dark: !paper, chrome: false)

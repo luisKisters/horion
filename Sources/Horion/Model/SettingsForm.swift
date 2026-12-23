@@ -63,8 +63,8 @@ extension AppModel {
         SettingsRowData(title: title, detail: detail, controls: [SettingsControl(id: id, enabled: enabled, kind: .toggle(settings[keyPath: key]) { [weak self] in self?.settings[keyPath: key].toggle() })])
     }
 
-    private func choice<T: Equatable>(_ id: String, _ title: String, _ options: [(T, String)], _ key: WritableKeyPath<AppSettings, T>) -> SettingsRowData {
-        SettingsRowData(title: title, controls: [SettingsControl(id: id, kind: .choice(options.map(\.1), options.firstIndex { $0.0 == settings[keyPath: key] }) { [weak self] in
+    private func choice<T: Equatable>(_ id: String, _ title: String, detail: String? = nil, _ options: [(T, String)], _ key: WritableKeyPath<AppSettings, T>) -> SettingsRowData {
+        SettingsRowData(title: title, detail: detail, controls: [SettingsControl(id: id, kind: .choice(options.map(\.1), options.firstIndex { $0.0 == settings[keyPath: key] }) { [weak self] in
             self?.settings[keyPath: key] = options[$0].0
         })])
     }
@@ -88,9 +88,10 @@ extension AppModel {
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
                 toggle("declined", "Show declined events", \.showDeclined),
             ]),
-            SettingsGroupData(id: "calls", title: "Calls", rows: [
-                toggle("remind", "Remind me", detail: "At the times set in the event.", \.meetingNotifications),
-                toggle("minute", "Once more 1 minute before", enabled: settings.meetingNotifications, \.notifyOneMinuteBefore),
+            SettingsGroupData(id: "reminders", title: "Reminders", rows: [
+                choice("remind", "Remind me of", detail: "At the times set in the event. macOS does it for its own calendars.",
+                       [(.all, "All events"), (.calls, "Calls only"), (.nothing, "Nothing")], \.remindsOf),
+                toggle("minute", "Once more 1 minute before a call", enabled: settings.remindsOf != .nothing, \.notifyOneMinuteBefore),
             ]),
         ]
     }

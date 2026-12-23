@@ -38,6 +38,15 @@ final class MeetingAlertPanel {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
         }
+        for (name, on) in [(NSWorkspace.screensDidSleepNotification, false), (NSWorkspace.screensDidWakeNotification, true)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let model = self?.model else { return }
+                    if on { model.screenCameOn(at: Date()) } else { model.screenWentOff(at: Date()) }
+                    model.refreshMeetingAlerts()
+                }
+            }
+        }
         observe()
         update()
     }
@@ -45,6 +54,7 @@ final class MeetingAlertPanel {
     private func observe() {
         withObservationTracking {
             _ = model.meetingAlerts
+            _ = model.alertState.showsAll
             _ = model.isPaper
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.update(); self?.observe() } }
@@ -97,7 +107,7 @@ private final class FirstClickHostingView<Content: View>: NSHostingView<Content>
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The notifications, the soonest call on top, 8 apart.
+/// The notifications, the calls to join on top, then the soonest, 8 apart. More than four: three and a row for the rest.
 struct MeetingAlertStack: View {
     static let width: CGFloat = 340
     @Environment(AppModel.self) private var model
@@ -107,9 +117,12 @@ struct MeetingAlertStack: View {
     var maxHeight: CGFloat = .infinity
     /// One notification: 12 padding, an 18 title and a 14 meta line, 12 padding. They are 8 apart.
     static let cardHeight: CGFloat = 56, gap: CGFloat = 8
+    private static let few = 3
 
     var body: some View {
-        let list = preview ?? model.meetingAlerts
+        let all = preview ?? model.meetingAlerts
+        let few = max(Self.few, all.filter(\.canJoin).count)
+        let list = model.alertState.showsAll || all.count <= few + 1 ? all : Array(all.prefix(few))
         // The Join key's cap shows on the top Join notification only.
         let keyOn = list.first(where: \.canJoin)?.id
         let cards = VStack(spacing: Self.gap) {
@@ -117,12 +130,13 @@ struct MeetingAlertStack: View {
                 MeetingAlertView(alert: a, showsKey: a.id == keyOn)
                     .transition(.opacity.combined(with: .offset(x: 12)))
             }
+            if list.count < all.count { MoreAlertsButton(count: all.count - list.count) }
         }
         .frame(width: Self.width)
         .padding(.top, MeetingAlertPanel.top)
         .padding(.horizontal, MeetingAlertPanel.shadowSide)
         .padding(.bottom, MeetingAlertPanel.shadowBottom)
-        let tall = CGFloat(list.count) * (Self.cardHeight + Self.gap) - Self.gap + MeetingAlertPanel.top + MeetingAlertPanel.shadowBottom
+        let tall = CGFloat(min(list.count + 1, all.count)) * (Self.cardHeight + Self.gap) - Self.gap + MeetingAlertPanel.top + MeetingAlertPanel.shadowBottom
         Group {
             if tall > maxHeight {
                 ScrollView(.vertical) { cards }.scrollIndicators(.never).frame(height: maxHeight)
@@ -136,8 +150,30 @@ struct MeetingAlertStack: View {
     }
 }
 
+private extension View {
+    func alertSurface() -> some View {
+        background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
+            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
+            .popShadow()
+    }
+}
+
+/// "2 more": shows the rest of the notifications.
+private struct MoreAlertsButton: View {
+    @Environment(AppModel.self) private var model
+    let count: Int
+    var body: some View {
+        Button { model.alertState.showsAll = true } label: {
+            Text("\(count) more").font(.textMedium).foregroundStyle(Theme.fg2)
+                .frame(maxWidth: .infinity).padding(.vertical, Space.s).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .alertSurface()
+    }
+}
+
 /// One notification: the event's dot, title and meta, then ✕ and Join (from 5 min before), the main button on the right.
-/// Earlier, without Join, a click on the text opens the event.
+/// Without Join (an earlier reminder, or no call), a click on the text opens the event.
 struct MeetingAlertView: View {
     @Environment(AppModel.self) private var model
     let alert: MeetingAlert
@@ -156,24 +192,23 @@ struct MeetingAlertView: View {
                     .help("Open in Horion")
             }
             MeetingCloseButton { model.closeMeetingAlert(alert) }
-            if alert.canJoin { MeetingJoinButton(alert: alert, showsKey: showsKey) }
+            if alert.canJoin, let call = alert.call { MeetingJoinButton(alert: alert, call: call, showsKey: showsKey) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.raised))
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.floatEdge, lineWidth: 0.5))
-        .popShadow()
+        .alertSurface()
     }
 
     private var text: some View {
         let e = alert.event
         // Beside Join there is room for the start only; when it ends does not matter now.
-        var tail = " \u{00B7} " + (alert.canJoin ? model.fmt.time(e.start) : model.fmt.timeRange(e.start, e.end))
+        var tail = " \u{00B7} " + (e.isAllDay ? "all day" : alert.canJoin ? model.fmt.time(e.start) : model.fmt.timeRange(e.start, e.end))
         if !alert.canJoin {
-            tail += " \u{00B7} " + (alert.call.kind == .other ? "Call" : alert.call.name)
+            if let call = alert.call { tail += " \u{00B7} " + (call.kind == .other ? "Call" : call.name) }
+            else if let place = e.location.split(whereSeparator: \.isNewline).first, !place.contains("://") { tail += " \u{00B7} \(place)" }
             if e.status == .needsAction { tail += " \u{00B7} not answered" }
         }
-        let countdown = Text(MeetingAlerts.countdown(e, now: model.now))
+        let countdown = Text(MeetingAlerts.countdown(e, now: model.now, calendar: model.math.calendar))
             .font(alert.canJoin ? .smallTabMedium : .smallTab)
             .foregroundStyle(alert.canJoin ? Theme.live : Theme.fg2)
         return VStack(alignment: .leading, spacing: 0) {
@@ -190,11 +225,11 @@ struct MeetingAlertView: View {
 private struct MeetingJoinButton: View {
     @Environment(AppModel.self) private var model
     let alert: MeetingAlert
+    let call: CallLink
     let showsKey: Bool
     @State private var hover = false
 
     var body: some View {
-        let call = alert.call
         let key = model.settings.joinShortcut
         Button { model.joinMeetingAlert(alert) } label: {
             HStack(spacing: 7) {

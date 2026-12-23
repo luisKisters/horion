@@ -5,7 +5,7 @@ A native macOS calendar in SwiftUI. It keeps what makes Notion Calendar good (a 
 - **Views**: week, day and month. The hour scale fits the week's events and zooms from the gutter. Overlapping events indent and stack; nothing is folded into "+N".
 - **One column**: search on top, then the agenda (now with Join and ⌘J, next, later, tomorrow), the small month and the list of calendars; or the search results, the open event or a new event.
 - **Repeating events**: a move, resize, edit or delete asks "This event", "This and following" or "All events". The Repeat menu sets the rule. Rules that Horion cannot show are kept.
-- **Meeting notifications**: each reminder on an event with a call shows a notification at the top right, over every app. It has Join (⌃⌘J) from 5 min before the start. It goes away 10 min after the start, or at the end if that is sooner.
+- **Reminders**: each reminder of an event shows a notification at the top right, over every app. It goes away after 10 min; a click opens the event. A call has Join (⌃⌘J) from 5 min before the start and stays until 10 min after it. Reminders of all-day events wait until the morning. macOS announces the events of its own calendars itself, so Horion shows those only when they have a call.
 - **Menu bar**: today's events in a native menu, with Join on each call.
 - **Also**: a command menu for commands, events and dates; undo; week numbers; Meet with (teammates' busy blocks, demo data only).
 
