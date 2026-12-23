@@ -63,7 +63,7 @@ extension AppModel {
 
     /// A month has no days to its right, so the whole sheet of days slides under the column.
     private func shiftMonth(for day: Date) {
-        let width = gridState.width + Double(Theme.gutterWidth), free = width - Double(Dim.panelWidth)
+        let width = gridState.width + Double(gutterWidth), free = width - Double(Dim.panelWidth)
         let left = Double(math.daysBetween(math.startOfWeek(day), day)) * width / 7, right = left + width / 7
         guard left < gridState.monthShift || right > gridState.monthShift + free else { return }
         gridState.monthShift = max(0, right - free)

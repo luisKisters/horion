@@ -5,7 +5,7 @@ public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
     case viewDay, viewWeek, viewMonth, days2, days3, days4, days5, days6, days7, days8, days9
     case toggleRightColumn, switchAppearance, toggleWeekends
-    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts, copyFreeTimes
+    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts, copyFreeTimes, secondTimeZone
 
     /// The number of days of "Show 3 days"; 0 for every other command.
     public var days: Int { rawValue.hasPrefix("days") ? Int(rawValue.dropFirst(4)) ?? 0 : 0 }
@@ -34,7 +34,7 @@ public enum CommandID: String, CaseIterable, Sendable {
         case .settings: .settings
         case .shortcuts: .showShortcuts
         case .copyFreeTimes: .copyFreeTimes
-        case .switchAppearance, .toggleWeekends, .fitWeek: nil
+        case .switchAppearance, .toggleWeekends, .fitWeek, .secondTimeZone: nil
         }
     }
 }
@@ -71,6 +71,7 @@ public enum CommandRegistry {
         Command(.toggleRightColumn, "Show or hide the column", group: "View", keys: ["\u{2318}", "B"]),
         Command(.switchAppearance, "Switch between Dark and Light", group: "View"),
         Command(.toggleWeekends, "Show or hide weekends", group: "View"),
+        Command(.secondTimeZone, "Second time zone", group: "View", more: true),
         Command(.searchEvents, "Search events", group: "Find", keys: ["/"], more: true),
         Command(.meetWith, "Meet with", group: "Find", keys: ["F"], more: true),
         Command(.undo, "Undo", group: "Edit", keys: ["\u{2318}", "Z"]),

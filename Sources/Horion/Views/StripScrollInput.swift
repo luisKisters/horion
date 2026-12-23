@@ -61,7 +61,7 @@ final class StripScrollView: NSView {
 
     /// Points per column of the strip: the width of a day, or the height of a week.
     private var length: Double {
-        month ? max(1, Double(bounds.height) / Double(MonthLayout.rows)) : max(1, Double(bounds.width - Theme.gutterWidth) / Double(model.dayCount))
+        month ? max(1, Double(bounds.height) / Double(MonthLayout.rows)) : max(1, Double(bounds.width - model.gutterWidth) / Double(model.dayCount))
     }
 
     /// The movement along the strip and across it.

@@ -68,6 +68,8 @@ struct GutterZoom: Equatable {
 final class GridPointer {
     /// Snapped minute shown in the gutter pill (hover over empty grid, or the edge being dragged).
     var minute: Int?
+    /// The day it is on.
+    var day: Date?
     var hoveredEventID: String?
     /// The strip column whose all-day "+N more" is under the pointer.
     var hoveredAllDayMore: Int?

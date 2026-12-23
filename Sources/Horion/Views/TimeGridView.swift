@@ -24,7 +24,7 @@ struct TimeGridView: View {
 
     var body: some View {
         let n = model.dayCount
-        let gutter = Theme.gutterWidth
+        let gutter = model.gutterWidth
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let dw = max(1, (geo.size.width - gutter) / CGFloat(n))
@@ -103,7 +103,10 @@ private struct HourGutter: View {
             let a = h == d.startMinute ? d.endMinute : d.startMinute
             return abs(g.yPos(a) - g.yPos(h)) >= 16 ? a : nil
         }
-        GutterPicture(g: g, dark: dark, fmt: fmt, nowMinute: nowMinute, hover: hover, anchor: anchor).equatable()
+        let day = model.gutterDay, second = model.secondZone
+        // the pills say the time on the day the pointer or the drag is on
+        let pointed = hover.flatMap { _ in second.flatMap { _ in model.dragPreview?.day ?? model.gridState.pointer.day } } ?? day
+        GutterPicture(g: g, dark: dark, fmt: fmt, nowMinute: nowMinute, hover: hover, anchor: anchor, second: second, nowThere: nowMinute.flatMap { _ in second?.minutes(at: model.now) }, day: day, pointed: pointed).equatable()
     }
 }
 
@@ -115,17 +118,24 @@ private struct GutterPicture: View, @MainActor Equatable {
     let nowMinute: Int?
     let hover: Int?
     let anchor: Int?
+    let second: SecondZone?
+    /// The time now in the second zone.
+    let nowThere: Int?
+    let day: Date
+    let pointed: Date
 
     static func == (a: Self, b: Self) -> Bool {
         a.g == b.g && a.dark == b.dark && a.fmt.use24h == b.fmt.use24h && a.nowMinute == b.nowMinute && a.hover == b.hover && a.anchor == b.anchor
+            && a.second == b.second && (a.second == nil || a.nowThere == b.nowThere && a.day == b.day && a.pointed == b.pointed && a.fmt.math.timeZone == b.fmt.math.timeZone)
     }
 
     var body: some View {
         let nowY = nowMinute.map { g.yPos($0) }, nowText = nowMinute.map { fmt.gutter(minutes: $0) } ?? ""
         Canvas { ctx, size in
             let ink = EventPainter.Ink.of(dark)
-            let right = size.width
+            let right = size.width, secondRight = right - Theme.gutterWidth
             ctx.withCGContext { cg in
+                let secondText = { (m: Int, day: Date) in second.map { fmt.secondGutter(minutes: $0.minutes(on: day, at: m, math: fmt.math)) } }
                 cg.saveGState()
                 if hover != nil { cg.setAlpha(0.25) }
                 var lastY = -99.0
@@ -137,11 +147,17 @@ private struct GutterPicture: View, @MainActor Equatable {
                     let s = TextCache.gutter(fmt, minutes: h * 60)
                     let w = TextCache.line(s, .hour).width
                     EventPainter.text(cg, s, .hour, x: right - 8 - w, top: y - 7, box: 14, color: ink.hourLabel)
+                    if let s = secondText(h * 60, day) { EventPainter.text(cg, s, .hour, x: secondRight - TextCache.line(s, .hour).width, top: y - 7, box: 14, color: ink.fg3) }
                 }
                 cg.restoreGState()
-                if let ny = nowY, ![anchor, hover].contains(where: { $0.map { abs(g.yPos($0) - ny) < 17 } ?? false }) { pill(cg, nowText, .hourBold, y: ny, right: right - 4, fill: ink.live, color: ink.onLive) }
-                if let m = anchor { pill(cg, TextCache.gutter(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
-                if let m = hover { pill(cg, TextCache.gutter(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
+                if let ny = nowY, ![anchor, hover].contains(where: { $0.map { abs(g.yPos($0) - ny) < 17 } ?? false }) {
+                    pill(cg, nowText, .hourBold, y: ny, right: right - 4, fill: ink.live, color: ink.onLive)
+                    if let s = nowThere.map({ fmt.secondGutter(minutes: $0) }) { EventPainter.text(cg, s, .hourBold, x: secondRight - TextCache.line(s, .hourBold).width, top: ny - 8, box: 16, color: ink.fg) }
+                }
+                for m in [anchor, hover].compactMap({ $0 }) {
+                    pill(cg, TextCache.gutter(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg)
+                    if let s = secondText(m, pointed) { pill(cg, s, .hour, y: g.yPos(m), right: secondRight + 5, fill: ink.bg3, color: ink.fg) }
+                }
             }
         }
         .allowsHitTesting(false)
@@ -191,10 +207,11 @@ private struct GridGestureLayer: View {
                         if edge != nil { NSCursor.resizeUpDown.set() } else { NSCursor.arrow.set() }
                         if pointer.hoveredEventID != id { pointer.hoveredEventID = id }
                         if pointer.minute != nil { pointer.minute = nil }
-                    case .empty(_, let m)?:
+                    case .empty(let d, let m)?:
                         NSCursor.arrow.set()
                         if pointer.hoveredEventID != nil { pointer.hoveredEventID = nil }
                         let snap: Int? = model.draftEventID == nil ? g.snapped(m) : nil
+                        if pointer.day != d { pointer.day = d }
                         if pointer.minute != snap { pointer.minute = snap }
                     case nil: break
                     }
@@ -250,7 +267,7 @@ private struct GridEmptyState: View {
                     }
                     .font(.text).foregroundStyle(Theme.fg3)
                 }
-                .padding(.leading, Theme.gutterWidth)
+                .padding(.leading, model.gutterWidth)
                 .frame(width: geo.size.width)
                 .offset(y: geo.size.height * 0.3)
             }

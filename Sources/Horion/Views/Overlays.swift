@@ -159,7 +159,7 @@ struct CommandMenu: View {
     }
 
     static func crumb(_ m: ChromeState.PaletteMode) -> String? {
-        switch m { case .all: nil; case .goTo: "Go to date"; case .search: "Events"; case .meet: "Meet with" }
+        switch m { case .all: nil; case .goTo: "Go to date"; case .search: "Events"; case .meet: "Meet with"; case .zone: "Second time zone" }
     }
 
     static func placeholder(_ m: ChromeState.PaletteMode) -> String {
@@ -168,6 +168,7 @@ struct CommandMenu: View {
         case .goTo: "oct 12, next friday, w42, 2026-12-24"
         case .search: "Search events"
         case .meet: "Overlay someone\u{2019}s calendar"
+        case .zone: "City, zone or GMT+9"
         }
     }
 
@@ -226,6 +227,7 @@ struct PaletteEmpty: View {
         let (title, line): (String, String) = switch mode {
         case .goTo: ("No date in that", "Try \u{201C}12 oct\u{201D}, \u{201C}next friday\u{201D}, \u{201C}w42\u{201D} or \u{201C}2026-12-24\u{201D}.")
         case .search: q ? ("No events match", "Search looks at titles and places in the calendars that are shown.") : ("Search events", "Type part of a title or a place.")
+        case .zone: ("No time zone in that", "Try a large city near it, or \u{201C}GMT+9\u{201D}.")
         case .meet: ("Nobody by that name", "Only people from your accounts can be overlaid.")
         case .all: ("Nothing matches", "Try a command, an event title, or a date like \u{201C}12 oct\u{201D}.")
         }

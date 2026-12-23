@@ -39,6 +39,9 @@ public struct Fmt: Sendable {
         return m % 60 == 0 ? t.replacingOccurrences(of: ":00", with: "") : String(t.prefix { $0 != " " })
     }
 
+    /// The second time zone beside the hours: "5 PM", but "5:30 PM", because every hour of a half-hour zone is written so.
+    public func secondGutter(minutes m: Int) -> String { use24h || m % 60 == 0 ? gutter(minutes: m) : time(minutes: m) }
+
     public func timeRange(_ s: Date, _ e: Date) -> String { "\(time(s))\u{2013}\(time(e))" }
 
     public func weekdayShort(_ d: Date) -> String { Self.weekdayShort[math.calendar.component(.weekday, from: d) - 1] }

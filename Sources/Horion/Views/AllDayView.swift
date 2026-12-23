@@ -62,7 +62,7 @@ struct AllDayView: View {
                 }
             }
             .padding(.top, Self.labelTop)
-            .frame(width: Theme.gutterWidth, alignment: .trailing)
+            .frame(width: model.gutterWidth, alignment: .trailing)
             .frame(maxHeight: .infinity, alignment: .top)
             GeometryReader { geo in
                 let dw = max(1, geo.size.width / CGFloat(model.dayCount))
