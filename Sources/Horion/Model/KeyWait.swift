@@ -78,7 +78,11 @@ extension KeyRouter {
         after(0.01) { [weak self, weak model] in
             guard let self, let model else { return }
             let arrived = model.keyWait?.arrived(AppModel.fieldWithKeyboard(in: NSApp.keyWindow)) == true
-            guard arrived || model.keyWait?.isOver(at: ProcessInfo.processInfo.systemUptime) != false else { return self.look(model) }
+            guard arrived || model.keyWait?.isOver(at: ProcessInfo.processInfo.systemUptime) != false else {
+                self.looks += 1
+                if self.looks % 4 == 0 { model.chromeState.keyWaitTick += 1 }
+                return self.look(model)
+            }
             let keys = self.held
             self.held = []; self.watching = false; model.keyWait = nil
             guard arrived, !keys.isEmpty else { return }
