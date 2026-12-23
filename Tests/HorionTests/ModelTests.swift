@@ -192,9 +192,9 @@ struct ModelBehaviourTests {
     @Test func escapeUnwindsLayers() {
         let m = makeModel()
         m.handle(.commandMenu); #expect(m.overlay == .command)
-        m.handle(.escape); #expect(m.overlay == nil)
+        m.press(.escape); #expect(m.overlay == nil)
         m.select(eventID: m.layout.timed[1][0].event.id)
-        m.handle(.escape); #expect(m.selectedEventID == nil)
+        m.press(.escape); #expect(m.selectedEventID == nil)
     }
     @Test func calendarsHiddenAtLaunchStartHidden() {
         let store = TweakedCalendarStore(DemoDataV4.club) { $0.isVisibleByDefault = false }

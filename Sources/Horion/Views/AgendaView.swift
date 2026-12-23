@@ -105,6 +105,8 @@ struct AgendaRow: View {
     let event: CalendarEvent
     /// The search text: where it occurs, the title is bold.
     var match: String?
+    /// The keyboard's row in the search results.
+    var current = false
     var action: (() -> Void)?
     @State private var hover = false
 
@@ -121,7 +123,7 @@ struct AgendaRow: View {
                 if CallLink.parse(event) != nil { SFIcon(name: "video", size: 10.5, color: Theme.fg3) }
             }
             .padding(.horizontal, Space.s).frame(height: Dim.row)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(hover ? Theme.hoverRail : Color.clear))
+            .background(RoundedRectangle(cornerRadius: Radius.row).fill(current ? Theme.bg3 : hover ? Theme.hoverRail : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

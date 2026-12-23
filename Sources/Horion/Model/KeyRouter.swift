@@ -2,7 +2,7 @@ import AppKit
 import HorionKit
 
 /// One local key monitor for the whole app. It resolves single-key shortcuts only when no text field is focused
-/// (`ShortcutResolver`), drives the command menu (arrows, Backspace out of a mode) while it is open, and keeps keys
+/// (`ShortcutResolver`), sends Esc, Return, Tab and the arrows through the key table (`KeyStates`), drives the command menu (arrows, Backspace out of a mode) while it is open, and keeps keys
 /// away from the grid while a sheet is up.
 @MainActor
 final class KeyRouter {
@@ -51,6 +51,8 @@ final class KeyRouter {
                              command: mods.contains(.command), option: mods.contains(.option),
                              control: mods.contains(.control), shift: mods.contains(.shift))
         let window = event.window ?? NSApp.keyWindow
+        // half-typed text (´ before e, Japanese) takes Return, Esc and the arrows itself
+        if (window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         return handle(input, typing: textFocused(in: window), window: window, model: model)
     }
 
@@ -73,9 +75,6 @@ final class KeyRouter {
         }
 
         if model.overlay == .calendars, !input.command, model.calendarsKey(input) { return true }
-
-        // ⌘↩ sends the held update, or saves (and invites) the event being created.
-        if input.command && !input.option && !input.control && input.keyCode == ShortcutResolver.keyReturn && model.overlay == nil && model.sendShortcut() { return true }
 
         // The recurring-delete and recurring-edit dialogs: ←/→ or A/D move between the buttons, Tab and ⇧Tab too (wrapping),
         // Return takes the focused one (the safe "This event" until moved).
@@ -102,6 +101,14 @@ final class KeyRouter {
         // The event panel: Tab through its stops, keys on a switch, button or menu, Option + letter jumps (`handlePanelKey`).
         if model.handlePanelKey(input, typing: typing) { return true }
 
+        // Esc, Return, Tab and the arrows depend on where the keyboard is: the table of `KeyStates`.
+        if let k = StateKey(input) {
+            if model.press(k, typing: typing) { return true }
+            if model.overlay == .shortcuts, k == .enter { model.overlay = nil; return true }
+            // left to the control that has the keyboard: a field, or in a sheet the next control; anything else would beep
+            return !typing && !(model.keyState() == .sheet && (k == .tab || k == .backTab))
+        }
+
         guard let action = ShortcutResolver.resolve(input, textFocused: typing) else {
             // A sheet keeps every other key from the grid underneath. Outside a field a bare character has no other
             // meaning: swallow it rather than let it beep.
@@ -109,32 +116,18 @@ final class KeyRouter {
         }
         switch model.overlay {
         case .command?:
-            if action == .escape || action == .commandMenu || action == .settings { break }
-            return typing ? false : true
+            if action == .commandMenu || action == .settings { break }
+            return !typing
         case .shortcuts?:
-            if action == .showShortcuts || action == .editTitle { model.overlay = nil; return true }
-            if action != .escape && action != .commandMenu && action != .settings { return true }
+            if action == .showShortcuts { model.overlay = nil; return true }
+            if action != .commandMenu && action != .settings { return true }
         case .calendars?:
-            if action != .escape && action != .commandMenu && action != .settings { return true }
+            if action != .commandMenu && action != .settings { return true }
         case .settings?:
             if action == .settings { model.overlay = nil; return true }
-            if action != .escape && action != .commandMenu && action != .showShortcuts { return true }
-        case .deleteRecurring?, .editRecurring?, .deleteWithGuests?:
-            if action != .escape { return true }
+            if action != .commandMenu && action != .showShortcuts { return true }
+        case .deleteRecurring?, .editRecurring?, .deleteWithGuests?: return true
         case nil: break
-        }
-        // Esc in a field with a right-column menu open (reminders, Send update) closes the menu first; the field keeps the keyboard.
-        // Guests and places are the field's own suggestions: Esc leaves the field as before.
-        if action == .escape, typing, model.overlay == nil, let open = model.panelMenus.open, open != .guests, open != .places {
-            model.cancelPanelMenu(); return true
-        }
-        if action == .escape, typing, model.overlay == nil {
-            // Esc in a field of the event being created discards it at once; anywhere else the first Esc only leaves
-            // the field and the next one peels the layer.
-            // Esc in the right column's search field only leaves the field (and clears it next): the draft stays.
-            guard model.draftEventID != nil && !model.chromeState.searchFocused else { window?.makeFirstResponder(nil); return true }
-            model.blurTick += 1
-            window?.makeFirstResponder(nil)
         }
         return model.handle(action)
     }

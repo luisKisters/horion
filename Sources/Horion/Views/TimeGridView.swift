@@ -30,6 +30,7 @@ struct TimeGridView: View {
                         NowLines(g: g, gutter: gutter)
                         GridGestureLayer(g: g).offset(x: gutter)
                         HourGutter(g: g, dark: dark).frame(width: gutter, height: CGFloat(g.totalHeight))
+                        GridCursorView(g: g)
                     }
                     .frame(width: geo.size.width, height: CGFloat(g.totalHeight), alignment: .topLeading)
                     .animation(Motion.base, value: model.periodID)
@@ -192,7 +193,7 @@ private struct EventsLayer: View {
     var body: some View {
         let drag = model.gridPreviewLayout()
         let m = model
-        let selected = model.selectedEventID, draft = model.draftEventID, hovered = model.gridState.pointer.hoveredEventID
+        let selected = model.selectedEventID, draft = model.draftEventID, hovered = model.gridState.pointer.hoveredEventID ?? model.searchPreviewID
         let now = model.now
         return EventsCanvas(events: drag.events, geometry: g, dark: dark, fmt: model.fmt, dayView: model.viewMode == .day,
                             preview: drag.preview, creating: model.dragPreview?.kind == .create, rank: { m.paintRank($0) },

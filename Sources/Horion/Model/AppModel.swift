@@ -67,16 +67,15 @@ final class AppModel {
     var shownTeammates: [Teammate] = []
 
     // MARK: Selection
-    /// Selecting anything else settles the draft, so a draft is always the selected event.
+    /// What the column shows. The one place that says which event is open; `columnChanged` settles what was there.
+    var column = ColumnMode.agenda { didSet { columnChanged(from: oldValue) } }
+    /// Selecting anything else settles the draft, so a draft is always the selected event. Nil closes the event, not a search.
     var selectedEventID: String? {
-        didSet {
-            if let d = draft, selectedEventID != d.id { settleDraft() }
-            if selectedEventID != oldValue { resetEditorTransients() }
-            // The event shows in the column: a closed column opens for it, and closes with it.
-            if selectedEventID != nil { borrowColumn() } else if oldValue != nil { returnColumn() }
-        }
+        get { if case .event(let id) = column { id } else { nil } }
+        set { if let newValue { column = .event(newValue) } else if case .event = column { column = .agenda } }
     }
-    var selectedSlot: Date?
+    /// Where the arrow keys and a click on empty grid are. The grid draws it; an open event or the search takes it away.
+    var gridCursor: GridCursor?
     private(set) var pendingEdit: (event: CalendarEvent, span: EditSpan)?
     private var editTimer: Timer?
     var focusTitleTick = 0
@@ -106,7 +105,8 @@ final class AppModel {
             if overlay == nil && oldValue != nil {
                 // Submitting with Return re-focuses the field after the action returns, so resign now and again once the event is done.
                 resignTextFocus()
-                for d in [0.02, 0.08] { after(d) { [weak self] in if self?.overlay == nil { self?.resignTextFocus() } } }
+                for d in [0.02, 0.08] { after(d) { [weak self] in if self?.overlay == nil, self?.column != .search { self?.resignTextFocus() } } }
+                if column == .search { focusColumnSearch() }     // the search goes on under the menu
             }
         }
     }
@@ -542,10 +542,13 @@ final class AppModel {
     }
     func next() { step(1) }
     func previous() { step(-1) }
-    func setMode(_ m: ViewMode) {
+    /// The new view shows `day`, else the day of the open event or of the cursor.
+    func setMode(_ m: ViewMode, day: Date? = nil) {
+        if let day { go(to: day) }
         guard m != viewMode else { return }
         settleDraft()
         navDirection = 0
+        if let d = day ?? selectedEvent?.start ?? visibleCursor?.day { anchor = math.startOfDay(d); leftAligned = false }
         viewMode = m
         if m != .week { leftAligned = false }
         reload()
@@ -557,6 +560,8 @@ final class AppModel {
         let hidden = calendarsToHide
         if hidden != hiddenCalendars { hiddenCalendars = hidden }
         (store as? CompositeStore)?.hiddenCalendarIDs = hidden
+        // the open event would be open with nothing on the grid
+        if let e = selectedEvent, !isDraftOpen, hidden.contains(e.calendarID) { deselect() }
     }
     /// Identity of what the grid shows: a change slides the content in.
     var periodID: String { "\(viewMode.title)|\(visibleStart.timeIntervalSince1970)" }
@@ -586,7 +591,6 @@ final class AppModel {
     func select(eventID: String?, focusTitle: Bool = false) {
         if eventID != selectedEventID { flushPendingEdit() }
         selectedEventID = eventID
-        if eventID != nil { selectedSlot = nil }
         if focusTitle && eventID != nil { requestTitleFocus() }
     }
 
@@ -609,8 +613,8 @@ final class AppModel {
     func deselect() {
         flushPendingEdit()
         settleDraft()
-        selectedEventID = nil
-        selectedSlot = nil
+        column = .agenda
+        gridCursor = nil
     }
 
     /// Starts a draft: nothing is written to the store until it is saved. An open draft is settled first.
@@ -627,21 +631,17 @@ final class AppModel {
         return e
     }
 
-    /// `C`: next free half hour on the selected slot's day, or today.
+    /// `C`: at the cursor, else the next free half hour of today.
     func createAtNextFreeSlot() {
         settleDraft()
-        let day: Date = selectedSlot.map { math.startOfDay($0) } ?? math.startOfDay(now)
-        var from = selectedSlot.map { math.minutesSinceMidnight($0) } ?? math.minutesSinceMidnight(now)
-        if selectedSlot == nil, !math.isSameDay(day, now) { from = 9 * 60 }
+        if visibleCursor != nil { createAtCursor(); return }
+        let day = math.startOfDay(now), from = math.minutesSinceMidnight(now)
         let dur = settings.defaultDurationMinutes
         let dayEvents = store.events(in: DateInterval(start: day, end: math.addDays(day, 1)))
             .filter { !$0.isAllDay && !hiddenCalendars.contains($0.calendarID) }
             .map { (start: $0.start < day ? 0 : math.minutesSinceMidnight($0.start),
                     end: $0.end >= math.addDays(day, 1) ? 1440 : math.minutesSinceMidnight($0.end)) }
-        let startMin: Int
-        if selectedSlot != nil { startMin = from }
-        else if let free = FreeSlot.next(from: from + 1, duration: dur, busy: dayEvents) { startMin = free }
-        else { showToast("No free slot left today"); return }
+        guard let startMin = FreeSlot.next(from: from + 1, duration: dur, busy: dayEvents) else { showToast("No free slot left today"); return }
         if !visibleDays.contains(where: { math.isSameDay($0, day) }) { go(to: day) }
         let s = math.date(on: day, minutes: startMin)
         createEvent(start: s, end: s.addingTimeInterval(Double(dur) * 60))
@@ -706,7 +706,7 @@ final class AppModel {
 
     func requestDeleteSelected() {
         guard let e = selectedEvent, isWritable(e) else { return }
-        if isDraftOpen { discardDraft(); return }
+        if isDraftOpen { throwAwayDraft(); return }
         if store.repeats(e) { deleteNotify = true; spanChoice = .this; overlay = .deleteRecurring(e.id); return }
         if deleteNeedsGuestDialog(e) { overlay = .deleteWithGuests(e.id) } else { delete(e, span: .this) }
     }
@@ -748,6 +748,12 @@ final class AppModel {
             cur.start = old.start; cur.end = old.end; cur.isAllDay = old.isAllDay; cur.calendarID = old.calendarID
             do { let saved = try store.update(cur, span: .this); eventsByID[saved.id] = saved; selectedEventID = saved.id }
             catch { Log.error(.ui, "undo move failed", .id(cur.id), .error(error)); showToast("Could not undo") }
+        case .discarded(let e):
+            settleDraft()
+            guard draft == nil else { return }
+            if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
+            deselect()
+            restoreDraft(e, was: e.id)
         }
     }
 
@@ -786,14 +792,6 @@ final class AppModel {
         eventsByID[e.id] = e
         select(eventID: e.id)
         scrollToHourTick += 1
-    }
-
-    /// Menu bar: open main window at that event.
-    func open(event e: CalendarEvent) {
-        chromeState.columnQuery = ""
-        searchText = ""
-        openSearchResult(e)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: Toast

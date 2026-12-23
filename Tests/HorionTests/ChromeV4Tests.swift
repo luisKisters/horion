@@ -36,17 +36,6 @@ struct ChromeV4Tests {
         #expect(!m.columnSearching && m.columnResults.isEmpty)
     }
 
-    @Test func returnOpensTheFirstResultAndEscClearsTheQuery() {
-        let m = makeModelV4()
-        m.setColumnQuery("walk")
-        m.chromeState.searchFocused = true
-        m.openFirstColumnResult()
-        #expect(m.selectedEvent?.title == "Evening walk" && m.math.day(m.selectedEvent!.start) == 28)
-        #expect(!m.chromeState.searchFocused && m.chromeState.columnQuery == "walk")
-        #expect(m.handle(.escape) && m.selectedEventID == nil && m.columnSearching)
-        #expect(m.handle(.escape) && !m.columnSearching && m.chromeState.columnQuery.isEmpty)
-    }
-
     @Test func theCommandMenuKeepsTheColumnQuery() {
         let m = makeModelV4()
         m.setColumnQuery("walk")
@@ -80,9 +69,9 @@ struct ChromeV4Tests {
         m.focusColumnSearch()
         #expect(m.rightColumnVisible)
         m.setColumnQuery("walk")
-        m.openFirstColumnResult()
-        #expect(m.handle(.escape) && m.rightColumnVisible, "the results are still in it")
-        #expect(m.handle(.escape) && !m.rightColumnVisible)
+        m.press(.enter)
+        #expect(m.rightColumnVisible && m.selectedEventID != nil)
+        #expect(m.press(.escape) && !m.rightColumnVisible, "one Esc: the search is not under the event")
     }
 
     @Test func typingASearchKeepsTheColumnThatOpenedForAnEvent() {
@@ -92,14 +81,14 @@ struct ChromeV4Tests {
         m.focusColumnSearch()
         m.setColumnQuery("w")
         #expect(m.rightColumnVisible && m.selectedEventID == nil && m.columnSearching)
-        m.clearColumnSearch()
+        m.endSearch()
         #expect(!m.rightColumnVisible)
     }
 
     @Test func closingTheColumnClosesWhatIsInIt() {
         let m = makeModelV4()
         m.setColumnQuery("walk")
-        m.openFirstColumnResult()
+        m.press(.enter)
         m.toggleRightColumn()
         #expect(!m.rightColumnVisible && m.selectedEventID == nil && !m.columnSearching)
         m.toggleRightColumn()
@@ -115,7 +104,7 @@ struct ChromeV4Tests {
         m.setNarrow(true)
         #expect(!m.rightColumnVisible)
         m.toggleRightColumn()
-        #expect(m.handle(.escape) && !m.rightColumnVisible, "Esc closes the column that covers the calendar")
+        #expect(m.press(.escape) && !m.rightColumnVisible, "Esc closes the column that covers the calendar")
         m.setNarrow(false)
         #expect(m.rightColumnVisible)
         m.toggleRightColumn()

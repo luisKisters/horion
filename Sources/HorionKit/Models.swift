@@ -201,6 +201,8 @@ public enum EventChange: Sendable {
     /// "All events" or "This and following" of this occurrence: the store puts the series back (`restoreDeletedSeries`).
     case deletedSeries(CalendarEvent)
     case updated(old: CalendarEvent, new: CalendarEvent)
+    /// A new event that was thrown away before it was saved: undo opens it again.
+    case discarded(CalendarEvent)
 }
 
 public struct UndoStack: Sendable {

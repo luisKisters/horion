@@ -118,7 +118,7 @@ extension AppModel {
         if t != panelState.today { panelState.today = t }
     }
 
-    /// Return or Save: write the event (untitled becomes "New event"), close it, back to Today.
+    /// Return or Save: write the event (untitled becomes "New event"). It stays open, as a saved event.
     /// `notify`: guests get the invitation (Send invite), or not yet (Save without sending invite).
     func saveDraft(notify: Bool = true) {
         closePanelMenu()        // the Repeat menu's held steps go into the draft first
@@ -133,12 +133,14 @@ extension AppModel {
             showToast("\((error as? LocalizedError)?.errorDescription ?? "Could not save event"). Your changes are kept.")
             return
         }
+        let open = isDraftOpen
         closeDraft()
         undoStack.push(.created(saved))
         storeChanged()      // the saved event shows at once, before the store's change notification
+        if open { select(eventID: saved.id) }
     }
 
-    /// Esc or the close button while creating: the draft goes, silently. Nothing was written, so nothing is.
+    /// The draft goes, silently (`throwAwayDraft` offers it back). Nothing was written, so nothing is.
     func discardDraft() {
         guard draft != nil else { return }
         closeDraft()
@@ -159,7 +161,6 @@ extension AppModel {
         panelState.timedBefore[d.id] = nil
         titleFocusPending = false
         if selectedEventID == d.id { selectedEventID = nil }
-        selectedSlot = nil
     }
 
     /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
@@ -170,7 +171,7 @@ extension AppModel {
         var d = takePendingEdit(tempID) ?? e; d.id = e.id
         if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; panelState.newMeet.insert(d.id) }
         draft = d
-        if selectedEventID == nil || selectedEventID == tempID { select(eventID: d.id) }
+        if column == .agenda || selectedEventID == tempID { select(eventID: d.id) }
         reload()
     }
 
@@ -182,7 +183,7 @@ extension AppModel {
     }
 
     /// Close × of the panel.
-    func closePanel() { if isDraftOpen { discardDraft() } else { deselect() } }
+    func closePanel() { if isDraftOpen { throwAwayDraft() } else { deselect() } }
 
     /// Opens an event from the Today column; the grid follows when it shows another period.
     func panelOpen(_ e: CalendarEvent) {

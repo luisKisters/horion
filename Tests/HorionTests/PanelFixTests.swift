@@ -82,7 +82,7 @@ struct PanelFixTests {
         let b = draft(m)
         m.updateSelected { $0.title = "Titled" }
         m.setMode(.month)
-        #expect(m.draftEventID == nil && inStore(m, b.id) && m.selectedEventID == nil)
+        #expect(m.draftEventID == nil && inStore(m, b.id) && m.selectedEventID == b.id, "saved, and still open")
         m.setMode(.week)
         let c = draft(m)
         m.go(to: DemoDataV4.day(11, 20))
@@ -120,7 +120,7 @@ struct PanelFixTests {
         let e = draft(m)
         m.updateSelected { $0.title = "Lunch" }
         m.handle(.deleteSelection)
-        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.undoStack.isEmpty && m.toast == nil)
+        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.toast?.text == "Discarded")
     }
 
     @Test func monthViewDrawsAnAllDayDraft() {

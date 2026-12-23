@@ -2,13 +2,14 @@ import Foundation
 import AppKit
 import HorionKit
 
-/// One row of the command menu: a command, a date to go to, an event, or a person to overlay.
+/// One row of the command menu: a command, a date to go to, an event, a person to overlay, or a calendar to show or hide.
 struct PaletteRow: Identifiable, Equatable {
     enum Kind: Equatable {
         case command(Command)
         case date(Date)
         case event(CalendarEvent)
         case mate(Teammate)
+        case calendar(CalendarInfo)
     }
     var kind: Kind
     var title: String
@@ -27,6 +28,7 @@ struct PaletteRow: Identifiable, Equatable {
         case .date(let d): "d:\(d.timeIntervalSince1970)|\(title)"
         case .event(let e): "e:\(e.id)"
         case .mate(let t): "m:\(t.email)"
+        case .calendar(let c): "cal:\(c.id)"
         }
     }
     var more: Bool { if case .command(let c) = kind { return c.more }; return false }
@@ -36,6 +38,7 @@ struct PaletteRow: Identifiable, Equatable {
         case .event: "Open"
         case .date: "Go"
         case .mate: shown ? "Hide" : "Overlay"
+        case .calendar: "Run"
         case .command(let c): c.more ? "Continue" : "Run"
         }
     }
@@ -137,10 +140,12 @@ extension AppModel {
         case .all:
             let cmds = CommandRegistry.matching(q, hasSelection: selectedEventID != nil).filter { $0.id != .meetWith || store.canOverlayTeammates }
             if q.isEmpty {
-                out = cmds.map { commandRow($0, section: $0.group) }
+                out = cmds.map { commandRow($0, section: $0.group) } + calendarRows
             } else {
                 if let d = GoToDateParser.parse(q, now: now, math: math) { out.append(dateRow(d)) }
                 out += cmds.prefix(6).map { commandRow($0, section: "Commands") }
+                out += calendarRows.compactMap { r in FuzzyMatcher.rank(q, in: r.title + " calendar").map { (r, $0) } }
+                    .sorted { $0.1 > $1.1 }.prefix(6).map(\.0)
                 if q.count > 1 { out += eventRows(q, limit: 5) }
             }
         }
@@ -152,6 +157,15 @@ extension AppModel {
 
     private func commandRow(_ c: Command, section: String) -> PaletteRow {
         PaletteRow(kind: .command(c), title: c.title, section: section, icon: c.id.icon, keys: c.keys)
+    }
+
+    /// "Hide Family" or "Show Family" for each calendar, with its account when two calendars have the same name.
+    private var calendarRows: [PaletteRow] {
+        let all = store.accounts.flatMap { a in a.calendars.map { (cal: $0, account: a.name) } }
+        return all.map { c, account in
+            PaletteRow(kind: .calendar(c), title: "\(hiddenCalendars.contains(c.id) ? "Show" : "Hide") \(c.title)", section: "Calendars", icon: .cal,
+                       colorHex: c.colorHex, sub: all.filter { $0.cal.title == c.title }.count > 1 ? account : nil)
+        }
     }
 
     private func dateRow(_ d: Date) -> PaletteRow {
@@ -175,6 +189,7 @@ extension AppModel {
             overlay = nil
             toggleMate(t)
             if viewMode == .month { setMode(.week) }
+        case .calendar(let c): overlay = nil; toggleCalendar(c.id)
         }
     }
 
@@ -214,7 +229,6 @@ extension AppModel {
     @discardableResult
     func handle(_ action: ShortcutAction) -> Bool {
         switch action {
-        case .escape: return escapeOneLayer()
         case .commandMenu: overlay == .command ? (overlay = nil) : openPalette(.all)
         case .goToDate: openPalette(.goTo)
         case .searchEvents: focusColumnSearch()
@@ -235,30 +249,9 @@ extension AppModel {
         case .refresh: store.refresh(); showToast("Refreshed")
         case .joinCall: return joinLeadCall()
         case .deleteSelection: requestDeleteSelected()
-        case .arrow(let dx, let dy): return arrowKey(dx: dx, dy: dy)
-        case .nudge(let dx, let dy): return nudgeSelected(dx: dx, dy: dy)
-        case .selectNext: selectByTab(1)
-        case .selectPrevious: selectByTab(-1)
-        case .editTitle: return editSelectedTitle()
         }
         return true
     }
-
-    /// Esc peels one layer: command menu or sheet, then the event being created, then the selection, then the toast.
-    func escapeOneLayer() -> Bool {
-        if gridCancelDrag() {}
-        else if panelMenus.open != nil { cancelPanelMenu() }
-        else if overlay != nil { overlay = nil }
-        else if draftEventID != nil { discardDraft() }
-        else if selectedEventID != nil || selectedSlot != nil { deselect() }
-        else if !chromeState.columnQuery.isEmpty || chromeState.columnBorrowed { clearColumnSearch() }
-        else if chromeState.narrow && rightColumnVisible { toggleRightColumn() }      // it lies over the calendar
-        else if toast != nil { toast = nil }
-        else { return false }
-        return true
-    }
-
-    // discardDraft() lives in PanelState.swift (the panel owns the draft's lifecycle).
 
     // MARK: Teammates
 
@@ -317,7 +310,6 @@ extension AppModel {
 
     /// Opens the week of a mini-month week number.
     func openWeek(_ d: Date) {
-        go(to: d)
-        setMode(.week)
+        setMode(.week, day: d)
     }
 }

@@ -65,18 +65,18 @@ struct GridTests {
         m.gutterZoomChanged(y: 5000)
         #expect(m.gridHourHeight == AppModel.gridMaxHourHeight)
         // Esc puts the fit back.
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         #expect(m.settings.hourHeight == nil && m.gridState.zoom == nil)
     }
 
-    @Test func clickOnEmptyGridOnlyDismisses() {
+    @Test func clickOnEmptyGridDismissesAndPlacesTheCursor() {
         let m = model()
         let e = m.layout.timed[1].first { $0.event.title == "Standup" }!.event
         m.select(eventID: e.id)
         let g = m.gridGeometry, count = m.layout.timedCount
         let p = CGPoint(x: 6.5 * g.dayWidth, y: g.yPos(3 * 60))
         m.gridMouseDown(p); m.gridMouseUp(p)
-        #expect(m.selectedEventID == nil && m.selectedSlot == nil && m.layout.timedCount == count)
+        #expect(m.selectedEventID == nil && m.gridCursor == GridCursor(day: m.visibleDays[6], start: 180) && m.layout.timedCount == count)
     }
 
     @Test func doubleClickCreatesAtTheHalfHourWithTheDefaultLength() {
@@ -113,7 +113,7 @@ struct GridTests {
         m.gridMouseDown(CGPoint(x: x, y: g.yPos(14 * 60 + 15)))
         m.gridMouseDragged(CGPoint(x: x, y: g.yPos(16 * 60 + 15)))
         #expect(m.dragPreview != nil)
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         m.gridMouseUp(CGPoint(x: x, y: g.yPos(16 * 60 + 15)))
         #expect(m.dragPreview == nil && m.layout.timedCount == count)
     }

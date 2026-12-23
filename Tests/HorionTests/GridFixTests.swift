@@ -34,9 +34,9 @@ struct GridFixTests {
         m.openDayList(DemoDataV4.day(10, 3))
         #expect(m.selectedEventID == nil)           // opening settles the selection, as in the mockup
         m.select(eventID: e.id)
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         #expect(m.gridState.dayList == nil && m.selectedEventID == e.id)
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         #expect(m.selectedEventID == nil)
     }
 
@@ -53,7 +53,7 @@ struct GridFixTests {
         m.openDayList(sat)
         m.next()
         #expect(m.visibleDayList == nil)
-        _ = m.handle(.escape)                         // a list left in another period is dropped, not counted as a layer
+        _ = m.press(.escape)                         // a list left in another period is dropped, not counted as a layer
         #expect(m.gridState.dayList == nil)
     }
 
@@ -93,7 +93,7 @@ struct GridFixTests {
         #expect(m.settings.hourHeight == live && m.gridHourHeight == live)
         m.gutterZoomBegan(y: 100)
         m.gutterZoomChanged(y: 0)
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         #expect(m.settings.hourHeight == live && m.gridHourHeight == live && m.layout.pointsPerHour == live)
     }
 

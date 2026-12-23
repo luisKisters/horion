@@ -83,10 +83,10 @@ extension AppModel {
     /// The selected event and the draft paint above everything else.
     func paintRank(_ p: PlacedEvent) -> Int { p.event.id == selectedEventID || p.event.id == draftEventID ? 100_000 : p.placement.z }
 
-    /// A press on empty grid closes the day list, dismisses the selection and settles the draft (kept when it has a title, dropped when not).
+    /// A press on empty grid closes the day list, the open event or the search, and settles the draft (kept when it has a title, dropped when not).
     @discardableResult
     func gridDismiss() -> Bool {
-        let had = selectedEventID != nil || draftEventID != nil || selectedSlot != nil || visibleDayList != nil
+        let had = column != .agenda || draftEventID != nil || visibleDayList != nil
         gridState.dayList = nil
         deselect()
         draftEventID = nil
@@ -164,10 +164,12 @@ extension AppModel {
                 select(eventID: id, focusTitle: double)
                 lastClick = double ? nil : (now, d, s, id)
                 case .empty(let d, let m):
-                // A click only dismisses; the second click of a double-click creates an event at the half hour under the pointer.
+                // A click puts the cursor there; the second click of a double-click creates an event at the half hour under the pointer.
                 let twice = !pr.dismissed && (pr.clickCount >= 2 || (lastClick.map { now - $0.time < 0.42 && $0.id == nil && $0.day == d && abs(Double($0.minute) - m) < 10 } ?? false))
                 lastClick = twice ? nil : (now, d, Int(m), nil)
-                guard twice, visibleDays.indices.contains(d) else { return }
+                guard visibleDays.indices.contains(d) else { return }
+                placeCursor(day: visibleDays[d], minute: Int(m))
+                guard twice else { return }
                 let dur = settings.defaultDurationMinutes
                 let s = max(0, min(1440 - dur, Int(m) / 30 * 30))
                 let start = math.date(on: visibleDays[d], minutes: s)

@@ -62,7 +62,7 @@ struct ReadmeTests {
         let global = Set(Self.globals.map(\.0.display))
         for row in try Self.rows("## Shortcuts") {
             for cap in try Self.caps(row[0]) where !global.contains(cap) {
-                #expect(ShortcutResolver.resolve(Self.input(cap), textFocused: false) != nil, "README.md lists \(cap), which no shortcut takes")
+                #expect(ShortcutResolver.resolve(Self.input(cap), textFocused: false) != nil || StateKey(Self.input(cap)) != nil, "README.md lists \(cap), which no shortcut takes")
             }
         }
         let extra = try Self.rows("### Not on the ? sheet")

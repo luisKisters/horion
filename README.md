@@ -65,8 +65,8 @@ Change these in Settings → Shortcuts.
 | Key | Action |
 |---|---|
 | `T` | Today |
-| `J` `→` | Next period (`→` moves the selection when an event is selected) |
-| `K` `←` | Previous period (`←` moves the selection when an event is selected) |
+| `J` | Next period |
+| `K` | Previous period |
 | `D` `W` `M` | Day, week, month |
 | `.` | Go to date ("oct 12", "12.10.", "next friday", "w10") |
 | `⌘B` `` ` `` | Show or hide the column |
@@ -75,10 +75,11 @@ Change these in Settings → Shortcuts.
 
 | Key | Action |
 |---|---|
-| `C` | New event at the next free slot |
+| `C` | New event (at the cursor, or in the next free slot) |
 | `⇥` `⇧⇥` | Select next, previous event |
-| `↑` `↓` `←` `→` | Move the selection |
-| `↩` | Edit the title |
+| `↑` `↓` `←` `→` | Move the cursor (with an event open: to the event beside it) |
+| `⇧↑` `⇧↓` | Longer, shorter cursor |
+| `↩` | New event, edit title (a new event at the cursor; the title of the open event) |
 | `⌥↑` `⌥↓` | Move by 15 minutes |
 | `⌥←` `⌥→` | Move by a day |
 | `⌫` | Delete |
@@ -93,7 +94,7 @@ Change these in Settings → Shortcuts.
 | `F` | Meet with (demo data only) |
 | `⌘,` | Settings |
 | `?` | This sheet (every shortcut) |
-| `esc` | Close, then deselect |
+| `esc` | Close what is open (one press, also in the search) |
 
 ### Not on the ? sheet
 
