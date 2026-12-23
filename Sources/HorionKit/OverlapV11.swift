@@ -82,6 +82,7 @@ public enum OverlapV11 {
             if p.s != q.s { return p.s < q.s }
             return p.order < q.order
         }
+        defer { for x in c { x.group = nil } }      // a block and its group hold each other: nothing would ever free them
         func meets(_ p: Block, _ q: Block) -> Bool { p.en > q.s && p.s < q.en }
         func clashes(_ p: Block, _ q: Block) -> Bool { meets(p, q) && abs(p.s - q.s) < titleMinutes }
         func box(_ o: Block) -> (Double, Double) { (o.a, o.a + min(o.b - o.a - gap, titleWidth) + gap) }

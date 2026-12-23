@@ -1,0 +1,2 @@
+- 2026-12-23 | health check | medium | time grid | every layout of a day stayed in memory for good: a block and its group held each other (31 MB after scrolling 832 weeks of a full calendar) | fixed: yes, the links are cut when the day is laid out
+- 2026-12-23 | missed by check | medium | time grid | the leak above | the speed check looks at time, nobody looked at memory over a long run; no new check, because `leaks` needs more than 10 seconds and administrator rights
