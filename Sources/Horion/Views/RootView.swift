@@ -21,6 +21,7 @@ struct RootView: View {
                     .popShadow().padding(ChromeDim.gap)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+            OnboardingHost()
             OverlayHost()
         }
         .animation(Motion.column, value: open)

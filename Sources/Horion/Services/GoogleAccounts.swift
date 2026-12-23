@@ -17,9 +17,9 @@ struct GoogleAccountInfo: Equatable {
     var statusLine: String {
         if tokenUnreadable { return "Horion could not open the saved sign-in. Connect it again to keep syncing." }
         if needsReconnect { return "Google signed this account out. Connect it again to keep syncing." }
-        if let error { return "Could not sync: \(error.prefix(80))" }
+        if let error { return error }
         let cals = "\(calendarCount) calendar\(calendarCount == 1 ? "" : "s")"
-        return lastSync == nil ? "Google Calendar API · syncing…" : "Google Calendar API · \(cals) · replies, guests and Meet links"
+        return lastSync == nil ? "Getting your calendars…" : cals
     }
 }
 
@@ -35,10 +35,10 @@ final class GoogleAccounts {
     var showsClientIDNote = false
     private(set) var accounts: [GoogleAccountInfo] = []
     private(set) var connecting = false
+    /// Why the last sign-in did not work and what to do, until the next one starts. Cancel is no problem.
+    var connectProblem: String?
     /// Every finished Google request, newest last (the demo shows it as a debug line).
     private(set) var lastRequest: String?
-    /// Called when Google contacts arrive for an account (Phase 8c).
-    @ObservationIgnored var onConnected: ((GoogleStore) -> Void)?
     @ObservationIgnored var onError: ((String) -> Void)?
     @ObservationIgnored var onInsertFailed: ((CalendarEvent, String) -> Void)?
     @ObservationIgnored var onRequest: ((String) -> Void)?
@@ -110,7 +110,6 @@ final class GoogleAccounts {
         composite?.add(s)
         s.sync()
         loadPeople(s)
-        onConnected?(s)
         refreshInfo()
     }
 
@@ -148,32 +147,42 @@ final class GoogleAccounts {
         // the browser cannot tell Horion that the user closed the sign-in tab: open the waiting sign-in's page again
         guard !connecting else { GoogleAuth.reopenWaiting(); return }
         connecting = true
+        connectProblem = nil
         let auth = GoogleAuth(config: config, http: http, openURL: openURL)
-        Task { @MainActor in
+        connectTask = Task { @MainActor in
             defer { connecting = false }
             do {
                 let (email, t) = try await auth.signIn(loginHint: loginHint)
-                guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); onError?("Google sent no refresh token"); return }
+                guard !Task.isCancelled else { return }
+                guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); fail(GoogleAuth.problem(GoogleAuth.AuthError.noCode)); return }
                 // the consent page lets the user untick a permission: without the calendars the account cannot work
                 let missing = GoogleOAuth.missingAccess(granted: t.scope)
-                if let missing, missing.blocks { Log.error(.auth, "sign-in: calendar access not granted"); onError?(missing.text); return }
-                guard tokens.save(refreshToken: rt, for: email) else { Log.error(.auth, "sign-in: token not saved", .id(email)); onError?("Could not keep the Google sign-in in the Keychain"); return }
+                if let missing, missing.blocks { Log.error(.auth, "sign-in: calendar access not granted"); fail(missing.text); return }
+                guard tokens.save(refreshToken: rt, for: email) else {
+                    Log.error(.auth, "sign-in: token not saved", .id(email))
+                    fail("Your Mac did not save the sign-in. Unlock your login keychain in Keychain Access, then try again."); return
+                }
                 Log.notice(.auth, "sign-in ok", .id(email))
                 unreadable.remove(email)
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: cacheURL(email)))
                 if let missing { Log.notice(.auth, "sign-in: contacts not granted"); onError?(missing.text) }
-            } catch GoogleAuth.AuthError.cancelled {
-                Log.notice(.auth, "sign-in cancelled")
-            } catch GoogleAuth.AuthError.noBrowser {
-                Log.error(.auth, "sign-in: browser did not open"); onError?("Could not open the browser for the Google sign-in")
-            } catch { Log.error(.auth, "sign-in failed", .error(error)); onError?("Could not connect Google: \(error)") }
+            } catch {
+                if error as? GoogleAuth.AuthError == .cancelled || Task.isCancelled { Log.notice(.auth, "sign-in cancelled"); return }
+                Log.error(.auth, "sign-in failed", .error(error)); fail(GoogleAuth.problem(error))
+            }
         }
     }
+    @ObservationIgnored private var connectTask: Task<Void, Never>?
+
+    private func fail(_ why: String) { connectProblem = why; onError?(why) }
+
+    /// Cancel in Horion while a sign-in waits for the browser or for Google's answer.
+    func cancelConnect() { connectTask?.cancel(); GoogleAuth.cancelWaiting() }
 
     /// Demo runs and snapshots: sam.rivera@example.com, answered by `DemoGoogleServer` through a fake HTTP client.
     @discardableResult
-    func connectDemo(server: DemoGoogleServer = DemoGoogleServer()) -> GoogleStore {
-        let client = server.client
+    func connectDemo(http client: FakeHTTPClient? = nil) -> GoogleStore {
+        let client = client ?? DemoGoogleServer().client
         let s = makeStore(email: DemoGoogleServer.email, provider: GoogleTokenProvider(clientID: "demo", refreshToken: "demo", http: client,
                                                                                          initial: .init(access_token: "demo", expires_in: 3600)),
                           cache: nil, http: client)

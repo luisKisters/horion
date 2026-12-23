@@ -138,6 +138,8 @@ extension Font {
 
     /// Month title and dialog titles: Geist 15 / 600 (track `TypeTrack.title`).
     static let title15 = geist(TypeSize.title, 600)
+    /// Onboarding's title only.
+    static let title20 = geist(20, 600)
     /// The year after the month title: Geist 15 / 400 tabular, drawn fg3.
     static let title15Light = geist(TypeSize.title, 400, tabular: true)
 

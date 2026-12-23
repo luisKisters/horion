@@ -14,6 +14,9 @@ struct LaunchOptions {
     /// `--no-open-links` (scripts/cua-check.sh): Join shows the toast instead of opening the call in the browser.
     var noOpenLinks = false
 
+    /// `--onboarding`: demo data as a new user sees it. The sign-in is answered by the demo Google server.
+    var onboarding = false
+
     /// The harness: nothing may leave the process (no browser, no pasteboard, no Contacts), and no live clock.
     var isHeadless = false
 
@@ -26,6 +29,7 @@ struct LaunchOptions {
             case "--demo": o.demo = true
             case "--now": o.now = value().flatMap(parseNow)
             case "--fixture": o.demo = true; if let f = value().flatMap(Fixture.init) { o.fixture = f }       // `--fixture v4` / `v11`
+            case "--onboarding": o.demo = true; o.onboarding = true
             case "--freeze-clock": o.freezeClock = true
             case "--print-launch": o.printLaunch = true
             case "--no-open-links": o.noOpenLinks = true

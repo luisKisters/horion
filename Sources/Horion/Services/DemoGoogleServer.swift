@@ -50,6 +50,23 @@ final class DemoGoogleServer: @unchecked Sendable {
 
     var client: FakeHTTPClient { FakeHTTPClient { [self] in self.handle($0) } }
 
+    /// `--onboarding`: a sign-in that a pretend browser answers after a moment, and this server as Google.
+    @MainActor static func accounts() -> GoogleAccounts {
+        let server = DemoGoogleServer(), payload = Data(#"{"email":"\#(email)"}"#.utf8).base64EncodedString()
+        let http = FakeHTTPClient { r in
+            guard r.url == GoogleOAuth.tokenEndpoint else { return server.handle(r) }
+            return (Data(#"{"access_token":"demo","expires_in":3600,"refresh_token":"demo","id_token":"h.\#(payload).s"}"#.utf8), 200)
+        }
+        let g = GoogleAccounts(config: GoogleConfig(clientID: "demo.apps.googleusercontent.com"), tokens: MemoryTokenStore(), http: http)
+        g.cacheURL = { _ in nil }
+        g.openURL = { page in
+            let state = FakeHTTPClient.Sent(method: "GET", url: page, body: nil).query["state"] ?? ""
+            after(1.5) { _ = GoogleAuth.handleRedirect(URL(string: "demo:/oauth2redirect?code=demo&state=\(state)")!) }
+            return true
+        }
+        return g
+    }
+
     private func json<T: Encodable>(_ v: T, _ status: Int = 200) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), status) }
 
     /// The account's Google contacts (People API): the fixture's people with a Google name, Dion Kraft (whose invitations carry only

@@ -17,7 +17,10 @@ public func runHorion() {
 enum AppContext {
     static let model: AppModel = {
         // EventKit for iCloud and local calendars, plus the connected Google accounts (v4 Phase 8b)
-        let store: CalendarStore = launchOptions.demo ? DemoStore(fixture: launchOptions.fixture) : CompositeStore(base: EventKitStore())
+        let store: CalendarStore
+        if launchOptions.onboarding { store = CompositeStore(base: DemoStore(authorization: .notDetermined)) }
+        else if launchOptions.demo { store = DemoStore(fixture: launchOptions.fixture) }
+        else { store = CompositeStore(base: EventKitStore()) }
         return AppModel(store: store, options: launchOptions)
     }()
 }
@@ -162,7 +165,7 @@ struct AppCommands: Commands {
             Button("Settings\u{2026}") { model.handle(.settings) }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Event") { model.handle(.createEvent) }
+            Button("New Event") { model.handle(.createEvent) }.disabled(model.onboarding != nil)
             Button("Refresh") { model.handle(.refresh) }.keyboardShortcut("r")
         }
     }

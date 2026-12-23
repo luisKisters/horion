@@ -263,7 +263,7 @@ final class EventKitStore: CalendarStore {
             reminders: EventKitMapping.reminders(alarms: (ev.alarms ?? []).map(Self.raw)),
             availability: ev.availability == .free ? .free : .busy, visibility: .standard,
             timeZoneID: ev.timeZone?.identifier ?? math.timeZone.identifier)
-        e.externalID = ev.calendarItemExternalIdentifier
+        e.externalID = CalendarSources.sharedID(ev.calendarItemExternalIdentifier)
         return e
     }
 
