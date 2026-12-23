@@ -183,7 +183,8 @@ final class AppModel {
         readLastSeen()
         reload()
         refreshUpcoming()
-        clock.onMinute = { [weak self] in self?.refreshUpcoming() }
+        followToday()
+        clock.onMinute = { [weak self] in self?.refreshUpcoming(); self?.followToday() }
         if !options.freezeClock { clock.start(zoneChanged: { [weak self] in self?.timeZoneChanged() }, localeChanged: { [weak self] in self?.localeChanged() }) }
     }
 

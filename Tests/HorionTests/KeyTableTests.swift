@@ -316,6 +316,27 @@ struct KeyTableTests {
         #expect(m.paletteRows.contains { $0.title == "Show " + m.calendarInfo(e.calendarID)!.title })
     }
 
+    // MARK: Midnight
+
+    /// The Mac was open overnight, from Sunday to Monday: the calendar still showed last week.
+    @Test func aViewLeftOnTodayFollowsTheDay() {
+        let m = makeModelV4(), monday = m.math.addDays(m.math.startOfDay(m.now), 1)
+        func day(_ n: Int) -> Date { m.math.addDays(monday, n) }
+        m.setNow(monday)
+        #expect(m.visibleStart == monday)
+        // scrolled away and back it is still the week of today; an open event holds it, and it follows once that is closed
+        m.next(); m.previous()
+        m.setNow(day(7).addingTimeInterval(-60))
+        m.placeCursor(day: monday, minute: 0)
+        m.setNow(day(7))
+        #expect(m.visibleStart == monday, "nothing moves under the cursor")
+        m.press(.escape); m.setNow(day(8))
+        #expect(m.visibleStart == day(7))
+        m.previous()
+        m.setNow(day(14))
+        #expect(m.visibleStart == monday, "a week you went to stays")
+    }
+
     // MARK: Sync (HORION-57)
 
     @Test func anAccountThatDoesNotSyncSaysSo() async throws {
