@@ -5,16 +5,17 @@ import HorionKit
 
 /// The meeting notifications (design/mockup-v23) on a plain desk: "meeting-alerts" in Dark, "meeting-alerts-paper" in Paper.
 /// Top: a Meet call in 1 min (Join, the ⌃⌘J cap). Then a Zoom call that started 4 min ago (Join, not answered), and a Teams call
-/// in 15 min (an earlier reminder: no Join). "reminders": a call to join above a dentist appointment and a whole day; "reminders-many": six at once.
+/// in 15 min (an earlier reminder: no Join). "reminders": a call to join above a dentist appointment and a whole day; "reminders-many": six at once. "new-invitation": one above a reminder.
 @MainActor
 enum SnapshotMeetingAlerts {
-    static let screens = ["meeting-alerts", "meeting-alerts-paper", "reminders", "reminders-many"]
+    static let screens = ["meeting-alerts", "meeting-alerts-paper", "reminders", "reminders-many", "new-invitation"]
 
     /// `paper`: the `~paper` suffix (`meeting-alerts~paper` is the same as `meeting-alerts-paper`).
     static func run(_ state: String, _ m: AppModel, _ o: HarnessOptions, out: String, paper forcePaper: Bool = false) -> Int32? {
         guard screens.contains(state) else { return nil }
         let paper = forcePaper || state.hasSuffix("paper")
         if paper { m.settings.appearance = .light }
+        if state == "new-invitation" { m.setNow(DemoDataV4.weekStart.addingTimeInterval(34 * 3600)) }
         let cals = m.store.allCalendars.map(\.id)
         let n = m.now
         func ev(_ id: String, _ title: String, in minutes: Double, cal: Int, call: String, status: ResponseStatus = .confirmed) -> CalendarEvent {
@@ -39,6 +40,8 @@ enum SnapshotMeetingAlerts {
         let shown = switch state {
         case "reminders": alerts.filter { $0.event.id == "m" } + reminders
         case "reminders-many": reminders + (1...4).map { plain("Errand \($0)", in: 30, cal: $0) }
+        case "new-invitation":
+            m.openInvitations.prefix(1).map { MeetingAlert(id: "i", event: $0, call: nil, firedAt: n, canJoin: false, isInvitation: true) } + reminders.prefix(1)
         default: alerts
         }
         let view = ZStack(alignment: .topTrailing) {

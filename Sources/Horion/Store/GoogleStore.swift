@@ -40,6 +40,8 @@ final class GoogleStore: CalendarStore {
     private var syncAgain = false
     private var syncStarted = ContinuousClock.now
     private(set) var lastSync: Date?
+    /// Invitations that came with a round and that nobody has asked for yet (`Invitations.added`): by iCalUID, the calendar.
+    var newInvitations: [String: String] = [:]
     private(set) var lastError: String?
     /// The last round's errors per Google calendar id (the other calendars still synced).
     private(set) var calendarErrors: [String: String] = [:]
@@ -148,6 +150,7 @@ final class GoogleStore: CalendarStore {
                 var next: [String: GoogleCalendarSync] = [:]
                 for c in res.calendars { if let v = res.syncs[c.id] ?? s.syncs[c.id] { next[c.id] = s.withOurWrites(v, c.id) } }
                 s.writesDuringSync = []
+                s.noteNewInvitations(res.calendars, next)
                 var changedSeries: Set<String> = []
                 for (cal, sync) in next {
                     let old = s.syncs[cal]?.items ?? [:]

@@ -24,30 +24,42 @@ extension AppModel {
         return true
     }
 
-    /// The next 60 days of the calendars that take my reply (in memory).
-    private var answerable: [CalendarEvent] {
-        let range = DateInterval(start: now, end: math.addDays(now, 60))
+    /// The next days of the calendars that take my reply (in memory).
+    private func answerable(days: Int) -> [CalendarEvent] {
+        let range = DateInterval(start: now, end: math.addDays(now, days))
         return composite?.answerableEvents(in: range) ?? (store.isDemo && store.canRespond ? store.events(in: range) : [])
     }
 
-    var openInvitations: [CalendarEvent] {
-        _ = storeVersion
+    /// What the column asks: the next 60 days.
+    var openInvitations: [CalendarEvent] { _ = storeVersion; return openInvitations(days: 60) }
+
+    /// A new one shows as a notification whenever it is: as far ahead as Horion reads (`GoogleStore.window`).
+    static let farInvitations = 800
+
+    func openInvitations(days: Int) -> [CalendarEvent] {
         // on a calendar that someone shared with me, "me" is its owner: those invitations are not mine to answer
         let mine = Dictionary(store.accounts.flatMap { a in a.calendars.map { ($0.id, $0.isDefault ? "" : a.name.lowercased()) } }, uniquingKeysWith: { a, _ in a })
-        return Invitations.open(answerable, now: now).filter { e in
+        return Invitations.open(answerable(days: days), now: now).filter { e in
             guard let address = mine[e.calendarID], address.isEmpty || e.attendees.contains(where: { $0.isMe && $0.email.lowercased() == address }) else { return false }
             return !hiddenCalendars.contains(e.calendarID) && isWritable(e) && !(e.seriesID.map(services.answeredSeries.contains) ?? false)
         }
     }
 
-    /// Answers from the column. A series without any answer is answered as a whole; one open date of it (moved, or the only one I
+    /// Answers from the column or a notification. A series without any answer is answered as a whole; one open date of it (moved, or the only one I
     /// am invited to) alone.
     func answerInvitation(_ e: CalendarEvent, _ s: ResponseStatus) {
-        let series = e.seriesID.map { id in answerable.filter { $0.seriesID == id && $0.calendarID == e.calendarID } } ?? []
+        invitationSeen(e)
+        let series = e.seriesID.map { id in answerable(days: Self.farInvitations).filter { $0.seriesID == id && $0.calendarID == e.calendarID } } ?? []
         let whole = series.count > 1 && series.allSatisfy { $0.status == .needsAction }
         guard setReply(s, eventID: e.id, far: e, span: whole ? .all : .this), whole, let id = e.seriesID else { return }
         // Google sends the other occurrences back a moment later: until then they are not asked again
         services.answeredSeries.insert(id)
         after(15) { [weak self] in self?.services.answeredSeries.remove(id) }
+    }
+
+    /// "Tomorrow, 15:00–16:00, repeats"
+    func invitationTime(_ e: CalendarEvent) -> String {
+        let day = math.isSameDay(e.start, now) ? "Today" : math.isSameDay(e.start, math.addDays(now, 1)) ? "Tomorrow" : fmt.inspectorDate(e.start)
+        return day + (e.isAllDay ? ", all day" : ", " + fmt.timeRange(e.start, e.end)) + (e.isRecurring ? ", repeats" : "")
     }
 }

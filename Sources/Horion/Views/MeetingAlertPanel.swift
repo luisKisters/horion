@@ -117,6 +117,8 @@ struct MeetingAlertStack: View {
     var maxHeight: CGFloat = .infinity
     /// One notification: 12 padding, an 18 title and a 14 meta line, 12 padding. They are 8 apart.
     static let cardHeight: CGFloat = 56, gap: CGFloat = 8
+    /// The answers of an invitation: 8 and a 28 button.
+    static let answersHeight: CGFloat = 36
     private static let few = 3
 
     var body: some View {
@@ -137,6 +139,7 @@ struct MeetingAlertStack: View {
         .padding(.horizontal, MeetingAlertPanel.shadowSide)
         .padding(.bottom, MeetingAlertPanel.shadowBottom)
         let tall = CGFloat(min(list.count + 1, all.count)) * (Self.cardHeight + Self.gap) - Self.gap + MeetingAlertPanel.top + MeetingAlertPanel.shadowBottom
+            + CGFloat(list.filter(\.isInvitation).count) * Self.answersHeight
         Group {
             if tall > maxHeight {
                 ScrollView(.vertical) { cards }.scrollIndicators(.never).frame(height: maxHeight)
@@ -180,8 +183,18 @@ struct MeetingAlertView: View {
     var showsKey = false
 
     var body: some View {
+        VStack(spacing: Space.s) {
+            row
+            if alert.isInvitation { InvitationAnswers(event: alert.event) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .alertSurface()
+    }
+
+    private var row: some View {
         let e = alert.event
-        HStack(spacing: 8) {
+        return HStack(spacing: 8) {
             Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
                 .frame(maxHeight: .infinity, alignment: .top).padding(.top, 5)
             if alert.canJoin {
@@ -195,11 +208,14 @@ struct MeetingAlertView: View {
             if alert.canJoin, let call = alert.call { MeetingJoinButton(alert: alert, call: call, showsKey: showsKey) }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(12)
-        .alertSurface()
     }
 
-    private var text: some View {
+    /// "Tomorrow, 15:00–16:00 · from Lea" for an invitation, else the countdown and what follows.
+    private var meta: Text {
+        guard !alert.isInvitation else {
+            let from = alert.event.organizer.map { " \u{00B7} from \(model.displayed($0).label)" } ?? ""
+            return Text(model.invitationTime(alert.event) + from).font(.smallTab).foregroundStyle(Theme.fg2)
+        }
         let e = alert.event
         // Beside Join there is room for the start only; when it ends does not matter now.
         var tail = " \u{00B7} " + (e.isAllDay ? "all day" : alert.canJoin ? model.fmt.time(e.start) : model.fmt.timeRange(e.start, e.end))
@@ -211,10 +227,15 @@ struct MeetingAlertView: View {
         let countdown = Text(MeetingAlerts.countdown(e, now: model.now, calendar: model.math.calendar))
             .font(alert.canJoin ? .smallTabMedium : .smallTab)
             .foregroundStyle(alert.canJoin ? Theme.live : Theme.fg2)
+        return countdown + Text(tail).font(.smallTab).foregroundStyle(Theme.fg2)
+    }
+
+    private var text: some View {
+        let e = alert.event
         return VStack(alignment: .leading, spacing: 0) {
             Text(e.title.isEmpty ? "(No title)" : e.title).font(.textSemibold).foregroundStyle(Theme.fg)
                 .lineLimit(1).truncationMode(.tail).frame(height: 18)
-            (countdown + Text(tail).font(.smallTab).foregroundStyle(Theme.fg2))
+            meta
                 .lineLimit(1).truncationMode(.tail).frame(height: 14)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -54,7 +54,7 @@ private struct InvitationCard: View {
                     Circle().fill(Theme.calendarMark(model.hexColor(of: event))).frame(width: Dim.dot, height: Dim.dot).padding(.top, 5)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.title.isEmpty ? "(No title)" : event.title).font(.textMedium).foregroundStyle(Theme.fg).lineLimit(2)
-                        Text(when).font(.smallTab).foregroundStyle(Theme.fg2).lineLimit(1)
+                        Text(model.invitationTime(event)).font(.smallTab).foregroundStyle(Theme.fg2).lineLimit(1)
                         if let from = event.organizer { Text("From \(model.displayed(from).label)").font(.small).foregroundStyle(Theme.fg2).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
@@ -62,19 +62,26 @@ private struct InvitationCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            HStack(spacing: Space.xs) {
-                ForEach([(ResponseStatus.confirmed, "Yes"), (.tentative, "Maybe"), (.declined, "No")], id: \.1) { s, title in
-                    HButton(title: title, fullWidth: true) { model.answerInvitation(event, s) }
-                        .accessibilityLabel("\(title), \(event.title)")
-                }
-            }
+            InvitationAnswers(event: event)
         }
     }
+}
 
-    private var when: String {
-        let m = model.math, f = model.fmt
-        let day = m.isSameDay(event.start, model.now) ? "Today" : m.isSameDay(event.start, m.addDays(model.now, 1)) ? "Tomorrow" : f.inspectorDate(event.start)
-        return day + (event.isAllDay ? ", all day" : ", " + f.timeRange(event.start, event.end)) + (event.isRecurring ? ", repeats" : "")
+/// Yes, Maybe, No: in the column and on the notification of a new invitation.
+struct InvitationAnswers: View {
+    @Environment(AppModel.self) private var model
+    let event: CalendarEvent
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            ForEach([(ResponseStatus.confirmed, "Yes"), (.tentative, "Maybe"), (.declined, "No")], id: \.1) { s, title in
+                HButton(title: title, fullWidth: true) {
+                    // the first click of a double-click answers and the next card moves up: the second one is not for that card
+                    if let c = NSApp.currentEvent, c.type == .leftMouseUp, c.clickCount > 1 { return }
+                    model.answerInvitation(event, s)
+                }
+                    .accessibilityLabel("\(title), \(event.title)")
+            }
+        }
     }
 }
 

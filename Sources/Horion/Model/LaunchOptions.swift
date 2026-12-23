@@ -11,6 +11,8 @@ struct LaunchOptions {
     var freezeClock = false
     /// Real app: print process-start-to-first-window-content time and quit (used by scripts/verify.sh).
     var printLaunch = false
+    /// `--new-invitation` (demo only): the next open invitation of the demo data counts as just arrived.
+    var newInvitation = false
     /// `--no-open-links` (scripts/ui-check.sh): Join shows the toast instead of opening the call in the browser.
     var noOpenLinks = false
 
@@ -33,6 +35,7 @@ struct LaunchOptions {
             case "--freeze-clock": o.freezeClock = true
             case "--print-launch": o.printLaunch = true
             case "--no-open-links": o.noOpenLinks = true
+            case "--new-invitation": o.newInvitation = true
             default: break
             }
             i += 1

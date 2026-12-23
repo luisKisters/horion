@@ -87,7 +87,7 @@ struct SettingsFormTests {
         go(m, to: "minute")
         m.settings.remindsOf = .nothing
         press(m, ShortcutResolver.keyLeft)                        // not the page switch
-        #expect(m.services.settingsPage == .general && m.settingsFocus.at == "remind")
+        #expect(m.services.settingsPage == .general && m.settingsFocus.at == "invitations")
     }
 
     /// Older builds saved lengths that are not offered any more: none is chosen, and the arrow takes the first.

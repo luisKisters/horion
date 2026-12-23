@@ -13,6 +13,10 @@ final class MeetingAlertState {
     @ObservationIgnored fileprivate var events: [CalendarEvent] = []
     /// Per `MeetingAlerts.key(of:)`: when it was closed. `.distantFuture`: joined, never again.
     @ObservationIgnored fileprivate var closed: [String: Date] = [:]
+    /// New invitations by `Invitations.key(of:)`. An answer, a close, or its time takes one out.
+    @ObservationIgnored fileprivate var arrived: [String: Invitations.Arrival] = [:]
+    /// All that came since the start: a second account that has it a moment later does not bring it back.
+    @ObservationIgnored fileprivate var announced: Set<String> = []
     /// Fires at the next reminder, the start of Join, or when a notification goes away.
     @ObservationIgnored fileprivate var timer: Timer?
     /// The last time nobody could see a notification; its end is `.distantFuture` while the screen is off.
@@ -49,17 +53,21 @@ extension AppModel {
         s.timer?.invalidate(); s.timer = nil
         let n = alertClock
         rememberSeen(n)
-        guard settings.remindsOf != .nothing else { if !s.alerts.isEmpty { s.alerts = [] }; return }
+        let events = settings.remindsOf == .nothing ? [] : s.events
         let lead = settings.notifyOneMinuteBefore
-        let due = MeetingAlerts.active(events: s.events, now: n, closed: s.closed, leadMinute: lead, away: s.away, calendar: math.calendar)
+        let reminders = MeetingAlerts.active(events: events, now: n, closed: s.closed, leadMinute: lead, away: s.away, calendar: math.calendar)
+        // an event that reminds right now is not announced a second time
+        let named = Set(reminders.map { Invitations.key(of: $0.event) })
+        let due = reminders + newInvitations(n).filter { !named.contains(Invitations.key(of: $0.event)) }
         if due.isEmpty { s.byMacOS = [:] }
-        let list = due.filter { !macOSReminds($0) }
+        let list = due.filter { !macOSAnnounces($0) }
         if list != s.alerts { s.alerts = list }
         if list.isEmpty { s.showsAll = false }
         // By the meeting's time, not by the visible events: hiding a calendar must not undo a close or a Join.
         s.closed = s.closed.filter { k, _ in !MeetingAlerts.isOver(key: k, now: n) }
         guard !options.freezeClock && !options.isHeadless,
-              let next = MeetingAlerts.nextChange(events: s.events, now: n, leadMinute: lead, away: s.away, calendar: math.calendar) else { return }
+              let next = ([MeetingAlerts.nextChange(events: events, now: n, leadMinute: lead, away: s.away, calendar: math.calendar)]
+                          + s.arrived.values.map { Invitations.until($0, away: s.away) }).compactMap({ $0 }).min() else { return }
         // A delay, not a date: with `--now` the clock the alerts go by is not the wall clock.
         let t = Timer(timeInterval: next.timeIntervalSince(n) + 0.2, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshMeetingAlerts() }
@@ -71,16 +79,27 @@ extension AppModel {
     /// The time the notifications go by: the clock to the second in the app; `now` in headless runs, which set it (`setNow`).
     private var alertClock: Date { options.freezeClock || options.isHeadless ? now : clock.time }
 
-    /// A Google event that macOS has too, with a reminder: macOS announces it. Asked only when a notification comes up. A call
-    /// still notifies here, for Join.
-    private func macOSReminds(_ a: MeetingAlert) -> Bool {
+    /// The new invitations that show. With the setting off they are forgotten, so that turning it on shows no old ones.
+    private func newInvitations(_ n: Date) -> [MeetingAlert] {
+        let s = alertState
+        var new = composite?.takeNewInvitations() ?? [:]
+        if options.newInvitation, store.isDemo, s.announced.isEmpty, let e = openInvitations(days: Self.farInvitations).first { new[Invitations.key(of: e)] = e.calendarID }
+        for (k, cal) in new where s.announced.insert(k).inserted { s.arrived[k] = Invitations.Arrival(at: n, calendarID: cal) }
+        s.arrived = settings.showsInvitations ? s.arrived.filter { Invitations.until($0.value, away: s.away) > n } : [:]
+        guard !s.arrived.isEmpty else { return [] }
+        return Invitations.active(open: openInvitations(days: Self.farInvitations), arrived: s.arrived, now: n, away: s.away)
+    }
+
+    /// A Google event that macOS has too: macOS announces its reminder, and has announced the invitation. Asked only when a
+    /// notification comes up. A call still notifies here, for Join.
+    private func macOSAnnounces(_ a: MeetingAlert) -> Bool {
         guard a.call == nil, let mac = composite?.base, !mac.isDemo, mac.authorization == .authorized,
               let id = CalendarSources.sharedID(a.event.externalID) else { return false }
         let key = "\(a.id) \(a.firedAt.timeIntervalSince1970)"
         if let known = alertState.byMacOS[key] { return known }
         let e = a.event
         let same = mac.events(in: DateInterval(start: e.start, end: max(e.end, e.start.addingTimeInterval(60)))).contains {
-            CalendarSources.sharedID($0.externalID) == id && ($0.isAllDay || $0.start == e.start) && !$0.reminders.isEmpty
+            CalendarSources.sharedID($0.externalID) == id && ($0.isAllDay || $0.start == e.start) && (a.isInvitation ? $0.attendees.contains(where: \.isMe) : !$0.reminders.isEmpty)
         }
         alertState.byMacOS[key] = same
         return same
@@ -118,11 +137,18 @@ extension AppModel {
 
     // MARK: Clicks
 
-    /// ✕ on a notification: it comes back at the event's next reminder.
+    /// ✕ on a notification: it comes back at the event's next reminder; an invitation does not come back.
     func closeMeetingAlert(_ a: MeetingAlert) {
-        alertState.closed[a.id] = alertClock
+        close(a)
         refreshMeetingAlerts()
     }
+
+    private func close(_ a: MeetingAlert) {
+        if a.isInvitation { invitationSeen(a.event) } else { alertState.closed[a.id] = alertClock }
+    }
+
+    /// Closed, opened or answered: its notification does not come back, whatever Google says to the answer.
+    func invitationSeen(_ e: CalendarEvent) { alertState.arrived[Invitations.key(of: e)] = nil }
 
     /// Join on a notification (or the Join key): opens the call (`joinCall`, which also ends its notifications).
     func joinMeetingAlert(_ a: MeetingAlert) { joinCall(a.event) }
@@ -135,7 +161,7 @@ extension AppModel {
 
     /// A click on a notification without Join: opens the event in Horion.
     func openMeetingAlert(_ a: MeetingAlert) {
-        alertState.closed[a.id] = alertClock
+        close(a)
         MainWindow.show()
         open(event: a.event)
         refreshMeetingAlerts()

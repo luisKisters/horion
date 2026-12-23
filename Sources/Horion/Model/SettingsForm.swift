@@ -88,10 +88,11 @@ extension AppModel {
                 toggle("weeknumbers", "Show week numbers", \.showWeekNumbers),
                 toggle("declined", "Show declined events", \.showDeclined),
             ]),
-            SettingsGroupData(id: "reminders", title: "Reminders", rows: [
+            SettingsGroupData(id: "notifications", title: "Notifications", rows: [
                 choice("remind", "Remind me of", detail: "At the times set in the event. macOS does it for its own calendars.",
                        [(.all, "All events"), (.calls, "Calls only"), (.nothing, "Nothing")], \.remindsOf),
                 toggle("minute", "Once more 1 minute before a call", enabled: settings.remindsOf != .nothing, \.notifyOneMinuteBefore),
+                toggle("invitations", "New invitations", detail: "Each one once, with Yes, Maybe and No.", \.showsInvitations),
             ]),
         ]
     }
