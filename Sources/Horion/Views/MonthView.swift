@@ -205,6 +205,8 @@ struct MonthView: View {
     private static var isDouble: Bool { (NSApp.currentEvent?.clickCount ?? 1) >= 2 }
 
     private func tap(_ p: CGPoint, double: Bool) {
+        // The first click opened an event, and the days may have moved for it since (`fitRoom`).
+        if double, model.selectedEvent != nil { return model.requestTitleFocus() }
         if let it = model.monthItem(at: p) {
             model.openMonthItem(it, focusTitle: double)
             return

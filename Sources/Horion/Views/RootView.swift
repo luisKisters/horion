@@ -26,6 +26,7 @@ struct RootView: View {
         }
         .animation(Motion.column, value: open)
         .onGeometryChange(for: Bool.self) { $0.size.width < ChromeDim.columnBeside } action: { model.setNarrow($0) }
+        .onChange(of: model.roomNeed) { model.fitRoom() }
         .overlayPreferenceValue(EditorAnchorKey.self) { anchors in
             GeometryReader { g in PanelMenuLayer(frames: anchors.mapValues { g[$0] }) }
         }
