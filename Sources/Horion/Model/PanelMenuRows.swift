@@ -12,6 +12,8 @@ struct PanelMenuChoice {
     var sub = ""
     /// The current value of what the row opens or changes, at its right end.
     var value: String?
+    /// The key that does the same.
+    var shortcut: String?
     /// A check column: on, off, or none.
     var check: Bool?
     /// It opens another menu in this one's place.
@@ -39,7 +41,7 @@ extension AppModel {
             return store.accounts.flatMap { a in
                 a.calendars.filter { canMove(e, to: $0) }.enumerated().map { i, c in
                     PanelMenuChoice(key: "menu:cal:\(c.id)", title: c.title, mark: .swatch(c.colorHex), check: e.calendarID == c.id,
-                                    section: i == 0 ? AccountName.display(a.name) : nil) { [weak self] in self?.setSelectedCalendar(c.id) }
+                                    section: i == 0 ? a.name : nil) { [weak self] in self?.setSelectedCalendar(c.id) }
                 }
             }
         case .color:
@@ -96,8 +98,8 @@ extension AppModel {
         let saved = !isDraftOpen
         var c: [PanelMenuChoice] = []
         if saved {
-            c.append(PanelMenuChoice(key: "more:duplicate", title: "Duplicate", value: "\u{2318}D") { [weak self] in self?.duplicateEvent(e) })
-            c.append(PanelMenuChoice(key: "more:copy", title: "Copy", value: "\u{2318}C") { [weak self] in self?.copyEvent(e) })
+            c.append(PanelMenuChoice(key: "more:duplicate", title: "Duplicate", shortcut: "\u{2318}D") { [weak self] in self?.duplicateEvent(e) })
+            c.append(PanelMenuChoice(key: "more:copy", title: "Copy", shortcut: "\u{2318}C") { [weak self] in self?.copyEvent(e) })
         }
         if let mail = guestMailURL(e) { c.append(PanelMenuChoice(key: "more:mail", title: "Email guests") { [weak self] in self?.openOutside(mail, says: "Opens Mail") }) }
         guard isWritable(e) else { return c }
@@ -113,7 +115,7 @@ extension AppModel {
         if edits.unsent[e.id] != nil {
             c.append(PanelMenuChoice(key: "more:discard", title: "Discard changes", separated: true) { [weak self] in self?.discardUnsent() })
         }
-        c.append(PanelMenuChoice(key: "more:delete", title: saved ? "Delete event" : "Discard event", value: saved ? "\u{232B}" : nil,
+        c.append(PanelMenuChoice(key: "more:delete", title: saved ? "Delete event" : "Discard event", shortcut: saved ? "\u{232B}" : nil,
                                  separated: edits.unsent[e.id] == nil, danger: true) { [weak self] in self?.requestDeleteSelected() })
         return c
     }

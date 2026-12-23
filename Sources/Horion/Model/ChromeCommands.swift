@@ -15,7 +15,7 @@ struct PaletteRow: Identifiable, Equatable {
     var title: String
     var section: String
     /// The leading icon in its 16 pt column.
-    var icon: ChromeIcon.Name
+    var icon: PanelIcon.Name
     var colorHex: String?
     var sub: String?
     var keys: [String] = []
@@ -46,19 +46,19 @@ struct PaletteRow: Identifiable, Equatable {
 
 extension CommandID {
     /// The mockup's `COMMANDS[].i`.
-    var icon: ChromeIcon.Name {
+    var icon: PanelIcon.Name {
         switch self {
         case .newEvent: .plus
         case .today, .goToDate, .viewDay, .viewWeek, .viewMonth, .toggleWeekends,
-             .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .cal
+             .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .calendar
         case .nextPeriod: .right
         case .previousPeriod: .left
         case .toggleRightColumn: .sideRight
         case .switchAppearance: .moon
         case .searchEvents: .search
         case .meetWith: .users
-        case .undo: .ret
-        case .duplicate, .copy, .cut, .paste: .cal
+        case .undo: .undo
+        case .duplicate, .copy, .cut, .paste: .calendar
         case .deleteSelected: .trash
         case .settings: .gear
         case .fitWeek: .clock
@@ -165,19 +165,19 @@ extension AppModel {
     private var calendarRows: [PaletteRow] {
         let all = store.accounts.flatMap { a in a.calendars.map { (cal: $0, account: a.name) } }
         return all.map { c, account in
-            PaletteRow(kind: .calendar(c), title: "\(hiddenCalendars.contains(c.id) ? "Show" : "Hide") \(c.title)", section: "Calendars", icon: .cal,
+            PaletteRow(kind: .calendar(c), title: "\(hiddenCalendars.contains(c.id) ? "Show" : "Hide") \(c.title)", section: "Calendars", icon: .calendar,
                        colorHex: c.colorHex, sub: all.filter { $0.cal.title == c.title }.count > 1 ? account : nil)
         }
     }
 
     private func dateRow(_ d: Date) -> PaletteRow {
-        PaletteRow(kind: .date(d), title: chromeDay(d, long: true, year: true), section: "Go to", icon: .cal,
+        PaletteRow(kind: .date(d), title: chromeDay(d, long: true, year: true), section: "Go to", icon: .calendar,
                    sub: math.isSameDay(d, now) ? "today" : "W\(isoWeek(d))")
     }
 
     private func eventRows(_ q: String, limit: Int) -> [PaletteRow] {
         EventSearch.nearest(searchGroups.flatMap(\.events), query: q, today: now, math: math, limit: limit).map { e in
-            PaletteRow(kind: .event(e), title: e.title.isEmpty ? "(No title)" : e.title, section: "Events", icon: .cal, colorHex: hexColor(of: e),
+            PaletteRow(kind: .event(e), title: e.title.isEmpty ? "(No title)" : e.title, section: "Events", icon: .calendar, colorHex: hexColor(of: e),
                        sub: chromeDay(e.start) + (e.isAllDay ? "" : " \u{00B7} " + fmt.time(e.start)), past: e.end <= now)
         }
     }

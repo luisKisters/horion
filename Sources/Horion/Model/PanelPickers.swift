@@ -65,7 +65,7 @@ extension AppModel {
     /// "3 h 15 min" after an end time in the end list.
     func timeLength(_ endMinutes: Int) -> String? {
         guard let e = selectedEvent, let end = endDate(e, endMinutes) else { return nil }
-        return PanelText.listLength(Int(end.timeIntervalSince(e.start) / 60))
+        return PanelText.editorDuration(Int(end.timeIntervalSince(e.start) / 60))
     }
 
     /// A row clicked, or Return on the highlighted one.

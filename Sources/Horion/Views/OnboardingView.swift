@@ -48,8 +48,8 @@ private struct SignInCard: View {
                 ForEach(Array(o.found.enumerated()), id: \.element) { i, mail in
                     FoundAccountRow(address: mail, on: o.index == i) { model.onboardingSignIn(as: mail) }
                 }
-                WideButton(title: o.found.isEmpty ? "Continue with Google" : "Use another Google account",
-                           kind: o.found.isEmpty ? .primary : .secondary, google: true, focused: o.index == nil && !o.found.isEmpty) { model.onboardingSignIn() }
+                HButton(title: o.found.isEmpty ? "Continue with Google" : "Use another Google account", kind: o.found.isEmpty ? .primary : .secondary,
+                        mark: .google, fullWidth: true, focused: o.index == nil && !o.found.isEmpty) { model.onboardingSignIn() }
                 if let n = o.note { Note(text: n).padding(.top, Space.xs) }
                 if o.found.isEmpty && o.note == nil {
                     HButton(title: o.looking ? "Looking\u{2026}" : "Look for accounts on this Mac", kind: .ghost, disabled: o.looking) { model.lookForAccounts() }
@@ -92,7 +92,7 @@ private struct SignInCard: View {
     private var withoutGoogle: some View {
         VStack(spacing: Space.l) {
             Note(text: "This copy of Horion was built without Google sign-in. It can show the calendars of this Mac.")
-            WideButton(title: "Use the calendars of this Mac", kind: .primary) { model.setMacCalendars(true) }
+            HButton(title: "Use the calendars of this Mac", kind: .primary, fullWidth: true) { model.setMacCalendars(true) }
         }
     }
 }
@@ -105,13 +105,13 @@ private struct FoundAccountRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.s) {
-                GoogleMark(size: 16)
+                GoogleMark()
                 Text(address).font(.textMedium).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                SFIcon(name: "chevron.right", size: 10, color: Theme.fg3)
+                PanelIcon(name: .right)
             }
             .buttonFace(.secondary, hot: hover, fullWidth: true)
-            .overlay { if on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.focus, lineWidth: 2) } }
+            .focusRing(on)
         }
         .buttonStyle(PressStyle(scale: 0.98))
         .onHover { hover = $0 }
@@ -129,33 +129,8 @@ private struct Note: View {
     }
 }
 
-private struct WideButton: View {
-    let title: String
-    let kind: ButtonKind
-    var google = false
-    var focused = false
-    var keys: [String] = []
-    let action: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Space.s) {
-                if google { GoogleMark(size: 16) }
-                Text(title).font((kind == .primary || kind == .danger) ? .textSemibold : .textMedium)
-                if !keys.isEmpty { Keycaps(keys: keys, onAct: kind == .primary) }
-            }
-            .buttonFace(kind, hot: hover, fullWidth: true)
-            .overlay { if focused { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.focus, lineWidth: 2) } }
-        }
-        .buttonStyle(PressStyle(scale: 0.98))
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hover)
-    }
-}
-
 /// Google's sign-in mark in its four colours, as its brand rules ask.
-private struct GoogleMark: View {
-    let size: CGFloat
+struct GoogleMark: View {
     var body: some View {
         Canvas { ctx, sz in
             let k = CGAffineTransform(scaleX: sz.width / 18, y: sz.height / 18)
@@ -164,7 +139,7 @@ private struct GoogleMark: View {
                 ctx.fill(p.applying(k), with: .color(color))
             }
         }
-        .frame(width: size, height: size).accessibilityHidden(true)
+        .frame(width: Dim.iconGlyph, height: Dim.iconGlyph).accessibilityHidden(true)
     }
 }
 
@@ -186,7 +161,7 @@ private struct ReadyCard: View {
             row("Remind me of events", isOn: model.settings.remindsOf != .nothing) { model.settings.remindsOf = model.settings.remindsOf == .nothing ? .all : .nothing }
             row("Open at login", isOn: o.opensAtLogin) { o.opensAtLogin.toggle() }
         }
-        WideButton(title: "Open calendar", kind: .primary, keys: ["\u{21A9}"]) { model.finishOnboarding() }
+        HButton(title: "Open calendar", kind: .primary, keys: ["\u{21A9}"], fullWidth: true) { model.finishOnboarding() }
     }
 
     private func row(_ title: String, isOn: Bool, _ toggle: @escaping () -> Void) -> some View {

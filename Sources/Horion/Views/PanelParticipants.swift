@@ -23,8 +23,7 @@ struct PanelParticipants: View {
                     Text(EditorRows.replySummary(e.attendees)).font(.small).foregroundStyle(Theme.fg2).lineLimit(1)
                     Spacer(minLength: 0)
                     if canEdit {
-                        PanelIconButton(icon: .plus, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.addRow(.participants) }
-                            .help("Add guests").accessibilityLabel("Add guests")
+                        IconButton(icon: .plus, name: "Add guests", small: true) { model.addRow(.participants) }
                             .panelStop(.add(.participants), radius: Radius.small, inset: 0)
                             .padding(.trailing, PanelMetrics.smallIconBleed)
                     }
@@ -115,7 +114,7 @@ struct GuestRow: View {
     }
 
     private func small(_ icon: PanelIcon.Name, _ help: String, _ action: @escaping () -> Void) -> some View {
-        PanelIconButton(icon: icon, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall, action: action).help(help).accessibilityLabel(help)
+        IconButton(icon: icon, name: help, small: true, action: action)
     }
 }
 
@@ -125,10 +124,10 @@ struct ReplyMark: View {
     var body: some View {
         Group {
             switch status {
-            case .confirmed?: PanelIcon(name: .check, size: 13, color: Theme.replyYes)
-            case .tentative?: PanelIcon(name: .help, size: 13, color: Theme.replyMaybe)
-            case .declined?: PanelIcon(name: .x, size: 12, color: Theme.replyNo)
-            case .needsAction?: PanelIcon(name: .clock, size: 13, color: Theme.fg3)
+            case .confirmed?: PanelIcon(name: .check, color: Theme.replyYes)
+            case .tentative?: PanelIcon(name: .help, color: Theme.replyMaybe)
+            case .declined?: PanelIcon(name: .x, color: Theme.replyNo)
+            case .needsAction?: PanelIcon(name: .clock, color: Theme.fg3)
             case nil: Color.clear
             }
         }
@@ -146,20 +145,12 @@ struct NoGuestsCard: View {
             Text("This calendar can\u{2019}t invite guests").font(.textMedium).foregroundStyle(Theme.fg)
             Text("Horion invites people from Google calendars. Move the event to one, or connect a Google account.")
                 .font(.small).foregroundStyle(Theme.fg3).fixedSize(horizontal: false, vertical: true)
-            Button { model.openAccountsForGuests() } label: {
-                Text("Open Settings").font(.smallMedium).foregroundStyle(Theme.fg)
-                    .padding(.horizontal, 8).frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .panelStop(.guestsCard, radius: Radius.small, inset: -2)
-            .padding(.top, 4)
+            HButton(title: "Open Settings") { model.openAccountsForGuests() }.panelStop(.guestsCard, inset: -3)
+            .padding(.top, Space.xs)
         }
-        .padding(8)
+        .padding(Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.control).fill(Theme.raised)
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5)))
+        .card()
         .padding(.horizontal, -8)
     }
 }

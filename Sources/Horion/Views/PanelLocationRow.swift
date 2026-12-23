@@ -21,8 +21,7 @@ struct PanelLocationRow: View {
                 .panelStop(.place)
                 .panelMenuAnchor(.places)
             if !e.location.isEmpty {
-                PanelIconButton(icon: .open, size: Dim.iconButtonSmall, glyph: Dim.iconGlyphSmall) { model.openPanelMenu(.maps) }
-                    .help("Open in Maps").accessibilityLabel("Open in Maps")
+                IconButton(icon: .open, name: "Open in Maps", small: true) { model.openPanelMenu(.maps) }
                     .panelStop(.maps, radius: Radius.small, inset: 0)
                     .panelMenuAnchor(.maps)
                     .padding(.vertical, -1).padding(.trailing, PanelMetrics.smallIconBleed)

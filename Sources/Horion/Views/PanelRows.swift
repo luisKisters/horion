@@ -73,8 +73,7 @@ struct PanelAddStrip: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(adds, id: \.self) { r in
-                PanelIconButton(icon: Self.icon(r), size: PanelMetrics.row) { model.addRow(r) }
-                    .accessibilityLabel(r.placeholder ?? "")
+                IconButton(icon: Self.icon(r), name: r.placeholder ?? "", tooltip: false) { model.addRow(r) }
                     .onHover { if $0 { hovered = r } else if hovered == r { hovered = nil } }
                     .iconTip(tip(r), .bottomLeading)
                     .panelStop(.add(r), radius: Radius.small, inset: 0)
@@ -119,7 +118,7 @@ struct PanelGoingRow: View {
             Spacer(minLength: 0)
             if model.canRespond(e) {
                 Segmented(options: [(ResponseStatus.confirmed, "Yes"), (.tentative, "Maybe"), (.declined, "No")], selection: e.myReply) { model.setMyReply($0) }
-                    .panelStop(.going, radius: Radius.control, inset: -2)
+                    .panelStop(.going, inset: -3)
                     .padding(.vertical, -3)
             } else {
                 Text(PanelText.response(e.myReply)).foregroundStyle(Theme.fg)
@@ -130,21 +129,25 @@ struct PanelGoingRow: View {
     }
 }
 
-/// `.in` / `.fld`: looks like text until hovered (wash) or focused (window colour, 1.5 pt fg3 ring); radius 6, 8 pt side and 3 pt
-/// top and bottom padding that hang outside the text column.
+/// A field of the panel: it looks like text until the pointer is on it (hover fill) or the keyboard is in it (raised, the focus ring on
+/// its edge). Its padding hangs outside the text column on the edges in `hang`.
 struct EditorFieldChrome: ViewModifier {
     var focused: Bool
     var editable: Bool
-    /// Its menu is open: the hover wash stays.
+    /// Its menu is open: the hover fill stays.
     var held = false
+    /// The text was refused.
+    var bad = false
+    var hang: Edge.Set = .horizontal
     @State private var hover = false
     func body(content: Content) -> some View {
-        let h = editable && (held || hover)
+        let on = focused && editable, h = editable && (held || hover), shape = RoundedRectangle(cornerRadius: Radius.control)
         content
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(focused && editable ? Theme.raised : (h ? Theme.hoverRail : Color.clear)))
-            .overlay(RoundedRectangle(cornerRadius: Radius.row).strokeBorder(focused && editable ? Theme.fg3 : Color.clear, lineWidth: 1.5))
-            .padding(.horizontal, -8).padding(.vertical, -3)
+            .padding(.horizontal, Space.s).padding(.vertical, 3)
+            .background(shape.fill(on ? Theme.raised : h ? Theme.hoverRail : .clear))
+            .overlay { if bad { shape.strokeBorder(Theme.replyNo, lineWidth: 2) } }
+            .focusRing(on && !bad, inset: 0)
+            .padding(hang, -Space.s).padding(.vertical, -3)
             .onHover { hover = $0 }
             .animation(Motion.fast, value: h)
             .animation(Motion.fast, value: focused)
@@ -152,8 +155,8 @@ struct EditorFieldChrome: ViewModifier {
 }
 
 extension View {
-    func editorField(focused: Bool, editable: Bool, held: Bool = false) -> some View {
-        modifier(EditorFieldChrome(focused: focused, editable: editable, held: held))
+    func editorField(focused: Bool, editable: Bool, held: Bool = false, bad: Bool = false, hang: Edge.Set = .horizontal) -> some View {
+        modifier(EditorFieldChrome(focused: focused, editable: editable, held: held, bad: bad, hang: hang))
     }
 }
 

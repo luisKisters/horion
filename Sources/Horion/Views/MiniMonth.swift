@@ -39,8 +39,8 @@ struct MiniMonth: View {
                         .padding(.leading, Space.s).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Back to the visible \(model.viewMode.title.lowercased())")
-                ChromeIconButton(icon: .left, small: true, rail: true, help: "Previous month") { model.stepMiniMonth(-1) }
-                ChromeIconButton(icon: .right, small: true, rail: true, help: "Next month") { model.stepMiniMonth(1) }
+                IconButton(icon: .left, name: "Previous month", small: true) { model.stepMiniMonth(-1) }
+                IconButton(icon: .right, name: "Next month", small: true) { model.stepMiniMonth(1) }
             }
             .frame(height: Self.titleRow)
 

@@ -25,11 +25,11 @@ struct CalendarsRow: View {
                 Text("Calendars").font(.text).tracking(TypeTrack.text).foregroundStyle(Theme.fg)
                 Spacer(minLength: 0)
                 if let note = model.syncNote {
-                    if note == .behind { SFIcon(name: "exclamationmark.triangle", size: 10.5, color: Theme.fg2) }
+                    if note == .behind { PanelIcon(name: .warn, color: Theme.fg2) }
                     Text(note.text).font(.small).foregroundStyle(Theme.fg2)
                 } else if shown.count < all.count { Text("\(all.count - shown.count) hidden").font(.smallTab).foregroundStyle(Theme.fg3)
                 }
-                ChromeIcon(name: .down, size: 12, color: Theme.fg3).rotationEffect(.degrees(180))
+                PanelIcon(name: .down).rotationEffect(.degrees(180))
             }
             .padding(.horizontal, Space.s).frame(height: Dim.row)
             .background(RoundedRectangle(cornerRadius: Radius.row).fill(hot ? Theme.hoverRail : Color.clear))
@@ -56,7 +56,7 @@ struct CalendarsPopover: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(model.store.accounts) { a in
-                            Text(a.name).font(.textMedium).tracking(TypeTrack.text).foregroundStyle(Theme.fg3).lineLimit(1).truncationMode(.middle)
+                            Text(a.name).font(.textMedium).tracking(TypeTrack.text).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle)
                                 .padding(.horizontal, Space.s).frame(height: Dim.row)
                                 .padding(.top, a.id == model.store.accounts.first?.id ? 0 : Space.xs)
                             if let g = model.accountsBehind.first(where: { $0.accountID == a.id }) { AccountBehindRow(account: g) }
@@ -70,7 +70,7 @@ struct CalendarsPopover: View {
                 .frame(height: Self.listHeight(model.store.accounts, notes: model.accountsBehind.count))
                 .onChange(of: row) { _, r in if case .calendar(let id)? = r { proxy.scrollTo(id) } }
             }
-            if !model.store.accounts.isEmpty { Hairline().padding(.vertical, Self.padding) }
+            if !model.store.accounts.isEmpty { PopSep() }
             PopoverRow(current: row == .settings, action: { model.overlay = .settings }) {
                 Text("Settings").foregroundStyle(Theme.fg)
                 Spacer(minLength: 0)
@@ -127,7 +127,7 @@ private struct CalendarCheckRow: View {
             .frame(width: 14, height: 14)
             Text(cal.title).foregroundStyle(on ? Theme.fg : Theme.fg3).lineLimit(1)
             Spacer(minLength: 0)
-            if !cal.isWritable { SFIcon(name: "lock", size: 10, color: Theme.fg3).help("Read-only") }
+            if !cal.isWritable { PanelIcon(name: .lock).help("Read-only") }
         }
         .accessibilityLabel(cal.title).accessibilityAddTraits(on ? .isSelected : [])
         .help("\(on ? "Hide" : "Show") \(cal.title)")
@@ -144,9 +144,7 @@ private struct PopoverRow<C: View>: View {
         Button(action: action) {
             HStack(spacing: Space.s) { content }
                 .font(.text).tracking(TypeTrack.text)
-                .padding(.horizontal, Space.s).frame(height: Dim.row)
-                .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover || current ? Theme.hoverPop : .clear))
-                .contentShape(Rectangle())
+                .menuRow(hover || current)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

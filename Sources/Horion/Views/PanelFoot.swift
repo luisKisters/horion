@@ -15,16 +15,16 @@ struct PanelFoot: View {
         HStack(spacing: 8) {
             if model.panelFoot(e) == .send {
                 HButton(title: "Save without sending", kind: .ghost) { model.activatePanelStop(.saveQuiet) }
-                    .panelStop(.saveQuiet, radius: Radius.control, inset: 0)
+                    .panelStop(.saveQuiet, inset: -3)
                     .padding(.leading, -Space.m)
                 Spacer(minLength: 0)
                 HButton(title: isDraft || model.edits.unsent[e.id].map { !EditorRows.hasGuests($0.base) } == true ? "Send invite" : "Send update", kind: .primary, help: "\u{2318}\u{21A9}") { model.activatePanelStop(.save) }
-                    .panelStop(.save, radius: Radius.control)
+                    .panelStop(.save, inset: -3)
             } else {
                 HButton(title: "Discard", kind: .ghost, keys: offers ? [] : ["esc"]) { model.throwAwayDraft() }.padding(.leading, -Space.m)
                 Spacer(minLength: 0)
                 HButton(title: "Save", kind: .primary, keys: offers ? [] : ["\u{21A9}"]) { model.activatePanelStop(.save) }
-                    .panelStop(.save, radius: Radius.control)
+                    .panelStop(.save, inset: -3)
             }
         }
         .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 12)

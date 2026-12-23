@@ -1,12 +1,14 @@
 import SwiftUI
 import AppKit
+import HorionKit
 
-// The shared controls (design/design-system/components.md): icon buttons, key hints, buttons, the segmented control.
+// The shared controls (design/design-system/components.md): icon buttons, key hints, buttons, the segmented control, focus ring, cards and menu rows.
 
+/// An SF Symbol, for the two that are not in the app's own set (`PanelIcon`): the tick on a calendar's dot and the big calendar.
 struct SFIcon: View {
     let name: String
-    var size: CGFloat = 16
-    var color: Color = Theme.fg2
+    let size: CGFloat
+    let color: Color
     var weight: Font.Weight = .regular
     var body: some View {
         Image(systemName: name).font(.system(size: size, weight: weight)).foregroundStyle(color)
@@ -23,21 +25,21 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// An icon button: 28 pt square with a 16 pt glyph, or 22 with 14 (`small`, inside a row); hover is the fill of its surface.
-/// An SF Symbol at point size p is about 1.33 p tall, so the icon box of g points uses a symbol of 0.75 g.
+/// The one icon button: 28 pt square with a 16 pt glyph, or 22 with 14 (`small`, inside a row); hover is the fill of its surface.
 struct IconButton: View {
+    let icon: PanelIcon.Name
+    /// Its name for VoiceOver and the checks, and its tooltip with the key after two spaces ("Close  esc").
     let name: String
     var small = false
-    var color: Color = Theme.fg2
-    var help: String?
+    /// Off where the button shows its word itself (`iconTip`).
+    var tooltip = true
     let action: () -> Void
     @State private var hover = false
     @Environment(\.hoverWash) private var wash
     var body: some View {
-        let glyph = small ? Dim.iconGlyphSmall : Dim.iconGlyph, box = small ? Dim.iconButtonSmall : Dim.iconButton
+        let box = small ? Dim.iconButtonSmall : Dim.iconButton
         Button(action: action) {
-            SFIcon(name: name, size: glyph * 0.75, color: hover ? Theme.fg : color)
-                .frame(width: glyph, height: glyph)
+            PanelIcon(name: icon, size: small ? Dim.iconGlyphSmall : Dim.iconGlyph, color: hover ? Theme.fg : Theme.fg2)
                 .frame(width: box, height: box)
                 .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : Color.clear))
                 .contentShape(Rectangle())
@@ -45,33 +47,7 @@ struct IconButton: View {
         .buttonStyle(PressStyle())
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
-        .help(help ?? "")
-    }
-}
-
-/// The same icon button with one of the app's own stroke icons. `on` holds the hover look.
-struct ChromeIconButton: View {
-    let icon: ChromeIcon.Name
-    var small = false
-    var on = false
-    var rail = false
-    var help: String = ""
-    let action: () -> Void
-    @State private var hover = false
-    @Environment(\.hoverWash) private var wash
-    var body: some View {
-        let hot = hover || on
-        let glyph = small ? Dim.iconGlyphSmall : Dim.iconGlyph, box = small ? Dim.iconButtonSmall : Dim.iconButton
-        Button(action: action) {
-            ChromeIcon(name: icon, size: glyph, color: hot ? Theme.fg : Theme.fg2)
-                .frame(width: box, height: box)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hot ? (rail ? Theme.hoverRail : wash) : Color.clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-        .onHover { hover = $0 }
-        .animation(Motion.fast, value: hot)
-        .named(help)
+        .named(name, tooltip: tooltip)
     }
 }
 
@@ -109,10 +85,8 @@ struct Keycaps: View {
     let keys: [String]
     var onAct = false
     var ink: Color = Theme.onKey
-    /// Between alternatives (and around "or").
-    var spacing: CGFloat = 3
     var body: some View {
-        HStack(spacing: spacing) {
+        HStack(spacing: Space.xs) {
             ForEach(Array(Self.groups(keys).enumerated()), id: \.offset) { i, g in
                 if i > 0 { Text("or").font(.small).foregroundStyle(Theme.fg3) }
                 Keycap(text: g, onAct: onAct, ink: ink)
@@ -150,13 +124,12 @@ struct ButtonFace: ViewModifier {
     var hot = false
     var disabled = false
     var fullWidth = false
-    var height: CGFloat?
     @Environment(\.shade) private var shade
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.control)
         content
             .foregroundStyle(disabled ? Theme.fg4 : label)
-            .padding(.horizontal, Space.m).frame(maxWidth: fullWidth ? .infinity : nil).frame(height: height ?? (fullWidth ? Dim.field : Dim.button))
+            .padding(.horizontal, Space.m).frame(maxWidth: fullWidth ? .infinity : nil).frame(height: fullWidth ? Dim.field : Dim.button)
             .background {
                 let s = ShadeColors.of(shade), on = hot && !disabled
                 switch kind {
@@ -180,8 +153,8 @@ struct ButtonFace: ViewModifier {
 }
 
 extension View {
-    func buttonFace(_ kind: ButtonKind, hot: Bool = false, disabled: Bool = false, fullWidth: Bool = false, height: CGFloat? = nil) -> some View {
-        modifier(ButtonFace(kind: kind, hot: hot, disabled: disabled, fullWidth: fullWidth, height: height))
+    func buttonFace(_ kind: ButtonKind, hot: Bool = false, disabled: Bool = false, fullWidth: Bool = false) -> some View {
+        modifier(ButtonFace(kind: kind, hot: hot, disabled: disabled, fullWidth: fullWidth))
     }
 }
 
@@ -189,10 +162,12 @@ extension View {
 struct HButton: View {
     let title: String
     var kind = ButtonKind.secondary
-    var icon: String?
+    var mark: ButtonMark?
     var keys: [String] = []
     var fullWidth = false
     var disabled = false
+    /// The keyboard is on it.
+    var focused = false
     var help = ""
     let action: () -> Void
     @State private var hover = false
@@ -200,12 +175,17 @@ struct HButton: View {
     var body: some View {
         let filled = kind == .primary || kind == .danger
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 12)) }
+            HStack(spacing: Space.s) {
+                switch mark {
+                case .google?: GoogleMark()
+                case .call(let kind)?: CallLogo(kind: kind, size: Dim.iconGlyph, glyphColor: filled ? Theme.onKey : Theme.fg)
+                case nil: EmptyView()
+                }
                 Text(title).font(filled ? .textSemibold : .textMedium).tracking(TypeTrack.text)
                 if !keys.isEmpty { Keycaps(keys: keys, onAct: filled, ink: kind == .danger ? Theme.onDanger : Theme.onKey) }
             }
             .buttonFace(kind, hot: hover, disabled: disabled, fullWidth: fullWidth)
+            .focusRing(focused)
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .disabled(disabled)
@@ -215,12 +195,16 @@ struct HButton: View {
     }
 }
 
-/// A Primary `HButton`.
-struct PrimaryButton: View {
-    let title: String
-    var keys: [String] = []
+/// What a button shows before its words: a brand's own mark.
+enum ButtonMark { case google, call(CallLink.Kind) }
+
+/// Join over the whole width, in the open event and on the column's card.
+struct JoinButton: View {
+    let call: CallLink
     let action: () -> Void
-    var body: some View { HButton(title: title, kind: .primary, keys: keys, action: action) }
+    var body: some View {
+        HButton(title: call.kind == .other ? "Join call" : "Join \(call.name)", kind: .primary, mark: .call(call.kind), keys: ["\u{2318}", "J"], fullWidth: true, action: action)
+    }
 }
 
 /// The one segmented control (Day / Week / Month, Going?, every choice in Settings): a 28 pt track with 2 pt padding, no edge, and the
@@ -283,4 +267,34 @@ struct SegmentButton: View {
 struct Hairline: View {
     var color: Color = Theme.hair
     var body: some View { Rectangle().fill(color).frame(height: 1) }
+}
+
+// MARK: Surfaces and rows
+
+extension View {
+    /// The 2 pt focus ring, 1 pt outside the control it is on. `inset` 0 for a control with no room around it.
+    func focusRing(_ on: Bool, radius: CGFloat = Radius.control, inset: CGFloat = -3) -> some View {
+        overlay {
+            if on { RoundedRectangle(cornerRadius: radius - inset).strokeBorder(Theme.focus, lineWidth: 2).padding(inset).allowsHitTesting(false) }
+        }
+    }
+
+    /// Something raised that does not float: the column's cards, the search field.
+    func card(hot: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        return background(shape.fill(hot ? Theme.hoverPop : Theme.raised)).overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5)).shade(.raised)
+    }
+
+    /// Something that floats: menus, dialogs, toasts, notifications. Raised, radius 12, a 0.5 pt edge, the one shadow.
+    func surface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.surface)
+        return background(shape.fill(Theme.raised)).clipShape(shape).overlay(shape.strokeBorder(Theme.floatEdge, lineWidth: 0.5)).popShadow().shade(.raised)
+    }
+
+    /// A row of a menu: 28 high or more, its content 8 in, the highlight in the menu's inner radius.
+    func menuRow(_ on: Bool) -> some View {
+        padding(.horizontal, Space.s).frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Radius.inner).fill(on ? Theme.hoverPop : .clear))
+            .contentShape(Rectangle())
+    }
 }

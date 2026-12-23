@@ -103,7 +103,7 @@ extension AppModel {
     /// Where a new event goes: asked only when there is a choice.
     private var newEventCalendar: [SettingsRowData] {
         _ = storeVersion
-        let all = store.accounts.flatMap { a in a.calendars.filter(\.isWritable).map { (id: $0.id, title: $0.title, account: AccountName.display(a.name)) } }
+        let all = store.accounts.flatMap { a in a.calendars.filter(\.isWritable).map { (id: $0.id, title: $0.title, account: a.name) } }
         guard all.count > 1 else { return [] }
         let titles = all.map { c in all.filter { $0.title == c.title }.count > 1 ? "\(c.title) (\(c.account))" : c.title }
         return [SettingsRowData(title: "New events go to", controls: [SettingsControl(id: "newcal", opens: true, kind: .choice(titles, all.firstIndex { $0.id == newEventCalendarID }) { [weak self] in

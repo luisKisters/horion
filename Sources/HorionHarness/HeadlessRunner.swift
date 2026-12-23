@@ -41,7 +41,7 @@ enum HeadlessRunner {
         UserDefaults.standard.setVolatileDomain(args, forName: UserDefaults.argumentDomain)
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        app.applicationIconImage = NSImage(contentsOfFile: "design/icon/icon-512.png")
+        app.applicationIconImage = NSImage(contentsOfFile: "design/icon/AppIcon.icns")
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let code: Int32
@@ -58,16 +58,18 @@ enum HeadlessRunner {
     static func makeModel(_ o: HarnessOptions, dense: Bool = false) -> AppModel {
         let demo = DemoStore(dense: dense, around: o.snapshot != nil, fixture: o.app.fixture)
         // the accounts snapshot: the demo store behind a CompositeStore, so a demo Google account can join it
-        let google = o.snapshot.map { SnapshotServices.googleStates.contains($0.replacingOccurrences(of: "~paper", with: "")) } == true
+        let google = o.snapshot.map { SnapshotServices.googleStates.contains($0.components(separatedBy: "~")[0]) } == true
         return AppModel(store: google ? CompositeStore(base: o.app.onboarding ? DemoStore(authorization: .notDetermined) : demo) : demo, options: o.app, persist: false)
     }
 
     static func runSnapshot(_ requested: String, _ o: HarnessOptions) -> Int32 {
         Motion.forcedInstant = true
         // any window state in Paper: "<state>~paper" (v4-calendar~paper, v4-settings~paper)
-        let forcePaper = requested.hasSuffix("~paper")
-        let state = forcePaper ? String(requested.dropLast(6)) : requested
+        // "~12h": the 12-hour clock. "~contrast": "Increase contrast" of macOS. They can be joined: "v11-week~paper~12h".
+        let parts = requested.components(separatedBy: "~"), state = parts[0], forcePaper = parts.contains("paper")
+        InkRGB.strongContrast = parts.contains("contrast")
         let model = state == "empty-access" ? AppModel(store: DemoStore(authorization: .notDetermined), options: o.app, persist: false) : makeModel(o)
+        if parts.contains("12h") { model.use24h = false }
         guard let out = o.out else { print("--snapshot needs --out"); return 2 }
         KeyRouter.shared.install(model: model)
         if let code = SnapshotMenuBar.run(state, model, o, out: out) { return code }

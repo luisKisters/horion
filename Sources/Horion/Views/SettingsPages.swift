@@ -17,7 +17,7 @@ struct SettingsSheet: View {
                     HStack {
                         Text("Settings").font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg)
                         Spacer()
-                        IconButton(name: "xmark", help: "Close  esc") { model.closeOverlay() }
+                        IconButton(icon: .x, name: "Close  esc") { model.closeOverlay() }
                     }
                 }
                 .padding(.leading, Space.xl).padding(.trailing, Space.l).padding(.vertical, Space.l)
@@ -52,7 +52,7 @@ private struct SettingsGroup: View {
     let group: SettingsGroupData
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            if let t = group.title { Text(t).font(.label).foregroundStyle(Theme.fg2).padding(.horizontal, Space.m) }
+            if let t = group.title { Text(t).font(.label).foregroundStyle(Theme.fg2).lineLimit(1).truncationMode(.middle).padding(.horizontal, Space.m) }
             VStack(spacing: 0) { ForEach(group.rows) { SettingsRow(row: $0) } }
                 .padding(.vertical, Space.xs)
                 .background(RoundedRectangle(cornerRadius: Radius.card).fill(Theme.groupFill))
@@ -93,7 +93,7 @@ private struct SettingsControlView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(on.map { titles[$0] } ?? "").lineLimit(1).truncationMode(.tail).frame(maxWidth: 220)
-                        ChromeIcon(name: .down, size: 12)
+                        PanelIcon(name: .down)
                     }
                     .buttonFace(.secondary)
                 }
@@ -106,9 +106,7 @@ private struct SettingsControlView: View {
         }
         .fixedSize().accessibilityHint(name)
         .disabled(!control.enabled).opacity(control.enabled ? 1 : 0.4)
-        .overlay {
-            if focused, !isToggle { RoundedRectangle(cornerRadius: Radius.control + 3).strokeBorder(Theme.focus, lineWidth: 2).padding(-3).allowsHitTesting(false) }
-        }
+        .focusRing(focused && !isToggle)
         .id(control.id)
     }
     private var isToggle: Bool { if case .toggle = control.kind { true } else { false } }

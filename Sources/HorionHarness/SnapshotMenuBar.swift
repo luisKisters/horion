@@ -26,7 +26,7 @@ enum SnapshotMenuBar {
         let f = m.fmt
         let clock = "\(f.weekdayShort(m.now)) \(m.math.day(m.now)) \(f.monthShort(m.now))  \(f.time(m.now))"
         let view = MenuBarScreenPreview(menu: menu, display: m.settings.menuBarDisplay, clock: clock, backdrop: backdrop,
-                                        highlight: highlight, submenu: state == "menubar-rowmenu" ? menu.rows.first.map { m.menuBarSubmenu(for: $0.event) } : nil)
+                                        use24h: m.use24h, highlight: highlight, submenu: state == "menubar-rowmenu" ? menu.rows.first.map { m.menuBarSubmenu(for: $0.event) } : nil)
         let w = OffscreenWindow(view, size: CGSize(width: 1440, height: 900), chrome: false)
         w.settle(6)
         let ok = w.writePNG(to: out, scale: o.scale)
