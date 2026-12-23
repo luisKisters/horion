@@ -9,9 +9,10 @@ public enum GoogleMapping {
 
     // MARK: Read
 
-    /// Nil for a cancelled event (incremental syncs report deletions that way) and for one without a start.
+    /// Nil for a cancelled event (incremental syncs report deletions that way), for one without a start, and for a working location
+    /// ("Home", "Office" on each day: Google shows it as a mark, not as an event).
     public static func event(_ g: GEvent, id: String, calendarID: String, defaultReminders: [Int] = [], zone: TimeZone, seriesPrefix: String = "") -> CalendarEvent? {
-        guard g.status != "cancelled", let s = g.start, let e = g.end else { return nil }
+        guard g.status != "cancelled", g.eventType != "workingLocation", let s = g.start, let e = g.end else { return nil }
         let allDay = s.date != nil
         guard let start = date(s, zone: zone), let end = date(e, zone: zone) else { return nil }
         // rooms and other resources are not guests (the store keeps their raw entries and sends them back on a guest-list PATCH)

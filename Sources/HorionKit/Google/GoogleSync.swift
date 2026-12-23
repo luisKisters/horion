@@ -24,6 +24,8 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     /// The token the running round started with (incremental pages all send it).
     private var roundToken: String?
     public private(set) var fullSyncs = 0
+    /// When the last full sync ended. Nil: before Horion kept it.
+    public var fullAt: Date?
 
     public init(syncToken: String? = nil) { self.syncToken = syncToken }
 
@@ -56,10 +58,17 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
         return true
     }
 
-    /// 410 Gone: the sync token expired. Everything is dropped; the next request is a full sync.
-    public mutating func gone() {
-        syncToken = nil; roundToken = nil; pageToken = nil; pending = nil
-        items = [:]
+    /// The next request is a full sync (410 Gone: the sync token expired). What is kept stays until its last page arrived.
+    public mutating func restart() { syncToken = nil; roundToken = nil; pageToken = nil; pending = nil }
+
+    /// Our writes since the round began win over what it read. Nil: deleted.
+    public func applying(_ writes: [(gid: String, event: GEvent?)]) -> GoogleCalendarSync {
+        var s = self
+        for w in writes { if let g = w.event { s.upsert(g) } else { s.remove(w.gid) } }
+        // our insert of a series answered with its main event; now that the round brought its occurrences, they replace it
+        let expanded = Set(s.items.values.compactMap(\.recurringEventId))
+        for (gid, g) in s.items where g.recurrence != nil && g.recurringEventId == nil && expanded.contains(gid) { s.remove(gid) }
+        return s
     }
 
     /// Our own write, applied at once (the next incremental round confirms it).

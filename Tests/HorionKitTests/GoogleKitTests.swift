@@ -307,8 +307,8 @@ struct GoogleSyncTests {
         _ = s.nextRequest(); s.apply(try googleFixture("events-page1", as: GEventsPage.self))
         _ = s.nextRequest(); s.apply(try googleFixture("events-page2", as: GEventsPage.self))
         _ = s.nextRequest()
-        s.gone()
-        #expect(s.syncToken == nil && s.items.isEmpty && !s.isRunning)
+        s.restart()
+        #expect(s.syncToken == nil && s.items.count == 4 && !s.isRunning, "what is kept stays until the full sync is done")
         let r = s.nextRequest()
         #expect(r.isFull && r.pageToken == nil && s.fullSyncs == 2)
     }
