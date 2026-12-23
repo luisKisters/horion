@@ -34,7 +34,7 @@ extension AppModel {
         createEvent(start: s, end: s.addingTimeInterval(Double(dur) * 60))
     }
 
-    /// Write-through edit from the inspector. Not undoable (text editing has its own undo).
+    /// Write-through edit from the inspector. A new time or calendar can be undone (text editing has its own undo).
     func updateSelected(span: EditSpan = .this, _ change: (inout CalendarEvent) -> Void) {
         // without the Repeat menu's held steps: they are written only when the menu closes (Esc drops them)
         guard let id = selectedEventID, var e = eventWithoutHeldRule(id), isWritable(e) else { return }
@@ -50,14 +50,14 @@ extension AppModel {
             return
         }
         if holdUnsent(before: before, after: e) { return }
-        if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: nil, notify: nil) { return }
+        if !textOnly && e.calendarID == before.calendarID && askSpan(base: before, edited: e, old: before, notify: nil) { return }
         if store.coalescesTextEdits && textOnly {
             edits.type(e, span: span) { [weak self] in self?.flushPendingEdit() }
             patchLayout(e)
             return
         }
         flushPendingEdit()
-        commit(e, span: span, old: nil)
+        commit(e, span: span, old: textOnly ? nil : before)
     }
 
     /// Writes a coalesced text edit to the store now (called by the debounce timer, before selection changes, undo, delete and quit).
@@ -69,11 +69,41 @@ extension AppModel {
     /// A failed save reads the events again, so the grid shows what is stored and not text that only looks saved.
     func commit(_ e: CalendarEvent, span: EditSpan, old: CalendarEvent?) {
         do {
+            isWriting = true; defer { isWriting = false }
             let saved = try edits.update(e, span: span, old: old)
             wrote(saved)
             if let old { showToast(undoToastText(old: old, new: saved), undo: true) }
-            selectedEventID = saved.id
+            keepOpen(saved, for: e)
         } catch { showToast((error as? LocalizedError)?.errorDescription ?? "Could not save event"); storeChanged() }
+    }
+
+    /// After a write the changed event is the open one. `saved` is what the store returned: for a whole series that can be its first
+    /// event, and a store may give new ids; then the occurrence where `e` is.
+    func keepOpen(_ saved: CalendarEvent, for e: CalendarEvent) {
+        let open = math.isSameDay(saved.start, e.start) ? saved : occurrence(like: e) ?? saved
+        opened = open
+        selectedEventID = open.id
+    }
+
+    /// The occurrence of a series that has another id now: at the same time, else (its series moved) on the same day.
+    private func occurrence(like e: CalendarEvent) -> CalendarEvent? {
+        let day = math.startOfDay(e.start)
+        let there = index.events(in: DateInterval(start: day, end: math.addDays(day, 1))).filter { $0.calendarID == e.calendarID }
+        return there.first { $0.start == e.start && $0.title == e.title } ?? there.first { $0.seriesID != nil && $0.seriesID == e.seriesID }
+    }
+
+    /// The events were read again: the open event is the one the store has now. Gone (deleted on another device): it closes.
+    func followOpenEvent() {
+        guard !isWriting, let id = selectedEventID, edits.edited(id) == nil else { return }
+        if let e = index.event(id: id) { opened = e; return }
+        guard let e = opened, e.id == id else { return }      // not read yet
+        // outside the loaded days, such as a search result: the store is asked
+        let there = store.events(in: DateInterval(start: e.start, end: max(e.end, e.start.addingTimeInterval(1)))).first { $0.id == id }
+        // moved elsewhere: this Mac's calendars name an event by its start
+        let shown = DateInterval(start: visibleDays[0], end: math.addDays(visibleDays[visibleDays.count - 1], 1))
+        let next = there ?? (e.isRecurring ? occurrence(like: e) : e.externalID.flatMap { x in index.events(in: shown).first { $0.externalID == x && $0.calendarID == e.calendarID } })
+        opened = next
+        if next?.id != id { selectedEventID = next?.id }
     }
 
     func requestDeleteSelected() {
@@ -105,7 +135,7 @@ extension AppModel {
         defer { wrote(back) }
         if case .discarded(let e) = change {
             settleDraft()
-            guard draft == nil else { return }
+            guard draft == nil else { edits.undoStack.push(change); return }
             if !visibleDays.contains(where: { math.isSameDay($0, e.start) }) { go(to: e.start) }
             deselect()
             restoreDraft(e, was: e.id)
@@ -170,14 +200,19 @@ extension AppModel {
         if selectedEventID == d.id { selectedEventID = nil }
     }
 
-    /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, unless another
-    /// draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
+    /// The store refused a new event after its draft was closed (Google answers later): it comes back as the draft, or with undo when
+    /// another draft is open now. It opens when nothing else is open; else it waits as a block in the grid. The error toast says what happened.
     /// `tempID`: the id the saved event had until it was refused; text typed into it in the last 0.6 s comes along.
     func restoreDraft(_ e: CalendarEvent, was tempID: String) {
         // a copy's guests were held, not saved: the draft comes back without them, because a draft invites its guests when it is saved
         let held = edits.unsent.removeValue(forKey: tempID).map { u in var x = u.edited; x.attendees = u.base.attendees; return x }
-        guard draft == nil else { return }
         var d = (edits.pendingEdit?.event.id == tempID ? edits.takePending()?.event : nil) ?? held ?? e; d.id = e.id
+        // another new event is being written: undo brings this one back
+        guard draft == nil else {
+            edits.undoStack.push(.discarded(d))
+            after(0) { [weak self] in self?.showToast("\u{201C}\(d.title)\u{201D} was not saved. Undo opens it again", undo: true) }   // after the store's error
+            return
+        }
         if d.conferencing == GoogleMapping.newMeetLink { d.conferencing = ""; edits.newMeet.insert(d.id) }
         edits.draft = d
         if column == .agenda || selectedEventID == tempID { select(eventID: d.id) }
@@ -186,6 +221,7 @@ extension AppModel {
 
     /// ⌘Q: the last typed text and a draft with a title are saved, as clicking away would. False: the draft could not be saved.
     func prepareForQuit() -> Bool {
+        commitFields()
         flushPendingEdit()
         // one with guests was asked about before (`HorionApp`): still here, its save failed
         if draft.map(mailsGuests) != true { settleDraft() }
@@ -200,7 +236,7 @@ extension AppModel {
     /// colour, calendar, reply) are written at once, under the held change. Returns false when the change is not held.
     func holdUnsent(before: CalendarEvent, after e: CalendarEvent) -> Bool {
         let held = edits.unsent[e.id]
-        guard held != nil || (buffersUpdates(e) && EditorRows.sharedChanged(before, e)) else { return false }
+        guard held != nil || ((buffersUpdates(before) || buffersUpdates(e)) && EditorRows.sharedChanged(before, e)) else { return false }
         let base = held?.base ?? before
         let mine = EditorRows.personal(of: e, onto: base)
         // while a send is on the way, even an edit back to the base stays held: it must win over what was sent
@@ -303,7 +339,12 @@ extension AppModel {
             commit(r.edited, span: .this, old: r.old)
         } else {
             // undo moves one occurrence back: not offered for a change to several
-            do { try edits.update(r.edited, span: span); storeChanged(); selectedEventID = id } catch { showToast("Could not save event"); storeChanged() }
+            do {
+                isWriting = true; defer { isWriting = false }
+                let saved = try edits.update(r.edited, span: span)
+                storeChanged(near: r.edited)
+                keepOpen(saved, for: r.edited)
+            } catch { showToast("Could not save event"); storeChanged() }
         }
     }
 }

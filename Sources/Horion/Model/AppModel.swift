@@ -94,11 +94,7 @@ final class AppModel {
     /// Everything edited and not in the store yet, undo, and every write to the store.
     let edits: EditSession
     var draft: CalendarEvent? { edits.draft }
-    /// Setting nil settles the draft (kept with a title, dropped without).
-    var draftEventID: String? {
-        get { draft?.id }
-        set { if newValue == nil { settleDraft() } }
-    }
+    var draftEventID: String? { draft?.id }
     var gridState = GridState()
     var chromeState = ChromeState()
     var panelState = PanelState()
@@ -132,8 +128,10 @@ final class AppModel {
     private(set) var dayCount = 7
     /// Every loaded event. Views and keys read events here (or with `shownEvents`), never from the store.
     let index: EventIndex
-    /// An event opened from outside the loaded days, or dragged far from them.
+    /// The open event as it was last read: it may be outside the loaded days (a search result, a far drag), or get another id.
     @ObservationIgnored var opened: CalendarEvent?
+    /// Our own write is running: `keepOpen` says which event stays open.
+    @ObservationIgnored var isWriting = false
     private(set) var reloadCount = 0
     private(set) var authState: StoreAuthorization = .authorized
 
@@ -251,6 +249,7 @@ final class AppModel {
     /// The loaded events changed: everything drawn from them again.
     private func eventsChanged() {
         storeVersion += 1
+        followOpenEvent()
         reload()
         refreshUpcoming()
         if !searchText.isEmpty { runSearch() }

@@ -28,6 +28,7 @@ struct PanelPickerTests {
     @Test func timeSlots() {
         #expect(TimeSlots.starts.count == 96 && TimeSlots.starts.first == 0 && TimeSlots.starts.last == 1425)
         #expect(TimeSlots.ends(after: 570).first == 585 && TimeSlots.ends(after: 570).last == 1440)
+        #expect(TimeSlots.ends(after: 22 * 60).last == 34 * 60, "an evening: 12 hours on, into the morning")
         #expect(TimeSlots.ends(after: 575).first == 585, "an odd start: the end list starts at the next step")
         #expect(TimeSlots.slot(for: 622, in: TimeSlots.starts) == 615)
         #expect(TimeSlots.move(615, by: -1, in: TimeSlots.starts) == 600)

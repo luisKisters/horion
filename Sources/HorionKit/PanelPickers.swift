@@ -7,10 +7,10 @@ public enum TimeSlots {
     /// 00:00 ... 23:45.
     public static let starts: [Int] = Array(stride(from: 0, to: 1440, by: step))
 
-    /// The step after the start ... 24:00 (the event stays inside its day).
+    /// The step after the start ... 24:00, or 12 hours on for an evening: over 1440 is the next morning.
     public static func ends(after start: Int) -> [Int] {
         let first = (max(0, start) / step + 1) * step
-        return first > 1440 ? [] : Array(stride(from: first, through: 1440, by: step))
+        return Array(stride(from: first, through: max(1440, first - step + 12 * 60), by: step))
     }
 
     /// The row the list shows for a time: the last step at or before it (the first row for a time before them all).
