@@ -413,7 +413,6 @@ final class GoogleStore: CalendarStore {
         } else {
             // the whole series: the main event, with the time shifted by as much as this occurrence moved
             let master = syncs[cal]?.items[ref.gid]?.recurringEventId ?? ref.gid
-            let shift = event.start.timeIntervalSince(old.start), length = event.end.timeIntervalSince(event.start)
             let timesChanged = body.start != nil
             body.start = nil; body.end = nil
             let patch = body
@@ -423,9 +422,10 @@ final class GoogleStore: CalendarStore {
                     let m = try await api.get(calendarID: cal, eventID: master)
                     p = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: p)
                     if timesChanged, let s = m.start.flatMap({ GoogleMapping.date($0, zone: zone) }) {
-                        let ns = s.addingTimeInterval(shift), tz = TimeZone(identifier: m.start?.timeZone ?? "") ?? zone
-                        p.start = GDateTime(dateTime: RFC3339.string(ns, zone: tz), timeZone: tz.identifier)
-                        p.end = GDateTime(dateTime: RFC3339.string(ns.addingTimeInterval(length), zone: tz), timeZone: tz.identifier)
+                        var first = event
+                        (first.start, first.end) = SeriesShift.first(s, allDay: m.start?.date != nil, old: old, new: event, math: CalendarMath(timeZone: zone))
+                        if m.start?.dateTime != nil, let tz = m.start?.timeZone { first.timeZoneID = tz }
+                        (p.start, p.end) = GoogleMapping.times(first, zone: zone)
                     }
                 }
                 return try await api.patch(calendarID: cal, eventID: master, p, notify: notify, conference: meet)

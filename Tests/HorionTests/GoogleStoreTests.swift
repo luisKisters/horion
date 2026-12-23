@@ -666,6 +666,20 @@ extension GoogleStoreTests {
         return (s, http)
     }
 
+    /// HORION-78: a whole series dragged into the all-day row is written as days, and the time it had is cleared.
+    @Test func aSeriesThatBecomesAllDayIsSentAsDays() async throws {
+        let (s, http) = await seriesStore()
+        var e = try #require(event(s, "yoga_2"))
+        let m = CalendarMath(timeZone: zone)
+        e.isAllDay = true; e.start = m.addDays(m.startOfDay(e.start), 1); e.end = m.addDays(e.start, 1)
+        try s.update(e, span: .all, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { $0.method == "PATCH" && $0.path.hasSuffix("/events/yoga") })
+        let start = try #require(p.json?["start"] as? [String: Any]), end = try #require(p.json?["end"] as? [String: Any])
+        #expect(start["date"] as? String == "2026-10-02" && end["date"] as? String == "2026-10-03")
+        #expect(start["dateTime"] is NSNull && end["dateTime"] is NSNull)
+    }
+
     @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {
         let m = makeModelV4Composite()
         let g = try await m.connectDemoGoogleAndWait()

@@ -6,7 +6,7 @@ import HorionKit
 /// through to this for names it does not know.
 @MainActor
 enum SnapshotGrid {
-    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "month-more", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed", "scrolled", "month-scrolled", "month-drag"]
+    static let states = ["v11-week", "v11-week-paper", "calendars", "v11-right-hidden", "month", "month-more", "day", "light-week", "month-light", "create-drag", "week-numbers", "week-zoomed", "scrolled", "month-scrolled", "month-drag", "three-days", "nine-days", "all-day-pull"]
     /// States drawn in Paper: `HeadlessRunner` switches the window to light for them.
     static let paper: Set<String> = ["light-week", "month-light", "v11-week-paper"]
 
@@ -48,6 +48,16 @@ enum SnapshotGrid {
                 m.monthDragged(CGPoint(x: day.width * 3.5, y: day.height * 1.5), option: false)
             }
         case "week-zoomed": m.settings.hourHeight = 96; SnapshotV4.scroll(m, to: 12 * 96)
+        case "three-days": m.showDays(3); SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        case "nine-days": m.showDays(9); SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
+        // The all-day event of Wednesday, its end held on Thursday.
+        case "all-day-pull":
+            let w = m.gridGeometry.dayWidth
+            if let p = m.layout.allDay.placements.first(where: { $0.firstDay == 2 }) {
+                m.laneDragBegan(id: p.id, at: CGPoint(x: 2.85 * w, y: -20), edge: .bottom)
+                m.gridMouseDragged(CGPoint(x: 3.4 * w, y: -20))
+            }
+            SnapshotV4.scroll(m, to: SnapshotV4.defaultScroll)
         default: return false
         }
         return true

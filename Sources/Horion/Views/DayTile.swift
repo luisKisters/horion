@@ -58,7 +58,7 @@ struct DayTile: View {
         let today = math.isSameDay(day, model.now), loaded = model.index.isLoaded(day)
         ZStack(alignment: .topLeading) {
             DayPicture(events: drawn.events, generation: model.dragPreview == nil ? laid.generation : -1, styles: drawn.events.map(style), g: g, dark: dark,
-                       fmt: model.fmt, today: today, firstOfMonth: math.day(day) == 1).equatable()
+                       fmt: model.fmt, today: model.isTinted(day), firstOfMonth: math.day(day) == 1).equatable()
                 // A day that is still being read comes in softly.
                 .opacity(loaded ? 1 : 0).animation(Motion.fast, value: loaded)
                 .eventElements(drawn.events.map { ($0.id, $0.event, g.rect(for: $0)) }, fmt: model.fmt, selected: model.selectedEventID) { model.select(eventID: $0) }

@@ -2,14 +2,16 @@ import SwiftUI
 import AppKit
 import HorionKit
 
-/// Inline day header ("Tue 3"), one Canvas (mockup-v11 `.dh`): 32 pt, the weekday 8 pt into the column, 6 pt before the date.
+/// Inline day header ("Tue 3"), one Canvas (mockup-v11 `.dh`): 32 pt, the weekday in line with the titles under it, 6 pt before the date.
 /// Weekdays are 12 / 500 fg3 (400 in Paper), dates 12 / 500 fg1 (fg2 before today); today's weekday is fg1 and its date sits on
 /// an fg1 pill (bg text, 600, 18 pt high, at least 20 wide). Hover only brightens the text. A click starts an all-day event on that
 /// day (mockup-v19 round 3).
 struct DayHeaderView: View {
     static let height: CGFloat = Dim.dayHeaderHeight
-    /// `.dh .c { padding-left: 8px; gap: 6px }`.
-    static let textInset: CGFloat = 8
+    /// The weekday starts where the titles of the events under it start.
+    static func textInset(column w: CGFloat) -> CGFloat {
+        AllDayView.left + EventPainter.textInset(width: w - AllDayView.left - GridGeometry.gapRight - CGFloat(GridGeometry.createStrip(Double(w - 1))))
+    }
     static let gap: CGFloat = 6
     /// Today's date pill: 18 high, the numeral plus 5 either side, at least 20 wide, centred in the header.
     static func todayPill(x: CGFloat, numeralWidth: CGFloat, height: CGFloat) -> CGRect {
@@ -67,8 +69,8 @@ private struct DayHeaderCell: View {
             let ink = EventPainter.Ink.of(dark)
             ctx.withCGContext { cg in
                 // The today column's tint and the line at the start of a month run through from the header to the last hour.
-                DayTile.ground(cg, size: size, today: today, firstOfMonth: first, ink: ink)
-                let x = DayHeaderView.textInset
+                DayTile.ground(cg, size: size, today: model.isTinted(d), firstOfMonth: first, ink: ink)
+                let x = DayHeaderView.textInset(column: size.width)
                 let weekday = fmt.weekdayShort(d)
                 var nx = x
                 // A narrow column has no room for weekday, month and date: the first then reads "Oct 1".

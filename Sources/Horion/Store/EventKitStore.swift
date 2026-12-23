@@ -272,9 +272,7 @@ final class EventKitStore: CalendarStore {
         guard let ek = ekEvent(event.id) else { throw EventGone() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             var shifted = event
-            let delta = event.start.timeIntervalSince(ek.startDate)
-            shifted.start = master.startDate.addingTimeInterval(delta)
-            shifted.end = shifted.start.addingTimeInterval(event.end.timeIntervalSince(event.start))
+            (shifted.start, shifted.end) = SeriesShift.first(master.startDate, allDay: master.isAllDay, old: convert(ek), new: event, math: math)
             apply(shifted, to: master)
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             return convert(master)

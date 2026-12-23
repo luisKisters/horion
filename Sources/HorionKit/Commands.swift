@@ -3,8 +3,12 @@ import Foundation
 /// The command menu's commands (design/mockup-v4 `cmdHTML`, which keeps the v3 `COMMANDS`).
 public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
-    case viewDay, viewWeek, viewMonth, toggleRightColumn, switchAppearance, toggleWeekends
+    case viewDay, viewWeek, viewMonth, days2, days3, days4, days5, days6, days7, days8, days9
+    case toggleRightColumn, switchAppearance, toggleWeekends
     case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts
+
+    /// The number of days of "Show 3 days"; 0 for every other command.
+    public var days: Int { rawValue.hasPrefix("days") ? Int(rawValue.dropFirst(4)) ?? 0 : 0 }
 }
 
 public struct Command: Identifiable, Equatable, Sendable {
@@ -18,6 +22,8 @@ public struct Command: Identifiable, Equatable, Sendable {
     public var more: Bool
     /// Only listed while an event is selected.
     public var needsSelection: Bool
+    /// Only found by typing: the open menu lists "Show 3 days", not all eight.
+    public var hidden: Bool { id.days != 0 && id != .days3 }
     public init(_ id: CommandID, _ title: String, group: String, keys: [String] = [], more: Bool = false, needsSelection: Bool = false) {
         self.id = id; self.title = title; self.group = group; self.keys = keys; self.more = more; self.needsSelection = needsSelection
     }
@@ -33,6 +39,7 @@ public enum CommandRegistry {
         Command(.viewDay, "Day view", group: "View", keys: ["D"]),
         Command(.viewWeek, "Week view", group: "View", keys: ["W"]),
         Command(.viewMonth, "Month view", group: "View", keys: ["M"]),
+    ] + CommandID.allCases.filter { $0.days > 0 }.map { Command($0, "Show \($0.days) days", group: "View", keys: ["\($0.days)"]) } + [
         Command(.toggleRightColumn, "Show or hide the column", group: "View", keys: ["\u{2318}", "B"]),
         Command(.switchAppearance, "Switch between Dark and Light", group: "View"),
         Command(.toggleWeekends, "Show or hide weekends", group: "View"),
@@ -53,7 +60,7 @@ public enum CommandRegistry {
     public static func matching(_ query: String, hasSelection: Bool) -> [Command] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let pool = all.filter { !$0.needsSelection || hasSelection }
-        guard !q.isEmpty else { return pool }
+        guard !q.isEmpty else { return pool.filter { !$0.hidden } }
         return pool.compactMap { c in FuzzyMatcher.rank(q, in: c.title + " " + c.group).map { (c, $0) } }
             .sorted { $0.1 > $1.1 }.map(\.0)
     }

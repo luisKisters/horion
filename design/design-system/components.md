@@ -8,6 +8,13 @@ Sizes are in points, colours are the tokens of `foundations.md`.
 - A new event is a dashed outline on a light wash.
 - An all-day chip is the same block, 22 high, on one line.
 
+## All-day row, number of days
+- A chip starts and ends where the blocks below it do. Both ends can be pulled (6 wide, the pointer shows it); at least one day stays.
+- Dropped into the hours an all-day event is as long as it was before it was all day, else as long as a new event. Dropped into the row a timed event is all day.
+- Keys 2 to 9 start with the open event, else the day under the cursor, else today when it is on screen, else the first day on screen. W goes back to the week.
+- A day is at least 80 wide: a narrower window shows fewer days than chosen, and all of them again when there is room. The week is always whole.
+- With one day on screen today has no tint.
+
 ## Buttons (`HButton`, `.buttonFace`)
 | Kind | Look | Use |
 |--|--|--|

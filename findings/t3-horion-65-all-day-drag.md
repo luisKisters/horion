@@ -1,0 +1,15 @@
+- 2026-12-23 | review | medium | all-day row | With weekends hidden, touching the end of an event that ends on Sunday made it end on Friday | fixed: yes; test `anEndOnAHiddenWeekendStaysWhenItIsOnlyTouched`
+- 2026-12-23 | review | high | Google sync | "All events" of a series that becomes all day was written with a time: every day from 00:00 to 24:00 | fixed: yes; test `aSeriesThatBecomesAllDayIsSentAsDays`
+- 2026-12-23 | review | medium | Google sync | A change from all day to a time (or back) did not clear the other field at Google. The documentation does not say if that is needed | fixed: yes, the unused field is sent as null; not tried on a real account
+- 2026-12-23 | review | medium | Google sync, macOS calendars | "All events" moved a series by seconds: an hour off, or on another day, when the clocks changed in between | fixed: yes, by days and time of day; test in `AllDaySpanTests`
+- 2026-12-23 | review | medium | number of days | In a window that got a little wider the open event left the screen, and the first place was forgotten | fixed: yes; test `aNarrowWindowShowsFewerAndGivesThemBack`
+- 2026-12-23 | review | high | time grid | With an unsaved event with guests open, the drag of another event went on behind the question and was saved (found by HORION-81) | fixed: yes; test `aDragOfAnotherEventWaitsForTheQuestion`
+- 2026-12-23 | review | medium | time grid | An event held at the edge for more than about 90 days was lost when it was dropped (found by HORION-81) | fixed: yes; test `anEventHeldAtTheEdgeForMonthsIsNotLost`
+- 2026-12-23 | review | low | event panel | While an event was dragged the panel showed its old date, in week and month (found by HORION-81) | fixed: yes, it follows the drag; test `theHeldEventIsWhatTheDropSaves`
+- 2026-12-23 | review | low | toast | An event over midnight said the day it ends, not the time | fixed: yes
+- 2026-12-23 | review | medium | repeating events | A weekly event moved to another weekday with "All events" keeps the old weekday in its rule | fixed: no: its own ticket HORION-82
+- 2026-12-23 | review | low | demo data | A timed series made all day keeps its time of day in the demo | fixed: yes, in HORION-81
+- 2026-12-23 | review | low | week view | All-day chips started 1 pt left of the blocks and ended 2 pt earlier; weekdays started 3 pt left of the titles (from HORION-69) | fixed: yes
+- 2026-12-23 | review | low | day view | The tint of today covered the whole sheet (from HORION-69) | fixed: yes
+- 2026-12-23 | review | low | week view | "all-day" at the hours, "all day" everywhere else (from HORION-69) | fixed: yes
+- 2026-12-23 | review | low | week view | A time in the gutter could half cover the time now while an event is drawn (from HORION-69) | fixed: yes, the time now steps aside

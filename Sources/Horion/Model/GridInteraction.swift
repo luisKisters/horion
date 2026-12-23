@@ -58,6 +58,8 @@ struct GridPress {
     var clickCount: Int
     /// This press dismissed a selection or draft, so it cannot be the second click of a double-click.
     var dismissed = false
+    /// Taken in the all-day lane: `.top` is then its first day, `.bottom` its last.
+    var lane = false
 }
 
 extension NSEvent {
@@ -78,6 +80,8 @@ extension AppModel {
         /// Over the all-day lane: the event becomes (or stays) an all-day event there. `grabbed` is the day it was taken by.
         var allDay = false
         var grabbed: Date?
+        /// The end of an all-day event that is being pulled.
+        var edge: GridHit.Edge?
     }
 
     func hitTest(_ p: CGPoint) -> GridHit? {
@@ -136,9 +140,14 @@ extension AppModel {
         guard var pr = press else { return }
         if !pr.dragging {
             guard hypot(p.x - pr.origin.x, p.y - pr.origin.y) >= 4 else { return }
+            if case .event(let id, _, _, _, _) = pr.hit, let e = event(id: id), isWritable(e) {
+                if selectedEventID != id { select(eventID: id) }
+                // Another event with guests was left unsaved: it asks first, and nothing moves behind the question.
+                guard overlay == nil else { endDrag(); return }
+                opened = e
+            }
             pr.dragging = true
             press = pr
-            if case .event(let id, _, _, _, _) = pr.hit, let e = event(id: id), isWritable(e), selectedEventID != id { select(eventID: id) }
         }
         let g = gridGeometry
         gridState.pointer.dragPoint = p
@@ -155,7 +164,12 @@ extension AppModel {
             gridState.pointer.minute = cur < t0 ? a : b
         case .event(let id, let d, let s, let e, let edge):
             guard let ev = event(id: id), isWritable(ev) else { return }
-            if edge == nil { scrollAtEdge(p, from: pr.origin) }
+            if edge == nil || pr.lane { scrollAtEdge(p, from: pr.origin) }
+            if pr.lane, let edge {
+                dragPreview = DragPreview(kind: .resize, eventID: id, day: day, startMinute: 0, endMinute: 0, allDay: true, grabbed: d, edge: edge)
+                gridState.pointer.minute = nil
+                return
+            }
             switch edge {
             case .bottom?:
                 dragPreview = DragPreview(kind: .resize, eventID: id, day: d, startMinute: s, endMinute: min(1440, max(s + snap, cur)))
@@ -218,24 +232,8 @@ extension AppModel {
             createEvent(start: math.date(on: prev.day, minutes: prev.startMinute), end: math.date(on: prev.day, minutes: prev.endMinute))
         case .move, .resize:
             guard let id = prev.eventID, let old = event(id: id) else { return }
-            var e = old
-            let day = prev.day
-            guard case .event(_, let d0, let s0, let e0, _) = pr.hit else { return }
-            if prev.kind == .move && (prev.allDay || old.isAllDay) {
-                e = dropped(old, prev)
-                if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
-            } else if prev.kind == .move {
-                // Move by the drag delta, measured from the segment that was grabbed: a multi-day event dragged by its
-                // second-day segment must keep its own start instead of snapping the start to the new position.
-                let dayShift = math.daysBetween(d0, day)
-                let dur = old.end.timeIntervalSince(old.start)
-                e.start = math.shift(old.start, days: dayShift, minutes: prev.startMinute - s0)
-                e.end = e.start.addingTimeInterval(dur)
-            } else if prev.startMinute != s0 {
-                e.start = math.date(on: day, minutes: prev.startMinute)
-            } else if prev.endMinute != e0 {
-                e.end = math.date(on: day, minutes: prev.endMinute)
-            }
+            let e = released(old, prev, pr.hit)
+            if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
             if prev.kind == .move && option { makeCopy(of: e, at: e.start, verb: "Copied"); return }
             if e.start != old.start || e.end != old.end || e.isAllDay != old.isAllDay {
                 // an event with guests (Google): the new time waits with the editor's other unsent changes
@@ -243,6 +241,29 @@ extension AppModel {
                 commitMove(e, old: old)
             }
         }
+    }
+
+    /// The dragged event as it would be saved if it were let go now, in week and month. The panel shows it.
+    var heldEvent: CalendarEvent? {
+        guard let p = dragPreview, p.kind != .create, let hit = press?.hit, let old = p.eventID.flatMap({ event(id: $0) }) else { return nil }
+        return released(old, p, hit)
+    }
+
+    private func released(_ old: CalendarEvent, _ p: DragPreview, _ hit: GridHit) -> CalendarEvent {
+        guard case .event(_, let day, let start, let end, _) = hit else { return old }
+        if p.allDay || p.kind == .move && old.isAllDay { return dropped(old, p) }
+        var e = old
+        if p.kind == .move {
+            // Move by the drag delta, measured from the segment that was grabbed: a multi-day event dragged by its
+            // second-day segment must keep its own start instead of snapping the start to the new position.
+            e.start = math.shift(old.start, days: math.daysBetween(day, p.day), minutes: p.startMinute - start)
+            e.end = e.start.addingTimeInterval(old.end.timeIntervalSince(old.start))
+        } else if p.startMinute != start {
+            e.start = math.date(on: p.day, minutes: p.startMinute)
+        } else if p.endMinute != end {
+            e.end = math.date(on: p.day, minutes: p.endMinute)
+        }
+        return e
     }
 
     func endDrag() {
@@ -253,18 +274,22 @@ extension AppModel {
         gridState.pointer.edge = 0
     }
 
-    /// An event of the all-day lane is picked up. `p` is in grid coordinates (above the grid: negative from its top edge).
-    func laneDragBegan(id: String, at p: CGPoint) {
+    /// An event of the all-day lane is picked up, or one of its ends is taken (`edge`). `p` is in grid coordinates (above the grid: negative from its top edge).
+    func laneDragBegan(id: String, at p: CGPoint, edge: GridHit.Edge? = nil) {
         guard let e = event(id: id), isWritable(e), id != draftEventID else { return }
         gridState.dayList = nil
         let day = strip.day(at: stripColumn(atX: p.x, width: gridGeometry.dayWidth))
-        press = GridPress(hit: .event(id: id, day: day, startMinute: 0, endMinute: 0, edge: nil), origin: p, grabMinutes: 0, clickCount: 1)
+        press = GridPress(hit: .event(id: id, day: day, startMinute: 0, endMinute: 0, edge: edge), origin: p, grabMinutes: 0, clickCount: 1, lane: true)
     }
 
     /// The event as it is when it is dropped into the all-day lane, or out of it into the grid.
     func dropped(_ old: CalendarEvent, _ p: DragPreview) -> CalendarEvent {
         var e = old
-        if !p.allDay {
+        if p.allDay, let edge = p.edge {
+            // Not on another day: also an end that lies on a hidden weekend stays.
+            guard p.day != p.grabbed else { return old }
+            (e.start, e.end) = AllDaySpan.pulled(start: old.start, end: old.end, isAllDay: old.isAllDay, atEnd: edge == .bottom, to: p.day, math: math)
+        } else if !p.allDay {
             e.isAllDay = false
             e.start = math.date(on: p.day, minutes: p.startMinute)
             // The preview ends at midnight, the event has its full length.

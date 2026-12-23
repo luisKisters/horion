@@ -46,12 +46,7 @@ extension AppModel {
 
     /// The dragged event as it would be saved: another day, the same time.
     var monthHeld: CalendarEvent? {
-        guard viewMode == .month, let p = dragPreview, let from = p.grabbed, var e = p.eventID.flatMap({ event(id: $0) }) else { return nil }
-        if e.isAllDay { e = dropped(e, p) } else {
-            let length = e.end.timeIntervalSince(e.start)
-            e.start = math.shift(e.start, days: math.daysBetween(from, p.day), minutes: 0)
-            e.end = e.start.addingTimeInterval(length)
-        }
+        guard viewMode == .month, let p = dragPreview, var e = heldEvent else { return nil }
         if p.copies { e.id = StripAllDay.copyID }
         return e
     }

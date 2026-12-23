@@ -87,7 +87,7 @@ private struct HourLines: View {
 
 /// Hour labels (11 / 400 fg2, 8 pt from the gutter's right edge, centred on their line; none at 00:00), the live time pill and the
 /// hover pill. A label that would collide with the one above it is skipped; a label within 20 minutes of now gives way to the now pill
-/// (mockup `timeGrid`), and all labels fade back while the hover pill shows.
+/// (mockup `timeGrid`), and all labels fade back while the hover pill shows. The now pill gives way to a pill that would cover it.
 private struct HourGutter: View {
     @Environment(AppModel.self) private var model
     let g: GridGeometry
@@ -139,7 +139,7 @@ private struct GutterPicture: View, @MainActor Equatable {
                     EventPainter.text(cg, s, .hour, x: right - 8 - w, top: y - 7, box: 14, color: ink.hourLabel)
                 }
                 cg.restoreGState()
-                if let ny = nowY { pill(cg, nowText, .hourBold, y: ny, right: right - 4, fill: ink.live, color: ink.onLive) }
+                if let ny = nowY, ![anchor, hover].contains(where: { $0.map { abs(g.yPos($0) - ny) < 17 } ?? false }) { pill(cg, nowText, .hourBold, y: ny, right: right - 4, fill: ink.live, color: ink.onLive) }
                 if let m = anchor { pill(cg, TextCache.time(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
                 if let m = hover { pill(cg, TextCache.time(fmt, minutes: m), .hour, y: g.yPos(m), right: right - 4, fill: ink.bg3, color: ink.fg) }
             }
