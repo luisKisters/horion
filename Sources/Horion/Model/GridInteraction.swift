@@ -231,6 +231,8 @@ extension AppModel {
         case .move, .resize:
             guard let id = prev.eventID, let old = event(id: id) else { return }
             let e = released(old, prev, pr.hit)
+            // somebody else's meeting: it can be copied, but its time is theirs
+            if !(prev.kind == .move && option), e != old, let why = lockedReason(old) { showToast(why); return }
             if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
             if prev.kind == .move && option { makeCopy(of: e, at: e.start, verb: "Copied"); return }
             if e.start != old.start || e.end != old.end || e.isAllDay != old.isAllDay {

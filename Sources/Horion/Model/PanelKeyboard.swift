@@ -194,7 +194,9 @@ extension AppModel {
         case .moreGuests: keepingStop { panelMenus.allGuests = true }
         case .callButton: keepingStop { edits.newMeet.contains(e.id) ? removeCall() : restoreCall() }
         case .restore(let i): keepingStop { restoreGuest(removedGuests(e)[i]) }
-        case .save: if isDraftOpen { saveDraft(notify: true) } else { sendUnsent(notify: true) }
+        case .save:
+            // the button says "Save": a guest who is still being typed gets the question first
+            if isDraftOpen { panelFoot(e) == .send ? saveDraft(notify: true) : submitDraft() } else { sendUnsent(notify: true) }
         case .saveQuiet: if isDraftOpen { saveDraft() } else { sendUnsent(notify: false) }
         case .calendar: openPanelMenuByKeyboard(.calendar)
         case .busy: openPanelMenuByKeyboard(.availability)

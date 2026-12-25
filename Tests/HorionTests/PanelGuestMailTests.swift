@@ -167,6 +167,32 @@ struct PanelGuestMailTests {
         #expect(m.event(id: "v4.a1")?.attendees.map(\.email) == ["bo@example.com"] && m.event(id: "v4.wg")?.attendees.contains { $0.email == "bo@example.com" } == false)
     }
 
+    /// The button said "Save", so nobody can expect a mail.
+    @Test func saveAsksForAGuestWhoIsStillBeingTyped() {
+        let m = makeModelV4(), d = draft(m, guests: false)
+        m.guestQueryChanged("ann@example.com")
+        #expect(m.panelFoot(d) == .save)
+        m.activatePanelStop(.save)
+        #expect(m.overlay == .inviteGuests(d.id) && stored(m, d.id) == nil && store(m).notices.isEmpty)
+        m.chooseGuests(.quiet)
+        #expect(stored(m, d.id)?.attendees.filter { !$0.isMe }.map(\.email) == ["ann@example.com"] && store(m).notices.map(\.notify) == [false])
+    }
+
+    /// Dragged, pulled longer or moved with the keys: a meeting that somebody else organises keeps its time and says why.
+    @Test func anInvitationKeepsItsTime() throws {
+        let m = makeModelV4()
+        let pe = try #require(m.layout.timed.flatMap { $0 }.first { m.isWritable($0.event) && !m.editorCanEdit($0.event) }), old = pe.event
+        let r = m.gridGeometry.rect(for: pe), col = try #require(m.layout.timed.firstIndex { $0.contains { $0.event.id == old.id } })
+        let x = (Double(col) + 0.5) * m.gridGeometry.dayWidth
+        for y in [r.midY, r.maxY - 2] {
+            m.toast = nil
+            m.gridMouseDown(CGPoint(x: x, y: y)); m.gridMouseDragged(CGPoint(x: x, y: y + 90), option: false); m.gridMouseUp(CGPoint(x: x, y: y + 90), option: false)
+            #expect(m.event(id: old.id)?.start == old.start && m.event(id: old.id)?.end == old.end && m.toast?.text == m.lockedReason(old))
+        }
+        m.toast = nil
+        #expect(m.nudgeSelected(dx: 1, dy: 0) && m.event(id: old.id)?.start == old.start && m.toast?.text == m.lockedReason(old))
+    }
+
     /// A drag in the all-day lane next to an all-day draft with guests: the question comes, the draft keeps its days.
     @Test func anAllDayDragDoesNotStretchTheDraftThatAsks() {
         let m = makeModelV4()
