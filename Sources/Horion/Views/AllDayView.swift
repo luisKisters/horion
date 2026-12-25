@@ -101,7 +101,7 @@ struct AllDayView: View {
         let local = CGPoint(x: p.x - (Double(s.first) - model.gridScroll.x) * dw, y: p.y)
         guard let p = s.layout.placements.last(where: { $0.lane < fold && Self.chipRect($0, dw).contains(local) }), let e = s.events[p.id] else { return nil }
         let r = Self.chipRect(p, dw), zone = min(6, r.width / 4)
-        guard e.id != model.draftEventID, model.isWritable(e) else { return (e, nil) }
+        guard e.id != model.draftEventID, model.editorCanEdit(e) else { return (e, nil) }
         return (e, local.x > r.maxX - zone && !p.clippedRight ? .bottom : local.x < r.minX + zone && !p.clippedLeft ? .top : nil)
     }
 

@@ -95,7 +95,7 @@ extension AppModel {
             let r = gridGeometry.rect(for: pe)
             guard r.contains(local) else { continue }
             var edge: GridHit.Edge?
-            if pe.event.id != draftEventID, isWritable(pe.event) {
+            if pe.event.id != draftEventID, editorCanEdit(pe.event) {
                 if p.y > r.maxY - 5 && !pe.continuesToNext { edge = .bottom } else if p.y < r.minY + 5 && !pe.continuesFromPrevious { edge = .top }
             }
             return .event(id: pe.event.id, day: day, startMinute: pe.startMinute, endMinute: pe.endMinute, edge: edge)
@@ -231,15 +231,13 @@ extension AppModel {
         case .move, .resize:
             guard let id = prev.eventID, let old = event(id: id) else { return }
             let e = released(old, prev, pr.hit)
-            // somebody else's meeting: it can be copied, but its time is theirs
-            if !(prev.kind == .move && option), e != old, let why = lockedReason(old) { showToast(why); return }
-            if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
             if prev.kind == .move && option { makeCopy(of: e, at: e.start, verb: "Copied"); return }
-            if e.start != old.start || e.end != old.end || e.isAllDay != old.isAllDay {
-                // an event with guests (Google): the new time waits with the editor's other unsent changes
-                if holdUnsent(before: old, after: e) { return }
-                commitMove(e, old: old)
-            }
+            guard e != old else { return }
+            // somebody else's meeting: it can be copied, but its time is theirs
+            if let why = lockedReason(old) { showToast(why); return }
+            if e.isAllDay && !old.isAllDay { edits.timedBefore[e.id] = DateInterval(start: old.start, end: old.end) }
+            // an event with guests (Google): the new time waits with the editor's other unsent changes
+            if !holdUnsent(before: old, after: e) { commitMove(e, old: old) }
         }
     }
 
