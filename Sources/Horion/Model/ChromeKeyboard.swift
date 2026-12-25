@@ -42,7 +42,7 @@ extension AppModel {
     @discardableResult
     func nudgeSelected(dx: Int, dy: Int) -> Bool {
         guard let old = selectedEvent else { return false }
-        guard isWritable(old) else { showToast("This calendar is read-only"); return true }
+        if let why = lockedReason(old) { showToast(why); return true }
         guard let moved = KeyboardSelection.nudged(old, days: dx, minutes: dy * GridGeometry.snap, math: math) else { return true }
         flushPendingEdit()
         if isDraftOpen { updateSelected { $0.start = moved.start; $0.end = moved.end } }
