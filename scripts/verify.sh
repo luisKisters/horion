@@ -64,12 +64,12 @@ for t in ticket-tests pr-check-tests; do
   echo "$t: $(grep -E "^Ran " <<<"$out")"
 done
 
-step "swift build"
+step "swift build (app and tests in one go, so the tests below start at once)"
 mkdir -p artifacts
 ROOT="$(pwd -P)/"
 # On an error: every error line with its file name. Warnings: each one in Sources/ once (only the files this build
 # compiled again report theirs, so an incremental build shows fewer).
-swift build > artifacts/build.log 2>&1 || {
+swift build --build-tests > artifacts/build.log 2>&1 || {
   grep -E "^(error:|[^[:space:]].*error:)" artifacts/build.log | sed "s|^$ROOT||" | awk '!seen[$0]++' | head -30 || true
   echo "build failed (full log: artifacts/build.log)"; exit 1
 }
@@ -81,7 +81,7 @@ fi
 echo "no warnings in Sources/"
 
 step "swift test"
-scripts/test.sh
+scripts/test.sh --skip-build
 
 if [ $FAST -eq 0 ]; then
   step "build app bundle"
