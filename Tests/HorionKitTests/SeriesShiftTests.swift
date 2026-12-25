@@ -133,6 +133,33 @@ struct SeriesShiftTests {
         }
     }
 
+    /// The opened event is two hours long alone: a new name, day or time for all does not make the others that long. A new length does.
+    @Test func aLengthOfItsOwnStaysItsOwn() throws {
+        func ev(_ d: Int, _ h: Int, _ hours: Int, _ title: String = "") -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: title, start: s, end: s.addingTimeInterval(Double(hours) * 3600)) }
+        func hours(_ old: CalendarEvent, _ new: CalendarEvent) throws -> Double {
+            let r = try SeriesShift(old: old, new: new, math: berlin).moved(first: ev(6, 10, 1).start, last: ev(6, 10, 1).end, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU"])
+            return r.end.timeIntervalSince(r.start) / 3600
+        }
+        #expect(try hours(ev(13, 10, 2), ev(13, 10, 2, "Yoga")) == 1 && hours(ev(13, 10, 2), ev(13, 12, 2)) == 1 && hours(ev(13, 10, 2), ev(12, 10, 2)) == 1)
+        #expect(try hours(ev(13, 10, 2), ev(13, 10, 3)) == 3)
+        // made all day alone
+        var day = ev(13, 0, 24); day.isAllDay = true
+        let r = try SeriesShift(old: day, new: day, math: berlin).moved(first: ev(6, 10, 1).start, last: ev(6, 10, 1).end, allDay: false, zone: berlin.timeZone, rules: [])
+        #expect(r.start == ev(6, 10, 1).start && r.end == ev(6, 10, 1).end)
+    }
+
+    /// A series that was cut on Tuesday 20 October ends the second before that event. An hour earlier it would get that event back.
+    @Test func theEndGoesAlongWithTheTimeOfDay() throws {
+        func ev(_ d: Int, _ h: Int) -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600)) }
+        func end(_ until: String, _ h: Int) throws -> String {
+            let r = try SeriesShift(old: ev(13, 10), new: ev(13, h), math: berlin).moved(first: ev(6, 10).start, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=" + until])
+            return String(r.rules[0].split(separator: "=").last!)
+        }
+        #expect(try end("20261020T075959Z", 9) == "20261020T065959Z" && end("20261020T075959Z", 12) == "20261020T075959Z", "not one more")
+        #expect(try end("20261020T080000Z", 12) == "20261020T100000Z" && end("20261020T080000Z", 9) == "20261020T080000Z", "not one less")
+        #expect(try end("20261020T215959Z", 12) == "20261020T215959Z", "the end of a day stays that day")
+    }
+
     @Test func placesBeforeTheMovedOne() {
         let first = berlin.date(year: 2026, month: 10, day: 5, hour: 10), e = CalendarEvent(id: "a", calendarID: "c", title: "", start: berlin.addDays(first, 9), end: berlin.addDays(first, 9))
         #expect(SeriesShift(old: e, new: e, math: berlin).count(first: first, allDay: false, zone: berlin.timeZone, rule: "RRULE:FREQ=WEEKLY;COUNT=9;BYDAY=MO,WE") == 3)

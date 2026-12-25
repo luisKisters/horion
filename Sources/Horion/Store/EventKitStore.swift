@@ -255,7 +255,7 @@ final class EventKitStore: CalendarStore {
         if event.calendarID != ek.calendar?.calendarIdentifier, store.calendar(withIdentifier: event.calendarID)?.allowsContentModifications != true { throw NoSuchCalendar() }
         if span == .all, let master = ek.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }) {
             let sure = remember(event, was: convert(ek), master)
-            let skip = try apply(event, to: master, series: ek, first: convert(master).start)
+            let skip = try apply(event, to: master, series: ek, first: convert(master))
             try Log.check(.store, "eventkit update", .id(event.id), .span(span)) { try store.save(master, span: .futureEvents, commit: true) }
             remove(skip, of: master)
             if let sure { seriesChanges = seriesChanges.suffix(49) + [sure]; seriesChange = sure.id }
@@ -342,7 +342,7 @@ final class EventKitStore: CalendarStore {
 
     /// All events, or this and following: the days and the rule move as the occurrence `one` did. `first`: the series' first event;
     /// nil: the series goes on from `one`. Returns what to `remove` once it is saved.
-    private func apply(_ e: CalendarEvent, to ek: EKEvent, series one: EKEvent, first: Date?) throws -> [Date] {
+    private func apply(_ e: CalendarEvent, to ek: EKEvent, series one: EKEvent, first: CalendarEvent?) throws -> [Date] {
         let old = convert(one), allDay = ek.isAllDay, zone = ek.timeZone ?? TimeZone(identifier: e.timeZoneID) ?? math.timeZone
         let place = one.occurrenceDate.map { allDay ? math.startOfDay($0) : $0 }
         let shift = SeriesShift(old: old, new: e, place: place, math: math)
@@ -352,7 +352,7 @@ final class EventKitStore: CalendarStore {
         let rule = convert(ek).recurrence, same = old.recurrence == e.recurrence
         if same { e.recurrence = rule }
         let rules = same ? rule.map { RRule.lines($0, zone: zone) } ?? [] : []
-        let r = try shift.moved(first: first, allDay: allDay, zone: zone, rules: rules)
+        let r = try shift.moved(first: first?.start, last: first?.end, allDay: allDay, zone: zone, rules: rules)
         (e.start, e.end) = (r.start, r.end)
         var new = r.rules == rules ? nil : r.rules.first
         if first == nil, let line = new, RRule.hasCount([line]), let start = one.eventIdentifier.flatMap({ store.event(withIdentifier: $0) }).map({ convert($0).start }) {

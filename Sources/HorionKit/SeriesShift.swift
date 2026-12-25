@@ -19,9 +19,11 @@ public struct SeriesShift: Sendable {
     }
 
     /// The first event's new times and the series' new lines. `first`: the first event; nil: this and following, the series goes on
-    /// from the moved one. `allDay`, `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and
-    /// RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
-    public func moved(first: Date?, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
+    /// from the moved one. `last`: when the first event ends; its length stays unless the edit changed the length. `allDay`,
+    /// `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
+    public func moved(first: Date?, last: Date? = nil, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
+        // only words were edited: the times of the opened event can be its own
+        if let first, let last, (old.start, old.end, old.isAllDay) == (new.start, new.end, new.isAllDay), old.timeZoneID == new.timeZoneID { return (first, last, rules, []) }
         let own = CalendarMath(timeZone: zone)
         // Days are compared as days, without a time zone: midnight in UTC.
         func day(_ d: Date, _ isAllDay: Bool) -> Date { Civil.math.keepingDay(d, from: isAllDay ? math : own) }
@@ -54,11 +56,25 @@ public struct SeriesShift: Sendable {
                 lines[i] = exdate(dates.map { time(moved(day($0, allDay)), like: $0) })
             }
         }
+        // the end of the rule goes along when a new time would put one event more, or one less, before it
+        if later != 0, !allDay, !new.isAllDay {
+            for i in lines.indices where lines[i].hasPrefix("RRULE:") {
+                guard let u = RRule.parts(lines[i]).first(where: { $0.key == "UNTIL" })?.value, u.count > 8, let end = RRule.until(u) else { continue }
+                let last = own.date(on: end, minutes: own.minutesSinceMidnight(first ?? place)), next = own.shift(last, days: 0, minutes: later)
+                if !own.isSameDay(last, next) || (last <= end) != (next <= end) {
+                    lines[i] = lines[i].replacingOccurrences(of: "UNTIL=" + u, with: "UNTIL=" + RRule.stamp(own.shift(end, days: 0, minutes: later)))
+                }
+            }
+        }
         if first == nil && sameDay { return (new.start, new.end, lines, []) }
         let s = time(start, like: first), extra = skip.map { time($0, like: nil) }
-        let end = new.isAllDay ? math.addDays(s, math.daysBetween(new.start, new.end)) : s.addingTimeInterval(new.end.timeIntervalSince(new.start))
+        // the length of the opened event can be its own, too
+        var span = (new.start, new.end)
+        if let first, let last, allDay == new.isAllDay, old.isAllDay == new.isAllDay, length(old) == length(new) { span = (first, last) }
+        let end = new.isAllDay ? math.addDays(s, math.daysBetween(span.0, span.1)) : s.addingTimeInterval(span.1.timeIntervalSince(span.0))
         return (s, end, lines, extra)
     }
+    private func length(_ e: CalendarEvent) -> TimeInterval { e.isAllDay ? Double(math.daysBetween(e.start, e.end)) : e.end.timeIntervalSince(e.start) }
     private func day(_ d: Date, _ m: CalendarMath) -> Date { Civil.math.keepingDay(d, from: m) }
 
     /// The line that leaves these events out of the series.
