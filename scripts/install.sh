@@ -25,6 +25,15 @@ esac
 # build before quitting, so a failed build leaves the running app alone
 "$SRC/scripts/build-app.sh"
 
+# The same signature for every install, so that macOS does not ask for the Keychain password again after each one. Only here:
+# test builds get a new signature each time and must ask before they can read the Google sign-in. Without a Developer ID nothing changes.
+ID="$(security find-identity -v -p codesigning | awk '/"Developer ID Application:/ { print $2; exit }')"
+if [ -z "${SIGNING_IDENTITY:-}" ] && [ -n "$ID" ]; then
+  codesign --force --sign "$ID" --options runtime --timestamp=none --entitlements "$SRC/scripts/Horion.entitlements" "$SRC/build/Horion.app"
+elif [ -z "${SIGNING_IDENTITY:-}" ]; then
+  echo "note: no valid Developer ID certificate on this Mac, so macOS will ask for the Keychain password again" >&2
+fi
+
 # quit the installed Horion only, politely. A Horion in a worktree has the same bundle id, so match the path.
 osascript -l JavaScript -e "ObjC.import('AppKit'); ObjC.unwrap(\$.NSRunningApplication.runningApplicationsWithBundleIdentifier('com.luiskisters.horion'))
   .forEach(a => { if (ObjC.unwrap(a.bundleURL.path) === '$APP') a.terminate })" >/dev/null || true
@@ -37,6 +46,6 @@ if pgrep -f "$RUNNING" >/dev/null; then
 fi
 
 if [ -d "$APP" ]; then trash "$APP"; fi
-cp -R "$SRC/build/Horion.app" "$APP"
+mv "$SRC/build/Horion.app" "$APP"   # not a copy: a build left here with this signature could read the Google sign-in
 open -n "$APP"   # -n: a Horion of a worktree with the same bundle id must not take its place
 echo "Installed and started $APP"
