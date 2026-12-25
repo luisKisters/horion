@@ -227,7 +227,7 @@ public enum GoogleMapping {
         guard let first = m.start.flatMap({ date($0, zone: s.math.timeZone) }) else { return nil }
         var e = s.new
         let zone = TimeZone(identifier: m.start?.timeZone ?? e.timeZoneID) ?? s.math.timeZone, lines = newRule ? [] : m.recurrence ?? []
-        let r = try s.moved(first: following ? nil : first, allDay: m.start?.date != nil, zone: zone, rules: lines)
+        let r = try s.moved(first: following ? nil : first, last: m.end.flatMap { date($0, zone: s.math.timeZone) }, allDay: m.start?.date != nil, zone: zone, rules: lines)
         (e.start, e.end) = (r.start, r.end)
         return (e, r.rules == lines ? nil : r.rules + (r.skip.isEmpty ? [] : [s.exdate(r.skip)]))
     }

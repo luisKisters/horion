@@ -22,4 +22,12 @@ extension GoogleMapping {
         }
         return p == GEvent() ? nil : p
     }
+
+    /// The guest list of the series `m` after a change made on one occurrence: the series' own guests and replies, with what was added,
+    /// removed and changed there. Somebody who cannot come once, or who comes once only, is not that for every event.
+    public static func guests(of m: GEvent, after s: SeriesShift) -> [GAttendee] {
+        let now = event(m, id: "", calendarID: "", zone: s.math.timeZone)
+        let list = now.map { mergedGuests(base: s.old, edited: s.new, now: $0) ?? $0.attendees } ?? s.new.attendees
+        return list.filter { !$0.email.isEmpty }.map(gAttendee) + (m.attendees ?? []).filter { $0.resource == true }
+    }
 }
