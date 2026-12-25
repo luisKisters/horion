@@ -30,11 +30,26 @@ struct SearchTests {
         for typed in ["xyz", "teh", "stnadpu", "holiday", ""] { #expect(EventSearch.similar(list, query: typed, math: math).isEmpty, "\(typed)") }
     }
 
-    @Test func tenThousandEventsAreFast() {
-        let notes = "Agenda\n\n" + MeetNotes.boilerplate("abc-defg-hij")
-        let list = (0..<10_000).map { i in event("Sync \(i)") { $0.notes = notes } }
-        let clock = ContinuousClock()
-        #expect(clock.measure { _ = EventSearch.search(list, query: "zebra", math: math); _ = EventSearch.similar(list, query: "zebra", math: math) } < .seconds(2))
+    /// The next letter of a search that finds thousands of events, all with notes that must be cleaned first. Read again for each letter it took seconds here.
+    @Test func theNextLetterIsFastWithTenThousandEvents() {
+        let list = (0..<10_000).map { i in event("Sync \(i)", i) { $0.notes = "<p>Agenda <b>\(i)</b></p><br>more\n\n" + MeetNotes.boilerplate("abc-defg-hij") } }
+        let texts = SearchTexts(), clock = ContinuousClock()
+        var found = 0
+        let first = clock.measure { found = EventSearch.search(list, query: "m", math: math, near: now, texts: texts).flatMap(\.events).count }
+        let next = clock.measure { _ = EventSearch.search(list, query: "mo", math: math, near: now, texts: texts); _ = EventSearch.search(list, query: "zebra", math: math, near: now, texts: texts) }
+        #expect(found == 200 && first < .seconds(2) && next < .milliseconds(500), "\(first), then \(next)")
+    }
+
+    /// What is kept from the letter before follows the event.
+    @Test func aChangedEventIsReadAgain() {
+        let texts = SearchTexts()
+        func finds(_ q: String, _ e: CalendarEvent) -> Bool { !EventSearch.search([e], query: q, math: math, texts: texts).isEmpty }
+        var e = event("Caf\u{E9} Z\u{FC}rich") { $0.notes = "Bring <b>plates</b>" }
+        #expect(finds("cafe zurich", e) && finds("CAFE\u{301}", e) && finds("plates", e) && !finds("cups", e) && !finds("<b>", e))
+        e.notes = "Bring <b>cups</b>"
+        #expect(finds("cups", e) && !finds("plates", e))
+        e.attendees = [Attendee(email: "lea@example.com", name: "L\u{E9}a")]
+        #expect(finds("lea cups", e))
     }
 
     @Test func theCommandMenuTakesWordsInAnyOrder() {

@@ -84,6 +84,7 @@ final class AppModel {
             }
         }
     }
+    @ObservationIgnored private let searchTexts = SearchTexts()
     /// The words `searchGroups` was found for (`searchText`).
     @ObservationIgnored private var searched = ""
     struct ToastState: Equatable { var id = UUID(); var text: String; var undo = false; var series: SeriesChange? }
@@ -418,7 +419,7 @@ final class AppModel {
         guard !q.isEmpty else { searchGroups = []; index.endSearch(); return }
         // the days around the view answer at once; the rest of the two years arrives in the background and runs this again
         let events = index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }
-        let found = EventSearch.search(events, query: q, math: math, near: now)
+        let found = EventSearch.search(events, query: q, math: math, near: now, texts: searchTexts)
         searchIsLoose = found.isEmpty && index.searchIsLoaded
         searchGroups = searchIsLoose ? EventSearch.similar(events, query: q, math: math, near: now) : found
     }
