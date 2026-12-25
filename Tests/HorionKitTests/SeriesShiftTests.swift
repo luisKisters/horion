@@ -158,6 +158,9 @@ struct SeriesShiftTests {
         #expect(try end("20261020T075959Z", 9) == "20261020T065959Z" && end("20261020T075959Z", 12) == "20261020T075959Z", "not one more")
         #expect(try end("20261020T080000Z", 12) == "20261020T100000Z" && end("20261020T080000Z", 9) == "20261020T080000Z", "not one less")
         #expect(try end("20261020T215959Z", 12) == "20261020T215959Z", "the end of a day stays that day")
+        var day = ev(13, 0); day.isAllDay = true; day.end = berlin.addDays(day.start, 1)
+        let r = try SeriesShift(old: ev(13, 10), new: day, math: berlin).moved(first: ev(6, 10).start, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;UNTIL=20261020T075959Z"])
+        #expect(r.rules == ["RRULE:FREQ=WEEKLY;UNTIL=20261019T215959Z"], "all day begins at midnight, also on the day after the end")
     }
 
     @Test func placesBeforeTheMovedOne() {

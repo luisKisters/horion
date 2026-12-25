@@ -23,7 +23,7 @@ public struct SeriesShift: Sendable {
     /// `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
     public func moved(first: Date?, last: Date? = nil, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
         // only words were edited: the times of the opened event can be its own
-        if let first, let last, (old.start, old.end, old.isAllDay) == (new.start, new.end, new.isAllDay), old.timeZoneID == new.timeZoneID { return (first, last, rules, []) }
+        if let first, let last, (old.start, old.end, old.isAllDay) == (new.start, new.end, new.isAllDay) { return (first, last, rules, []) }
         let own = CalendarMath(timeZone: zone)
         // Days are compared as days, without a time zone: midnight in UTC.
         func day(_ d: Date, _ isAllDay: Bool) -> Date { Civil.math.keepingDay(d, from: isAllDay ? math : own) }
@@ -57,13 +57,13 @@ public struct SeriesShift: Sendable {
             }
         }
         // the end of the rule goes along when a new time would put one event more, or one less, before it
-        if later != 0, !allDay, !new.isAllDay {
+        if !allDay, later != 0 || new.isAllDay {
             for i in lines.indices where lines[i].hasPrefix("RRULE:") {
                 guard let u = RRule.parts(lines[i]).first(where: { $0.key == "UNTIL" })?.value, u.count > 8, let end = RRule.until(u) else { continue }
-                let last = own.date(on: end, minutes: own.minutesSinceMidnight(first ?? place)), next = own.shift(last, days: 0, minutes: later)
-                if !own.isSameDay(last, next) || (last <= end) != (next <= end) {
-                    lines[i] = lines[i].replacingOccurrences(of: "UNTIL=" + u, with: "UNTIL=" + RRule.stamp(own.shift(end, days: 0, minutes: later)))
-                }
+                let was = own.date(on: end, minutes: own.minutesSinceMidnight(first ?? place)), now = time(self.day(end, own), like: was)
+                guard !own.isSameDay(was, now) || (was <= end) != (now <= end) else { continue }
+                let by = own.daysBetween(was, now) * 1440 + own.minutesSinceMidnight(now) - own.minutesSinceMidnight(was)
+                lines[i] = lines[i].replacingOccurrences(of: "UNTIL=" + u, with: "UNTIL=" + RRule.stamp(own.shift(end, days: 0, minutes: by)))
             }
         }
         if first == nil && sameDay { return (new.start, new.end, lines, []) }

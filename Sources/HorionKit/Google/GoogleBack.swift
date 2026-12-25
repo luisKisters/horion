@@ -26,19 +26,8 @@ extension GoogleMapping {
     /// The guest list of the series `m` after a change made on one occurrence: the series' own guests and replies, with what was added,
     /// removed and changed there. Somebody who cannot come once, or who comes once only, is not that for every event.
     public static func guests(of m: GEvent, after s: SeriesShift) -> [GAttendee] {
-        let key = { (mail: String?) in (mail ?? "").lowercased() }
-        let before = Dictionary(s.old.attendees.map { (key($0.email), $0) }, uniquingKeysWith: { a, _ in a })
-        let after = Dictionary(s.new.attendees.map { (key($0.email), $0) }, uniquingKeysWith: { a, _ in a })
-        var list = (m.attendees ?? []).compactMap { a -> GAttendee? in
-            guard a.resource != true, let was = before[key(a.email)] else { return a }
-            guard let now = after[key(a.email)] else { return nil }
-            var a = a
-            if now.name != was.name { a.displayName = now.name }
-            if now.isOptional != was.isOptional { a.optional = now.isOptional }
-            return a
-        }
-        let there = Set(list.map { key($0.email) })
-        list += s.new.attendees.filter { !$0.email.isEmpty && before[key($0.email)] == nil && !there.contains(key($0.email)) }.map(gAttendee)
-        return list
+        let now = event(m, id: "", calendarID: "", zone: s.math.timeZone)
+        let list = now.map { mergedGuests(base: s.old, edited: s.new, now: $0) ?? $0.attendees } ?? s.new.attendees
+        return list.filter { !$0.email.isEmpty }.map(gAttendee) + (m.attendees ?? []).filter { $0.resource == true }
     }
 }

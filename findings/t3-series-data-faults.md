@@ -7,3 +7,8 @@
 - 2026-12-25 | review | medium | repeat | "Monthly on day 19" chosen on 19 October for all events repeats on the day the series began | fixed: no, needs its own ticket
 - 2026-12-25 | review | medium | undo | Undo of a sent change to an event with guests puts the time back without a word to the guests or to the user | fixed: no, needs its own ticket
 - 2026-12-25 | review | medium | macOS calendars | Undo of "Change all" also takes back words changed on another device since | fixed: no, needs its own ticket
+- 2026-12-25 | review | medium | recurring events | First version: a series cut in two and then made all day got one event back | fixed: yes, before the PR, in the same test
+- 2026-12-25 | review | low | Google sync | First version sent guests without a mail address back, which Google may refuse, and repeated `mergedGuests` | fixed: yes, before the PR
+- 2026-12-25 | review | medium | recurring events | "This and following" still begins with the opened day as it is: made longer or moved alone, the new series is that too, also when only words were changed | fixed: no, Google's own calendar seems to do the same; for Luis to decide
+- 2026-12-25 | review | low | recurring events | A new rule and a new time in one edit keep the old end of the rule | fixed: no, rare and older than this change
+- 2026-12-25 | review | low | recurring events | An overnight series whose first night is the one when the clocks change gets that night's 9 hours for all when it is moved | fixed: no, rare
