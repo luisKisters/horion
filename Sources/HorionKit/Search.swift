@@ -10,20 +10,17 @@ public enum EventSearch {
     static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
 
     /// Every whitespace separated word must appear in title, location, notes or the other guests' names and addresses.
-    /// Grouped by day, ascending. Upcoming days first when `preferFrom` is set.
-    public static func search(_ events: [CalendarEvent], query: String, math: CalendarMath, near: Date? = nil, limit: Int = 200) -> [SearchGroup] {
-        let words = fold(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    /// Grouped by day, ascending; more than `limit`: the ones closest to `near`. `texts` keeps its work for the next letter.
+    public static func search(_ events: [CalendarEvent], query: String, math: CalendarMath, near: Date? = nil, limit: Int = 200, texts: SearchTexts = SearchTexts()) -> [SearchGroup] {
+        let words = query.split(whereSeparator: \.isWhitespace).map { SearchTexts.bytes(String($0)) }
         guard !words.isEmpty else { return [] }
-        var hits: [CalendarEvent] = []
-        for ev in events {
-            func has(_ notes: String) -> Bool {
-                let hay = fold(ev.title + " " + ev.location + " " + notes + " " + ev.attendees.filter { !$0.isMe }.map { $0.label + " " + $0.email }.joined(separator: " "))
-                return words.allSatisfy { hay.contains($0) }
-            }
-            // what the panel shows: not the tags of HTML notes, nor the text Google adds for a Meet
-            if has(ev.notes), !(ev.notes.contains("<") || ev.notes.contains("-::~")) || has(MeetNotes.visible(ev.notes).text) { hits.append(ev) }
+        var hits = events.indices.filter { texts.raw(events[$0], has: words) }
+        if hits.count > limit {
+            let ref = near ?? hits.map { events[$0].start }.min()!
+            hits = hits.map { (i: $0, away: abs(events[$0].start.timeIntervalSince(ref))) }.sorted { ($0.away, $0.i) < ($1.away, $1.i) }.map(\.i)
         }
-        return grouped(hits, math: math, near: near, limit: limit)
+        // the closest first, and no more than are shown: what notes look like without their tags takes time
+        return grouped(Array(hits.lazy.map { events[$0] }.filter { texts.visible($0, has: words) }.prefix(limit)), math: math, near: near, limit: limit)
     }
 
     /// For a search that found nothing: one slip in a word of the title ("stadnup"). Words of three letters or less must be right.
@@ -89,5 +86,50 @@ public enum EventSearch {
         }
         hits.sort { a, b in a.distance != b.distance ? a.distance < b.distance : a.event.start < b.event.start }
         return hits.prefix(limit).map(\.event)
+    }
+}
+
+/// The words of events, ready to be searched. Kept from one letter to the next: with thousands of events, reading them again each time
+/// held the app up for half a second. An event that changed is read again.
+public final class SearchTexts {
+    private struct Text {
+        let title: String, location: String, notes: String, attendees: [Attendee]
+        /// As the calendar has it, and as the panel shows it: without the tags of HTML notes and the text Google adds for a Meet.
+        /// `shown` is made when it is asked for; nil: not yet.
+        let raw: [UInt8]
+        var shown: [UInt8]?
+    }
+    private var texts: [String: Text] = [:]
+
+    public init() {}
+
+    /// Nothing is kept once the search is over.
+    public func clear() { texts = [:] }
+
+    private func text(_ e: CalendarEvent) -> Text {
+        if let t = texts[e.id], t.title == e.title, t.location == e.location, t.notes == e.notes, t.attendees == e.attendees { return t }
+        let raw = Self.bytes(Self.line(e, notes: e.notes)), plain = !e.notes.contains("<") && !e.notes.contains("-::~")
+        let t = Text(title: e.title, location: e.location, notes: e.notes, attendees: e.attendees, raw: raw, shown: plain ? raw : nil)
+        texts[e.id] = t
+        return t
+    }
+    func raw(_ e: CalendarEvent, has words: [[UInt8]]) -> Bool { Self.has(text(e).raw, words) }
+    func visible(_ e: CalendarEvent, has words: [[UInt8]]) -> Bool {
+        if let shown = text(e).shown { return Self.has(shown, words) }
+        let shown = Self.bytes(Self.line(e, notes: MeetNotes.visible(e.notes).text))
+        texts[e.id]?.shown = shown
+        return Self.has(shown, words)
+    }
+
+    private static func line(_ e: CalendarEvent, notes: String) -> String {
+        e.title + " " + e.location + " " + notes + " " + e.attendees.filter { !$0.isMe }.map { $0.label + " " + $0.email }.joined(separator: " ")
+    }
+    /// Without case and accents, in UTF-8.
+    static func bytes(_ s: String) -> [UInt8] {
+        if s.utf8.allSatisfy({ $0 < 128 }) { return s.utf8.map { $0 >= 65 && $0 <= 90 ? $0 + 32 : $0 } }
+        return Array(EventSearch.fold(s).precomposedStringWithCanonicalMapping.utf8)
+    }
+    private static func has(_ text: [UInt8], _ words: [[UInt8]]) -> Bool {
+        text.withUnsafeBytes { t in words.allSatisfy { w in w.withUnsafeBytes { memmem(t.baseAddress!, t.count, $0.baseAddress!, $0.count) != nil } } }
     }
 }

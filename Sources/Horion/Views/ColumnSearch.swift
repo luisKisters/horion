@@ -77,7 +77,8 @@ struct ColumnSearchResults: View {
     var body: some View {
         let groups = model.columnResults
         let current = model.highlightedResult?.id
-        VStack(alignment: .leading, spacing: 0) {
+        // lazy: only the rows in sight are made, not all 200 at each letter
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(groups) { g in
                 ColumnLabel(text: model.columnDay(g.day)).padding(.top, g.id == groups.first?.id ? Space.xs : Space.m)
                 ForEach(g.events) { e in
