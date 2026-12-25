@@ -27,6 +27,8 @@ scripts/install.sh main     # the same with the latest origin/main, after the fa
 
 A build needs a Google client ID (type iOS) for the sign-in. Put `HORION_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com` into `.env`, which git ignores. Without it Horion shows only the calendars of this Mac.
 
+`scripts/install.sh` signs Horion with the Developer ID certificate of this Mac, when there is one. Without it macOS asks for the Keychain password again after every install.
+
 On first launch Horion takes over the settings and Google accounts of Calendr. macOS asks for calendar and Contacts access again.
 
 ## Run it

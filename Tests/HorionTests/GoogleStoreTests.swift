@@ -746,8 +746,9 @@ extension GoogleStoreTests {
 /// Blocks a fake server answer until opened.
 final class Gate: @unchecked Sendable {
     private let c = NSCondition()
-    private var shut = true
-    func wait() { c.lock(); while shut { c.wait() }; c.unlock() }
+    private var shut = true, reached = false
+    func wait() { c.lock(); reached = true; while shut { c.wait() }; c.unlock() }
+    var isReached: Bool { c.lock(); defer { c.unlock() }; return reached }
     func open() { c.lock(); shut = false; c.broadcast(); c.unlock() }
     func close() { c.lock(); shut = true; c.unlock() }
 }

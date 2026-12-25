@@ -340,10 +340,12 @@ struct RepeatFollowUpTests {
         let gate = Gate()
         let (s, _, http) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"), patchIgnored: true, gate: gate)
         var e = try #require(wg(s))
-        s.loadRecurrence(e)                  // the read waits at the gate
+        s.loadRecurrence(e)
+        defer { gate.open() }
+        // the change reads the main event too: only once this read waits at the gate is it the one that is held back
+        try await waitOnMainLoop("the read waits at the gate") { gate.isReached }
         e.recurrence = Recurrence(frequency: .daily)
         _ = try s.update(e, span: .all, notify: false)
-        defer { gate.open() }
         try await waitOnMainLoop("the change is on its way") { http.sent.contains { $0.method == "PATCH" } }
         gate.open()
         await s.idle()
