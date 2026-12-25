@@ -13,15 +13,14 @@ public enum KeyboardSelection {
             .map(\.e)
     }
 
-    /// Tab / Shift-Tab: the next or previous event of the period, wrapping. From nothing, Tab starts at the first event
-    /// that has not ended and Shift-Tab at the one before it.
-    public static func tab(from id: String?, in events: [CalendarEvent], now: Date, direction: Int, math: CalendarMath) -> CalendarEvent? {
-        let list = tabOrder(events, math: math)
-        guard !list.isEmpty else { return nil }
-        let n = list.count
-        if let id, let i = list.firstIndex(where: { $0.id == id }) { return list[(i + direction + n) % n] }
-        let first = list.firstIndex { $0.end > now } ?? 0
-        return list[direction < 0 ? (first - 1 + n) % n : first]
+    /// Tab / Shift-Tab: the next or previous event in time; at the last one it stays. From no event it starts at `time`: Tab at the
+    /// first event of that day that has not ended by then, Shift-Tab at the one before it.
+    public static func tab(from id: String?, at time: Date, in events: [CalendarEvent], direction: Int, math: CalendarMath) -> CalendarEvent? {
+        let list = tabOrder(events, math: math), day = math.startOfDay(time)
+        let i: Int
+        if let id, let at = list.firstIndex(where: { $0.id == id }) { i = at + direction }
+        else { i = (list.firstIndex { $0.end > time && $0.start >= day } ?? list.count) + (direction < 0 ? -1 : 0) }
+        return list.indices.contains(i) ? list[i] : nil
     }
 
     /// Arrow keys: up and down walk the timed events of the same day by start; left and right go to the timed event

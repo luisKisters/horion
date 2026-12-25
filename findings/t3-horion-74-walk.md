@@ -1,0 +1,7 @@
+- 2026-12-23 | health check | medium | time grid | Past midnight the calendar stayed on yesterday, from Sunday to Monday on last week, although it had stood on today | fixed: yes, when nothing is open and you did not go elsewhere
+- 2026-12-23 | health check | low | clock | The clock looked every 20 s from the start of the app, so a meeting could start up to 20 s late | fixed: yes, it also looks on the full minute
+- 2026-12-23 | health check | low | accessibility | Events in month view had no names for VoiceOver and the real-click checks | no: #120 fixed it meanwhile
+- 2026-12-23 | review | medium | time grid | An event open over midnight, or a week scrolled away and back, switched the following of the new day off for good | fixed: yes
+- 2026-12-23 | review | low | clock | After sleep the clock could look beside the full minute again | fixed: yes
+- 2026-12-23 | review | low | time grid | A change of the time zone in the same minute as midnight keeps the old day until T | no: very rare, one key repairs it
+- 2026-12-23 | health check | medium | time grid | Started in the last minute before midnight, the app did not follow the day: seen only in the running app, the test had ticked once before | fixed: yes, the test starts without that tick

@@ -5,7 +5,6 @@
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 mkdir -p artifacts
 LOG=artifacts/test.log
 rc=0; swift test "$@" > "$LOG" 2>&1 || rc=$?

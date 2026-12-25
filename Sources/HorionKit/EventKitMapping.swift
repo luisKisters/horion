@@ -41,6 +41,18 @@ public struct RawCalendar: Sendable {
 }
 
 public enum EventKitMapping {
+    /// Our id of an occurrence: EventKit's id and its start. For an all-day event its day, which is the same in every time zone.
+    public static func id(_ base: String, start: Date, isAllDay: Bool, math: CalendarMath) -> String {
+        "\(base)@" + (isAllDay ? RFC3339.dayString(start, zone: math.timeZone) : "\(Int(start.timeIntervalSince1970))")
+    }
+    /// The parts of such an id. `start` of an all-day event: when its day begins in this time zone.
+    public static func parts(_ id: String, math: CalendarMath) -> (base: String, start: Date)? {
+        guard let at = id.lastIndex(of: "@") else { return nil }
+        let s = String(id[id.index(after: at)...])
+        guard let start = TimeInterval(s).map(Date.init(timeIntervalSince1970:)) ?? RFC3339.day(s, zone: math.timeZone) else { return nil }
+        return (String(id[..<at]), start)
+    }
+
     public static func hex(red: Double, green: Double, blue: Double) -> String {
         func c(_ v: Double) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", c(red), c(green), c(blue))
@@ -138,11 +150,7 @@ public enum EventKitMapping {
     public static func reminders(alarms: [RawAlarm]) -> [Int] {
         Array(Set(alarms.filter(isReminder).map { Int((-$0.relativeOffset / 60).rounded()) })).sorted()
     }
-    /// EventKit stores relative alarms as offsets in seconds, negative before the start. Alarms after the start are dropped.
-    public static func reminders(alarmOffsetSeconds: [Double]) -> [Int] {
-        reminders(alarms: alarmOffsetSeconds.map { RawAlarm(relativeOffset: $0) })
-    }
-    /// One alarm offset per reminder.
+    /// One alarm offset per reminder: seconds, negative before the start.
     public static func alarmOffsets(reminders: [Int]) -> [Double] { reminders.map { -Double($0) * 60 } }
 
     /// What saving `reminders` does to an event's alarms: nil when they already give these reminders (nothing is rewritten, so

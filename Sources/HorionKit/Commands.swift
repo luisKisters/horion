@@ -3,8 +3,40 @@ import Foundation
 /// The command menu's commands (design/mockup-v4 `cmdHTML`, which keeps the v3 `COMMANDS`).
 public enum CommandID: String, CaseIterable, Sendable {
     case newEvent, today, goToDate, nextPeriod, previousPeriod
-    case viewDay, viewWeek, viewMonth, toggleSidebar, toggleRightColumn, switchAppearance
-    case searchEvents, meetWith, undo, deleteSelected, settings, fitWeek, shortcuts
+    case viewDay, viewWeek, viewMonth, days2, days3, days4, days5, days6, days7, days8, days9
+    case toggleRightColumn, switchAppearance, toggleWeekends
+    case searchEvents, meetWith, undo, duplicate, copy, cut, paste, deleteSelected, settings, fitWeek, shortcuts, copyFreeTimes, secondTimeZone
+
+    /// The number of days of "Show 3 days"; 0 for every other command.
+    public var days: Int { rawValue.hasPrefix("days") ? Int(rawValue.dropFirst(4)) ?? 0 : 0 }
+
+    /// What its key does too. Nil: only the menu has it.
+    public var action: ShortcutAction? {
+        switch self {
+        case .newEvent: .createEvent
+        case .today: .today
+        case .goToDate: .goToDate
+        case .nextPeriod: .nextPeriod
+        case .previousPeriod: .previousPeriod
+        case .viewDay: .viewDay
+        case .viewWeek: .viewWeek
+        case .viewMonth: .viewMonth
+        case .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .viewDays(days)
+        case .toggleRightColumn: .toggleRightColumn
+        case .searchEvents: .searchEvents
+        case .meetWith: .meetWith
+        case .undo: .undo
+        case .duplicate: .duplicate
+        case .copy: .copy
+        case .cut: .cut
+        case .paste: .paste
+        case .deleteSelected: .deleteSelection
+        case .settings: .settings
+        case .shortcuts: .showShortcuts
+        case .copyFreeTimes: .copyFreeTimes
+        case .switchAppearance, .toggleWeekends, .fitWeek, .secondTimeZone: nil
+        }
+    }
 }
 
 public struct Command: Identifiable, Equatable, Sendable {
@@ -18,6 +50,8 @@ public struct Command: Identifiable, Equatable, Sendable {
     public var more: Bool
     /// Only listed while an event is selected.
     public var needsSelection: Bool
+    /// Only found by typing: the open menu lists "Show 3 days", not all eight.
+    public var hidden: Bool { id.days != 0 && id != .days3 }
     public init(_ id: CommandID, _ title: String, group: String, keys: [String] = [], more: Bool = false, needsSelection: Bool = false) {
         self.id = id; self.title = title; self.group = group; self.keys = keys; self.more = more; self.needsSelection = needsSelection
     }
@@ -28,17 +62,24 @@ public enum CommandRegistry {
         Command(.newEvent, "New event", group: "Create", keys: ["C"]),
         Command(.today, "Go to today", group: "Go to", keys: ["T"]),
         Command(.goToDate, "Go to date", group: "Go to", keys: ["."], more: true),
-        Command(.nextPeriod, "Next period", group: "Go to", keys: ["J"]),
-        Command(.previousPeriod, "Previous period", group: "Go to", keys: ["K"]),
+        Command(.nextPeriod, "Next day, week or month", group: "Go to", keys: ["J"]),
+        Command(.previousPeriod, "Previous day, week or month", group: "Go to", keys: ["K"]),
         Command(.viewDay, "Day view", group: "View", keys: ["D"]),
         Command(.viewWeek, "Week view", group: "View", keys: ["W"]),
         Command(.viewMonth, "Month view", group: "View", keys: ["M"]),
-        Command(.toggleSidebar, "Toggle sidebar", group: "View", keys: ["command", "B"]),
-        Command(.toggleRightColumn, "Toggle right column", group: "View", keys: ["\u{2325}", "\u{2318}", "I"]),
-        Command(.switchAppearance, "Switch appearance", group: "View"),
+    ] + CommandID.allCases.filter { $0.days > 0 }.map { Command($0, "Show \($0.days) days", group: "View", keys: ["\($0.days)"]) } + [
+        Command(.toggleRightColumn, "Show or hide the column", group: "View", keys: ["\u{2318}", "B"]),
+        Command(.switchAppearance, "Switch between Dark and Light", group: "View"),
+        Command(.toggleWeekends, "Show or hide weekends", group: "View"),
+        Command(.secondTimeZone, "Second time zone", group: "View", more: true),
         Command(.searchEvents, "Search events", group: "Find", keys: ["/"], more: true),
         Command(.meetWith, "Meet with", group: "Find", keys: ["F"], more: true),
         Command(.undo, "Undo", group: "Edit", keys: ["\u{2318}", "Z"]),
+        Command(.duplicate, "Duplicate event", group: "Edit", keys: ["\u{2318}", "D"], needsSelection: true),
+        Command(.copy, "Copy event", group: "Edit", keys: ["\u{2318}", "C"], needsSelection: true),
+        Command(.cut, "Cut event", group: "Edit", keys: ["\u{2318}", "X"], needsSelection: true),
+        Command(.paste, "Paste event", group: "Edit", keys: ["\u{2318}", "V"]),
+        Command(.copyFreeTimes, "Copy free times", group: "Edit", keys: ["\u{21E7}", "\u{2318}", "C"]),
         Command(.deleteSelected, "Delete selected event", group: "Edit", keys: ["\u{232B}"], needsSelection: true),
         Command(.settings, "Settings", group: "Help", keys: ["\u{2318}", ","], more: true),
         Command(.fitWeek, "Fit the week again", group: "View"),
@@ -49,7 +90,7 @@ public enum CommandRegistry {
     public static func matching(_ query: String, hasSelection: Bool) -> [Command] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let pool = all.filter { !$0.needsSelection || hasSelection }
-        guard !q.isEmpty else { return pool }
+        guard !q.isEmpty else { return pool.filter { !$0.hidden } }
         return pool.compactMap { c in FuzzyMatcher.rank(q, in: c.title + " " + c.group).map { (c, $0) } }
             .sorted { $0.1 > $1.1 }.map(\.0)
     }

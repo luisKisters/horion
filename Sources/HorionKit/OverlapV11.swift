@@ -40,9 +40,9 @@ public enum OverlapV11 {
         init(id: String, order: Int, s: Int, en: Int) { self.id = id; self.order = order; self.s = s; self.en = en }
     }
 
-    /// `placements` are in drawing order (each later one on top); `cut` is set on every block but the first of its cluster
+    /// `placements` are in drawing order (each later one on top); `over` is set on every block but the first of its cluster
     /// (`.ev.stk`: the 1 pt window-coloured ring). `width` is the day column in points.
-    public static func layout(_ input: [V5Item], width: Double = defaultWidth) -> [V5Placement] {
+    public static func layout(_ input: [V5Item], width: Double = defaultWidth) -> [Placement] {
         let W = max(width, 1)
         var w = input.enumerated().map { i, it in
             Block(id: it.id, order: i, s: it.startMinute,
@@ -61,13 +61,10 @@ public enum OverlapV11 {
             clusters[clusters.count - 1].append(x)
             end = max(end, x.en)
         }
-        var out: [V5Placement] = []
+        var out: [Placement] = []
         for cluster in clusters {
             let c = place(cluster, W: W)
-            for (k, x) in c.enumerated() {
-                out.append(V5Placement(id: x.id, left: x.a / W, width: (x.b - x.a) / W, indent: 0, level: 0, cut: k > 0,
-                                       startMinute: x.s, endMinute: x.en))
-            }
+            for (k, x) in c.enumerated() { out.append(Placement(id: x.id, left: x.a / W, width: (x.b - x.a) / W, over: k > 0, drawEndMinute: x.en)) }
         }
         return out
     }
@@ -85,6 +82,7 @@ public enum OverlapV11 {
             if p.s != q.s { return p.s < q.s }
             return p.order < q.order
         }
+        defer { for x in c { x.group = nil } }      // a block and its group hold each other: nothing would ever free them
         func meets(_ p: Block, _ q: Block) -> Bool { p.en > q.s && p.s < q.en }
         func clashes(_ p: Block, _ q: Block) -> Bool { meets(p, q) && abs(p.s - q.s) < titleMinutes }
         func box(_ o: Block) -> (Double, Double) { (o.a, o.a + min(o.b - o.a - gap, titleWidth) + gap) }
@@ -147,15 +145,5 @@ public enum OverlapV11 {
             put(o.a + (o.s < x.s ? 0 : indentStep), o.b)
         }
         return c
-    }
-
-    /// The most spans running at one moment (a span ends before one that starts at its end).
-    public static func concurrency(_ spans: [(Int, Int)]) -> Int {
-        var edges: [(at: Int, d: Int)] = []
-        for sp in spans { edges.append((sp.0, 1)); edges.append((sp.1, -1)) }
-        edges.sort { a, b in a.at != b.at ? a.at < b.at : a.d < b.d }
-        var n = 0, m = 0
-        for e in edges { n += e.d; m = max(m, n) }
-        return m
     }
 }

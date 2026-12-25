@@ -16,11 +16,13 @@ public struct CalendarInfo: Identifiable, Hashable, Sendable {
     public var isDefault: Bool
     public var isVisibleByDefault: Bool
     public var isWritable: Bool
+    /// Somebody else's busy times, without titles.
+    public var isBusyOnly: Bool
 
     public init(id: String, accountID: String, title: String, colorHex: String, icon: CalendarKindIcon = .standard,
-                isDefault: Bool = false, isVisibleByDefault: Bool = true, isWritable: Bool = true) {
+                isDefault: Bool = false, isVisibleByDefault: Bool = true, isWritable: Bool = true, isBusyOnly: Bool = false) {
         self.id = id; self.accountID = accountID; self.title = title; self.colorHex = colorHex; self.icon = icon
-        self.isDefault = isDefault; self.isVisibleByDefault = isVisibleByDefault; self.isWritable = isWritable
+        self.isDefault = isDefault; self.isVisibleByDefault = isVisibleByDefault; self.isWritable = isWritable; self.isBusyOnly = isBusyOnly
     }
 }
 
@@ -90,10 +92,8 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public var timeZoneID: String
     /// Set for events that belong to an overlaid teammate.
     public var ownerEmail: String?
-    /// Per-event color override (fill tint). The leading bar keeps the calendar color.
+    /// Per-event color override (replaces the calendar color).
     public var colorHex: String?
-    /// Optional second leading bar (e.g. a tag color next to the calendar bar).
-    public var secondaryBarHex: String?
     /// The id the server shares with other clients (Google `iCalUID`, EventKit `calendarItemExternalIdentifier`): the same event seen
     /// through EventKit's CalDAV copy and through the Google API has the same one.
     public var externalID: String? = nil
@@ -103,62 +103,46 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
     public init(id: String = UUID().uuidString, seriesID: String? = nil, calendarID: String, title: String,
                 start: Date, end: Date, isAllDay: Bool = false,
                 status: ResponseStatus = .confirmed, location: String = "", notes: String = "",
-                recurrence: Recurrence? = nil, participants: [String] = [], attendees: [Attendee]? = nil, conferencing: String = "",
-                reminderMinutes: Int? = nil, reminders: [Int]? = nil, availability: Availability = .busy,
+                recurrence: Recurrence? = nil, attendees: [Attendee] = [], conferencing: String = "",
+                reminders: [Int] = [], availability: Availability = .busy,
                 visibility: EventVisibility = .standard, timeZoneID: String = "Europe/Berlin",
-                ownerEmail: String? = nil, colorHex: String? = nil, secondaryBarHex: String? = nil) {
+                ownerEmail: String? = nil, colorHex: String? = nil) {
         self.id = id; self.seriesID = seriesID; self.calendarID = calendarID; self.title = title
         self.start = start; self.end = max(end, start); self.isAllDay = isAllDay
         self.status = status; self.location = location; self.notes = notes; self.recurrence = recurrence
-        self.attendees = attendees ?? participants.compactMap { Attendee.parse($0) }
+        self.attendees = attendees
         if let i = self.attendees.firstIndex(where: \.isMe) { self.attendees[i].status = status }
         self.conferencing = conferencing
-        self.reminders = Self.normalized(reminders ?? reminderMinutes.map { [$0] } ?? [])
+        self.reminders = Self.normalized(reminders)
         self.availability = availability; self.visibility = visibility; self.timeZoneID = timeZoneID
-        self.ownerEmail = ownerEmail; self.colorHex = colorHex; self.secondaryBarHex = secondaryBarHex
+        self.ownerEmail = ownerEmail; self.colorHex = colorHex
+    }
+
+    /// This edit of `base`, made to the event as it is now: only what the edit changed is taken over. The times are one thing.
+    public func rebased(from base: CalendarEvent, onto now: CalendarEvent) -> CalendarEvent {
+        var e = now
+        func take<T: Equatable>(_ k: WritableKeyPath<CalendarEvent, T>) { if self[keyPath: k] != base[keyPath: k] { e[keyPath: k] = self[keyPath: k] } }
+        take(\.calendarID); take(\.title); take(\.location); take(\.notes); take(\.recurrence); take(\.conferencing)
+        take(\.reminders); take(\.availability); take(\.visibility); take(\.colorHex)
+        if (start, end) != (base.start, base.end) || isAllDay != base.isAllDay || timeZoneID != base.timeZoneID {
+            (e.start, e.end, e.isAllDay, e.timeZoneID) = (start, end, isAllDay, timeZoneID)
+        }
+        if let guests = GoogleMapping.mergedGuests(base: base, edited: self, now: now) { e.attendees = guests }
+        take(\.status)
+        return e
     }
 
     public var durationMinutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }
+    /// Has a part in `r`. An event without a length counts by its start.
+    public func touches(_ r: DateInterval) -> Bool { end > r.start && start < r.end || start == end && start >= r.start && start < r.end }
     public var isRecurring: Bool { recurrence != nil || seriesID != nil }
     /// The Repeat menu may change the rule: Horion holds all of it, and a series' rule is known (a Google instance's is read later).
     public var ruleEditable: Bool { recurrence?.isHeld ?? (seriesID == nil) }
 
     static func normalized(_ r: [Int]) -> [Int] { Array(Set(r.filter { $0 >= 0 })).sorted() }
 
-    /// The smallest reminder (the one closest to the start). Setting it leaves exactly that one reminder, which is what the
-    /// one-reminder editor means; a multi-reminder editor sets `reminders`.
-    public var reminderMinutes: Int? {
-        get { reminders.first }
-        set { reminders = newValue.map { [$0] } ?? [] }
-    }
-
-    /// The other guests' labels (name, else address), my own entry left out. Until the editor works on `attendees`
-    /// (v4 Phase 7), setting it keeps the old entries in order wherever the labels still match one after the other, and adds
-    /// the others as not answered. To remove one of two guests with the same name, use `removeGuest(at:)`.
-    public var participants: [String] {
-        get { attendees.filter { !$0.isMe }.map(\.label) }
-        set {
-            let old = attendees.filter { !$0.isMe }
-            var j = 0
-            let kept: [Attendee] = newValue.compactMap { l in
-                if let k = old[j...].firstIndex(where: { $0.label == l }) { j = k + 1; return old[k] }
-                return Attendee.parse(l)
-            }
-            attendees = attendees.filter(\.isMe) + kept
-        }
-    }
-
-    /// Removes the other guest at `index` of `participants`.
-    public mutating func removeGuest(at index: Int) {
-        let others = attendees.indices.filter { !attendees[$0].isMe }
-        guard others.indices.contains(index) else { return }
-        attendees.remove(at: others[index])
-    }
-
-    /// Adds a typed guest ("Name <address>", an address or a name) as not answered.
-    public mutating func addGuest(_ text: String) {
-        if let a = Attendee.parse(text) { attendees.append(a) }
-    }
+    /// The other guests' labels (name, else address), my own entry left out.
+    public var participants: [String] { attendees.filter { !$0.isMe }.map(\.label) }
 
     /// The organizer's entry, when the guest list has one.
     public var organizer: Attendee? { attendees.first { $0.isOrganizer } }
@@ -167,13 +151,11 @@ public struct CalendarEvent: Identifiable, Hashable, Sendable {
 
     /// My answer as the grid and the "+N" stack read it: the organizer counts as accepted (mockup `myResp`).
     public var myReply: ResponseStatus { iAmOrganizer ? .confirmed : status }
-    /// Declined or not answered: these go on the right half and never push accepted events (v4 overlap layout).
-    public var isUnaccepted: Bool { myReply == .declined || myReply == .needsAction }
 }
 
 public enum ViewMode: Hashable, Sendable {
     case day, week, month
-    /// 2...7 visible days.
+    /// 2...9 visible days.
     case custom(Int)
 
     public var dayCount: Int {
@@ -181,7 +163,7 @@ public enum ViewMode: Hashable, Sendable {
         case .day: 1
         case .week: 7
         case .month: 7
-        case .custom(let n): min(7, max(2, n))
+        case .custom(let n): min(9, max(2, n))
         }
     }
     public var title: String {
@@ -197,10 +179,12 @@ public enum ViewMode: Hashable, Sendable {
 /// A reversible change to the store, used by undo.
 public enum EventChange: Sendable {
     case created(CalendarEvent)
-    case deleted([CalendarEvent])
-    /// "All events" or "This and following" of this occurrence: the store puts the series back (`restoreDeletedSeries`).
-    case deletedSeries(CalendarEvent)
+    case deleted(CalendarEvent)
+    /// A change or delete of "All events" or "This and following", made on this occurrence. The store knows it by the id.
+    case series(CalendarEvent, UUID)
     case updated(old: CalendarEvent, new: CalendarEvent)
+    /// A new event that was thrown away before it was saved: undo opens it again.
+    case discarded(CalendarEvent)
 }
 
 public struct UndoStack: Sendable {
@@ -213,4 +197,20 @@ public struct UndoStack: Sendable {
         if changes.count > limit { changes.removeFirst(changes.count - limit) }
     }
     public mutating func pop() -> EventChange? { changes.popLast() }
+    /// Takes one change of a series off. Returns the event it was made on.
+    public mutating func drop(series id: UUID) -> CalendarEvent? {
+        for (i, c) in changes.enumerated() { if case .series(let e, id) = c { changes.remove(at: i); return e } }
+        return nil
+    }
+    public mutating func map(_ f: (CalendarEvent) -> CalendarEvent) {
+        changes = changes.map {
+            switch $0 {
+            case .created(let e): .created(f(e))
+            case .deleted(let e): .deleted(f(e))
+            case .series(let e, let id): .series(f(e), id)
+            case .updated(let old, let new): .updated(old: f(old), new: f(new))
+            case .discarded(let e): .discarded(f(e))
+            }
+        }
+    }
 }

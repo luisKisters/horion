@@ -3,20 +3,16 @@ build/
 .DS_Store
 node_modules/
 artifacts/tmp/
-artifacts/frames/
 dist/
-artifacts/*.sb-*
 artifacts/*.mov
 artifacts/screenshots/
 artifacts/perf.txt
 artifacts/*.log
-artifacts/*.mov.*.json
 .claude/worktrees/
 .env
 
-# Local renders and mockup shots, never committed
-artifacts/v22/
-design/mockup-v23/shots/
+# Mockup shots, never committed
+design/*/shots/
 
 # Python byte code from running the scripts
 __pycache__/

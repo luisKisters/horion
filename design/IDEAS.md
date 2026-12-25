@@ -10,6 +10,8 @@ Inspiration screenshots (Fantastical, Morgen, Apple Calendar, Notion Calendar, G
 
 Source: thread "Natural Language Event Quick-Add" (2026-11-20).
 
+Built since then (HORION-2): the title of a new event reads a day, a time, a length, "all day" and simple repeats ("every day", "every weekday", "every Monday"), in English and German (`Sources/HorionKit/TitleReading.swift`). Guests, places, calendars, alerts and tasks are still ideas.
+
 Type a sentence, get an event. Seen in Fantastical ("Test 12–16" fills date, start and end; "with Richard" turns into a contact chip; "at …" opens a location popover). TickTick does the same with sigils: `~Projects #idea every day at 7 test`.
 
 ### Starting points in the code

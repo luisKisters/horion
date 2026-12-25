@@ -1,16 +1,16 @@
 import Testing
 @testable import HorionKit
 
-/// v5 H: the text rule of an event block, at the locked v11 numbers (design/mockup-v11 app.js `evBlock`, rd.css round g).
-@Suite("Block text plan (v11)")
+/// The text rule of an event block.
+@Suite("Block text plan")
 struct BlockTextTests {
-    /// A block as the week grid draws it at the locked 44 pt hour: `max(minutes / 60 × 44 - 2, 16)` tall (a short item spans 22 min).
+    /// A block as the week grid draws it at a 44 pt hour: `max(minutes / 60 × 44 - 2, 16)` tall (a short item spans 22 min).
     /// `coveredAfter`: a later block is drawn over it this many minutes in.
     static func block(_ minutes: Int, width: Double = 113.28, hour: Double = 44, short: Bool = false, coveredAfter: Int? = nil) -> (BlockTextPlan, Double) {
         let span = short ? 22 : minutes
         let h = max(Double(span) / 60 * hour - 2, 16)
         let shown = coveredAfter.map { Double($0) / 60 * hour }
-        return (BlockText.plan(height: h, width: width, minutes: span, isShort: short, visibleHeight: shown), min(h, shown ?? h))
+        return (BlockText.plan(height: min(h, shown ?? h), width: width, isShort: short), min(h, shown ?? h))
     }
 
     /// The text never needs more height than the block has (no clipped glyph): padding + the lines it draws, or a centred
@@ -19,7 +19,7 @@ struct BlockTextTests {
         switch p.lines {
         case .one: return p.centered ? BlockText.oneLineBox(height: h) <= h : BlockText.padTop + BlockText.titleLine <= h
         case .stacked:
-            return BlockText.padTop + Double(p.maxTitleLines) * BlockText.titleLine + (p.time == .none ? 0 : BlockText.timeGap + BlockText.timeLine) <= h
+            return BlockText.padTop + Double(p.maxTitleLines) * BlockText.titleLine + (p.time == .none ? 0 : BlockText.timeLine) <= h
         }
     }
 
@@ -30,15 +30,15 @@ struct BlockTextTests {
     }
 
     @Test func thirtyMinutesIsOneLineWithItsTopPadding() {
-        let (p, h) = Self.block(30)                            // 20 pt: under `tall1` (21.5), so the line is centred
+        let (p, h) = Self.block(30)                            // 20 pt: under `tallOne` (23.5), so the line is centred
         #expect(p.lines == .one && p.centered && p.time == .none)
-        let (q, hq) = Self.block(30, hour: 60)                 // 28 pt at a taller hour: the 3 pt top padding stays
+        let (q, hq) = Self.block(30, hour: 60)                 // 28 pt at a taller hour: the top padding stays
         #expect(q.lines == .one && !q.centered)
         #expect(Self.fits(p, h) && Self.fits(q, hq))
     }
 
     @Test func fortyFiveMinutesStacksOnlyWhenBothLinesFit() {
-        let (p, h) = Self.block(45)                            // 31 pt < minTwo 34.5: one line
+        let (p, h) = Self.block(45)                            // 31 pt < minTwo 34: one line
         #expect(h == 31 && p.lines == .one && !p.centered)
         let (q, hq) = Self.block(45, hour: 52)                 // 37 pt: title + time on two lines
         #expect(hq >= BlockText.minTwo && q.lines == .stacked && q.maxTitleLines == 1 && q.time == .range)
@@ -72,13 +72,12 @@ struct BlockTextTests {
     @Test func theRangeNeedsEightyFourPoints() {
         #expect(Self.block(60, width: 84).0.time == .range)
         #expect(Self.block(60, width: 83.9).0.time == .start)
-        #expect(BlockText.plan(height: 60, width: 200, minutes: 60, isShort: true).time == .start)   // a short item says only when
+        #expect(BlockText.plan(height: 60, width: 200, isShort: true).time == .start)   // a short item says only when
     }
 
     @Test func aNarrowOneLineBlockKeepsOneClippedTitleLine() {
         let p = Self.block(30, width: 65.9).0
-        #expect(p.narrow && p.lines == .one && p.time == .none)
-        #expect(!Self.block(30, width: 66).0.narrow)
+        #expect(p.lines == .one && p.time == .none)
         #expect(Self.block(90, width: 29.9).0.thin && !Self.block(90, width: 30).0.thin)
     }
 
@@ -86,15 +85,15 @@ struct BlockTextTests {
     /// three lines and keeps its start time below.
     @Test func aNarrowTallBlockWrapsItsTitleAndShowsItsStart() {
         let (p, h) = Self.block(120, width: 50)                 // 86 pt tall, 50 pt wide (a crowded spot side by side)
-        #expect(!p.narrow && p.lines == .stacked && p.maxTitleLines == 3 && p.time == .start && p.hyphenate)
+        #expect(p.lines == .stacked && p.maxTitleLines == 3 && p.time == .start && p.hyphenate)
         #expect(Self.fits(p, h))
         #expect(Self.block(90, width: 50).0.maxTitleLines == 2)  // 64 pt: two title lines and the time
-        #expect(Self.block(120, width: 43.9).0.narrow)           // under 44 pt a wrapped title would be a letter a line
+        #expect(Self.block(120, width: 43.9).0.lines == .one)           // under 44 pt a wrapped title would be a letter a line
     }
 
     @Test func aBlockCoveredSoonKeepsOneLine() {
         let (p, h) = Self.block(135, coveredAfter: 30)          // Design review under Hiring sync, 30 minutes in
-        #expect(p.lines == .one && !p.centered && p.time == .none)       // `one tall1 notime cut`
+        #expect(p.lines == .one && p.centered && p.time == .none)       // `one tall1 notime cut`
         #expect(Self.fits(p, h))
     }
 
@@ -106,6 +105,13 @@ struct BlockTextTests {
     }
 
     @Test func aContinuedEventShowsItsEnd() {
-        #expect(BlockText.plan(height: 100, width: 113, minutes: 120, continuesFromPrevious: true).time == .until)
+        #expect(BlockText.plan(height: 100, width: 113, continuesFromPrevious: true).time == .until)
+    }
+
+    /// HORION-75: 44 pt high and half a column wide, "Flat meeting" needs two lines: they fit when the time goes.
+    @Test func aLongTitleTakesTheTimesPlace() {
+        let p = BlockText.plan(height: 44, width: 66)
+        #expect(p.maxTitleLines == 1 && p.titleLinesWithoutTime == 2 && p.hyphenate)
+        #expect(BlockText.padTop + Double(p.titleLinesWithoutTime) * BlockText.titleLine <= 44)
     }
 }

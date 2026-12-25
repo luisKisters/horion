@@ -5,7 +5,6 @@
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 if [ -n "${NOTARY_PROFILE:-}" ] && [ -z "${SIGNING_IDENTITY:-}" ]; then
   echo "FAIL: NOTARY_PROFILE requires SIGNING_IDENTITY" >&2
@@ -67,19 +66,10 @@ echo "ok: Horion.app and Applications symlink present"
 codesign --verify --deep --strict "$MNT/Horion.app"
 echo "ok: codesign --verify --deep --strict passed"
 
-# Launch the mounted binary; it prints a line and exits by itself.
+# Launch the mounted binary; it prints a line and exits by itself. The 30 seconds start when the screen is free.
 OUTFILE="$(mktemp)"
-"$MNT/Horion.app/Contents/MacOS/Horion" --demo --print-launch >"$OUTFILE" 2>&1 &
-PID=$!
-for _ in $(seq 1 30); do
-  kill -0 "$PID" 2>/dev/null || break
-  sleep 1
-done
-if kill -0 "$PID" 2>/dev/null; then
-  kill "$PID" 2>/dev/null || true
-  echo "FAIL: launch did not exit within 30s"; cat "$OUTFILE"; rm -f "$OUTFILE"; exit 1
-fi
-wait "$PID" || { echo "FAIL: launch exited non-zero"; cat "$OUTFILE"; rm -f "$OUTFILE"; exit 1; }
+queue_screen perl -e 'alarm shift; exec @ARGV' 30 "$MNT/Horion.app/Contents/MacOS/Horion" --demo --print-launch >"$OUTFILE" 2>&1 ||
+  { echo "FAIL: launch exited non-zero, or did not exit within 30 s"; cat "$OUTFILE"; rm -f "$OUTFILE"; exit 1; }
 echo "ok: launch output: $(head -n 3 "$OUTFILE")"
 rm -f "$OUTFILE"
 

@@ -1,0 +1,8 @@
+- 2026-12-23 | review | low | code | The list of a day in the week view, and a scroll of the all-day lane, could not be reached any more | fixed: yes, removed
+- 2026-12-23 | review | low | code | The words of a search were kept in two places (menu and column) | fixed: yes, one place
+- 2026-12-23 | review | low | code | The search field asked for the keyboard with timers of its own | fixed: yes, it uses the same wait as the other fields
+- 2026-12-23 | review | low | code | The title of a new event still asks for the keyboard with its own loop | no: it also works when Horion's window is not the front one, where the shared wait does not run
+- 2026-12-23 | review | low | search | With the new wait a click into the search text would have moved the caret to its end | fixed: yes, before it was merged
+- 2026-12-23 | review | low | search | ⌘F with the keyboard already in the search field left the caret where it was, and the next click into the text moved it to the end | fixed: yes, before it was merged
+- 2026-12-23 | review | low | search | Without a key window the search field asks for the keyboard once, not four times | no: it is asked again as soon as keys wait for it, and without a key window there are no keys
+- 2026-12-23 | review | low | code | Two comments described what is no longer there | fixed: yes

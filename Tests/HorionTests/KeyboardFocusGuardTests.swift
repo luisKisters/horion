@@ -54,16 +54,16 @@ struct KeyboardFocusGuardTests {
         let y = r.midY
         for x in stride(from: r.maxX + 0.5, to: columnRight, by: 1) {
             guard case .empty(let d, _)? = m.hitTest(CGPoint(x: x, y: y)) else { Issue.record("x \(x) is not empty grid"); return }
-            #expect(d == 1)
+            #expect(d == m.visibleDays[1])
         }
         let p = CGPoint(x: columnRight - 5, y: y)
         m.gridMouseDown(p)
         m.gridMouseDragged(CGPoint(x: p.x, y: p.y + g.hourHeight))
-        #expect(m.dragPreview?.kind == .create && m.dragPreview?.dayIndex == 1)
+        #expect(m.dragPreview?.kind == .create && m.dragPreview?.day == m.visibleDays[1])
 
         let empty = g.yPos(3 * 60 + 30)      // 03:30, nothing on Tuesday
         for x in stride(from: g.dayWidth + 0.5, to: columnRight, by: 1) {
-            guard case .empty(1, _)? = m.hitTest(CGPoint(x: x, y: empty)) else { Issue.record("x \(x) of an empty slot is not empty grid"); return }
+            guard case .empty(m.visibleDays[1], _)? = m.hitTest(CGPoint(x: x, y: empty)) else { Issue.record("x \(x) of an empty slot is not empty grid"); return }
         }
     }
 
@@ -75,7 +75,7 @@ struct KeyboardFocusGuardTests {
         let m = makeModelV4()
         m.select(eventID: m.layout.timed[0].first!.event.id)
         let esc = KeyInput(characters: "\u{1B}", keyCode: ShortcutResolver.keyEscape)
-        for menu in [PanelMenu.reminders, .send] {
+        for menu in [PanelMenu.reminders, .more] {
             m.openPanelMenu(menu)
             #expect(KeyRouter().handle(esc, typing: true, window: nil, model: m))
             #expect(m.panelMenus.open == nil, "the first Esc must close the \(menu) menu")
@@ -96,7 +96,7 @@ struct KeyboardFocusGuardTests {
         let ev = timed(m, "Long run", day: 6).event
         var next = ev; next.id = "guard.long-run.next"
         next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try m.store.create(next)
+        try m.store.create(next, notify: false)
         let router = KeyRouter()
         let esc = KeyInput(characters: "\u{1B}", keyCode: ShortcutResolver.keyEscape)
         let ret = KeyInput(characters: "\r", keyCode: ShortcutResolver.keyReturn)

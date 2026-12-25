@@ -9,7 +9,7 @@ struct MenuBarMenuTests {
             guests: [String] = [], video: String = "") -> CalendarEvent {
         CalendarEvent(id: t, calendarID: "c", title: t, start: start,
                       end: allDay ? berlin.addDays(start, 1) : start.addingTimeInterval(Double(mins) * 60),
-                      isAllDay: allDay, status: status, participants: guests, conferencing: video)
+                      isAllDay: allDay, status: status, attendees: guests.compactMap { Attendee.parse($0) }, conferencing: video)
     }
     func build(_ evs: [CalendarEvent], at h: Int, _ m: Int) -> MenuBarMenuModel {
         MenuBarMenu.build(events: evs, now: d(2026, 9, 29, h, m).addingTimeInterval(30), fmt: fmt) { _ in "#5C88E4" }
@@ -50,7 +50,7 @@ struct MenuBarMenuTests {
         #expect(m.focus == nil && m.head == nil && m.itemTitle == nil)
         #expect(m.headLabel == "Nothing else today")
         #expect(m.sections.map(\.title) == ["Tomorrow"])
-        #expect(m.sections[0].rows[0].start == "all-day" && m.sections[0].rows[0].end == nil)
+        #expect(m.sections[0].rows[0].start == "all day" && m.sections[0].rows[0].end == nil)
     }
     @Test func longTitlesAreCut() {
         #expect(MenuBarMenu.cut("Plan the weekend trip with Jamie") == "Plan the weekend trip wit\u{2026}")

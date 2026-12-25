@@ -2,12 +2,13 @@ import Foundation
 import HorionKit
 
 enum AppearanceSetting: String, Codable, CaseIterable, Identifiable {
-    case dark = "Dark", light = "Light"
+    /// `auto` follows the look of macOS.
+    case auto = "System", dark = "Dark", light = "Light"
     var id: String { rawValue }
 
-    /// Older builds also saved "System"; anything other than Light opens in Ink.
+    /// An unknown value follows macOS.
     init(from decoder: Decoder) throws {
-        self = try AppearanceSetting(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .dark
+        self = try AppearanceSetting(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .auto
     }
 }
 
@@ -18,14 +19,18 @@ enum MenuBarDisplay: String, Codable, CaseIterable, Identifiable {
 }
 
 struct AppSettings: Codable, Equatable {
-    var appearance: AppearanceSetting = .dark
+    var appearance: AppearanceSetting = .auto
     /// New events last this long: 30, 45 or 60 minutes.
     var defaultDurationMinutes = 60
     var showDeclined = true
     var defaultCalendarID: String?
-    /// Overrides the system setting: every animation becomes instant.
-    var reduceMotion = false
     var showWeekNumbers = false
+    /// 1 = Sunday, 2 = Monday; nil follows Language and Region.
+    var firstWeekday: Int?
+    /// Week view and every number of days but one leave Saturday and Sunday out.
+    var hideWeekends = false
+    /// A second time zone beside the hours, by its identifier; nil shows none.
+    var secondTimeZone: String?
     var menuBarDisplay: MenuBarDisplay = .titleAndCountdown
     /// Points per hour set by zooming the hour gutter; nil fits the period's events into the grid.
     var hourHeight: Double?
@@ -34,37 +39,53 @@ struct AppSettings: Codable, Equatable {
     var appShortcut = GlobalShortcut.appDefault
     /// From any app, while a Join notification shows: join the top one's call.
     var joinShortcut = GlobalShortcut.joinDefault
-    /// A notification for each reminder on an event with a call (design/mockup-v23).
-    var meetingNotifications = true
+    /// The events whose reminders show a notification.
+    var remindsOf = RemindsOf.all
     /// Also a Join notification 1 min before a call when no reminder is that close.
     var notifyOneMinuteBefore = true
+    /// A new invitation shows once as a notification, with Yes, Maybe and No.
+    var showsInvitations = true
     /// Calendars shown or hidden by hand, by calendar id. A calendar without an entry follows its default (Google: hidden when unticked).
     var calendarShown: [String: Bool] = [:]
 
+    /// The calendars of this Mac (iCloud and others) show too. Nil until the first launch decides it (`decideMacCalendars`).
+    var macCalendars: Bool?
+
     static let durationChoices = [30, 45, 60]
+
+    enum RemindsOf: String, Codable { case all, calls, nothing }
+    private enum OldKeys: String, CodingKey { case meetingNotifications }
 
     init() {}
 
-    /// Missing keys decode to their defaults, so settings saved by an older build keep loading.
+    /// A setting that is missing (an older build saved it) or cannot be read gets its default. The others stay as they are.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
-        appearance = try c.decodeIfPresent(AppearanceSetting.self, forKey: .appearance) ?? d.appearance
-        defaultDurationMinutes = try c.decodeIfPresent(Int.self, forKey: .defaultDurationMinutes) ?? d.defaultDurationMinutes
-        showDeclined = try c.decodeIfPresent(Bool.self, forKey: .showDeclined) ?? d.showDeclined
-        defaultCalendarID = try c.decodeIfPresent(String.self, forKey: .defaultCalendarID)
-        reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? d.reduceMotion
-        showWeekNumbers = try c.decodeIfPresent(Bool.self, forKey: .showWeekNumbers) ?? d.showWeekNumbers
-        menuBarDisplay = (try? c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay)) ?? d.menuBarDisplay
-        hourHeight = try c.decodeIfPresent(Double.self, forKey: .hourHeight)
-        (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .menuShortcut),
-                                                             app: try? c.decodeIfPresent(GlobalShortcut.self, forKey: .appShortcut))
-        joinShortcut = (try? c.decodeIfPresent(GlobalShortcut.self, forKey: .joinShortcut)) ?? d.joinShortcut
+        func read<T: Decodable>(_ key: CodingKeys) -> T? {
+            do { return try c.decodeIfPresent(T.self, forKey: key) } catch { Log.error(.settings, "one setting unreadable, its default used", .error(error)); return nil }
+        }
+        appearance = read(.appearance) ?? d.appearance
+        defaultDurationMinutes = read(.defaultDurationMinutes) ?? d.defaultDurationMinutes
+        showDeclined = read(.showDeclined) ?? d.showDeclined
+        defaultCalendarID = read(.defaultCalendarID)
+        showWeekNumbers = read(.showWeekNumbers) ?? d.showWeekNumbers
+        firstWeekday = read(.firstWeekday)
+        hideWeekends = read(.hideWeekends) ?? d.hideWeekends
+        secondTimeZone = read(.secondTimeZone)
+        menuBarDisplay = read(.menuBarDisplay) ?? d.menuBarDisplay
+        hourHeight = read(.hourHeight)
+        (menuShortcut, appShortcut) = GlobalShortcut.migrate(menu: read(.menuShortcut), app: read(.appShortcut))
+        joinShortcut = read(.joinShortcut) ?? d.joinShortcut
         // A menu or app key saved as ⌃⌘J before Join existed keeps it: Join starts off, so Settings shows it and it can be re-recorded.
         if [menuShortcut, appShortcut].contains(where: { $0.on && $0.sameKeys(joinShortcut) }) { joinShortcut.on = false }
-        meetingNotifications = try c.decodeIfPresent(Bool.self, forKey: .meetingNotifications) ?? d.meetingNotifications
-        notifyOneMinuteBefore = try c.decodeIfPresent(Bool.self, forKey: .notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
-        calendarShown = (try? c.decodeIfPresent([String: Bool].self, forKey: .calendarShown)) ?? d.calendarShown
+        // before, one switch for calls only: off stays off
+        let old = try? decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Bool.self, forKey: .meetingNotifications)
+        remindsOf = read(.remindsOf) ?? (old == false ? .nothing : d.remindsOf)
+        notifyOneMinuteBefore = read(.notifyOneMinuteBefore) ?? d.notifyOneMinuteBefore
+        showsInvitations = read(.showsInvitations) ?? d.showsInvitations
+        calendarShown = read(.calendarShown) ?? d.calendarShown
+        macCalendars = read(.macCalendars)
     }
 
     /// The calendars of `calendars` that are hidden: the choice made by hand, else the calendar's default.

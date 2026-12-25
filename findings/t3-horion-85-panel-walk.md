@@ -1,0 +1,12 @@
+- 2026-12-23 | health check | high | guests | a typed name without an address was saved as a guest, and Google left it out without a word; on leaving the field it was lost | fixed: yes, it is refused and the message says why
+- 2026-12-23 | health check | high | event panel | a new title, place or note for one of a series changed only that one and did not say so; there was no way to give it to all | fixed: yes, a message with "Change all"
+- 2026-12-23 | health check | medium | event panel | notes that Google keeps as HTML showed their tags; links in notes could not be opened | fixed: yes, with tests
+- 2026-12-23 | health check | medium | event panel | without a calendar to write to a new event opened and could not be saved | fixed: yes, a message instead
+- 2026-12-23 | health check | medium | settings | where new events go was kept, but no setting showed it any more | fixed: yes, "New events go to" when there is more than one calendar
+- 2026-12-23 | health check | low | event panel | an invitation could not be changed and did not say why; a long title was cut; two texts named "macOS Calendar" and "API" | fixed: yes
+- 2026-12-23 | health check | medium | VoiceOver | fields had no name, guest buttons existed only under the pointer, dialogs let VoiceOver out, messages were not read, a saved event without a title was called "New event" | fixed: yes
+- 2026-12-23 | missed by check | low | click checks | the guests check looked for a guest by the bare name, which now has the reply after it | fixed: yes
+- 2026-12-23 | review | high | event panel | first version of "Change all": one occurrence's own notes could go to the whole series, and an old, ignored change could come along | fixed: yes, with a test
+- 2026-12-23 | review | medium | event panel | first version: text like "List<a>" lost its end while typing | fixed: yes, with a test
+- 2026-12-23 | review | low | event panel | "Change all" and "All events" have no undo | no: undo of a series is HORION-72's part of EditSession
+- 2026-12-23 | health check | low | event panel | an all-day event of several days cannot get other dates in the panel, only by a drag | no: needs a field for the last day, its own ticket HORION-90

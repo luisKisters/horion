@@ -16,8 +16,8 @@ public struct MenuBarMenuModel: Equatable, Sendable {
     public struct Row: Equatable, Identifiable, Sendable {
         public var event: CalendarEvent
         public var id: String { event.id }
-        public var title: String { event.title }
-        /// "12:00", or "all-day".
+        public var title: String { MenuBarMenu.name(event) }
+        /// "12:00", or "all day".
         public var start: String
         /// Nil for all-day events.
         public var end: String?
@@ -37,14 +37,6 @@ public struct MenuBarMenuModel: Equatable, Sendable {
         public enum Hint: Equatable, Sendable { case call, guests }
     }
 
-    /// The rows drawn with a Join button (indices into `rows`), as the mockup's menu: every timed row of today (the head row
-    /// included) whose event has a call. Empty when nothing today has a call.
-    public var joinIndices: [Int] = []
-    /// The first of them.
-    public var joinIndex: Int? { joinIndices.first }
-    /// That row.
-    public var joinRow: Row? { joinIndex.map { rows[$0] } }
-
     public struct Section: Equatable, Sendable {
         public var title: String
         public var rows: [Row]
@@ -61,7 +53,7 @@ public struct MenuBarMenuModel: Equatable, Sendable {
     /// "Up next", "Now", or "Nothing else today".
     public var headLabel: String { focus.map { $0.running ? "Now" : "Up next" } ?? "Nothing else today" }
     /// The item's title: the focus event's title, cut to 25 characters.
-    public var itemTitle: String? { focus.map { MenuBarMenu.cut($0.event.title) } }
+    public var itemTitle: String? { focus.map { MenuBarMenu.cut(MenuBarMenu.name($0.event)) } }
     /// Every event row in menu order (the head row first).
     public var rows: [Row] { (head.map { [$0] } ?? []) + sections.flatMap(\.rows) }
 }
@@ -92,15 +84,9 @@ public enum MenuBarSubItem: Equatable, Sendable {
 
 public enum MenuBarMenu {
     /// Builds the menu from the events around `now` (hidden calendars already left out). Declined events are left out.
-    /// `canRespond` and `guestAddresses` are what `submenu` gets, so a row has a menu exactly when it has something in it.
-    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespond: Bool = false,
-                             guestAddresses: (CalendarEvent) -> [String] = MenuBarMenu.guestAddresses,
-                             colorHex: (CalendarEvent) -> String) -> MenuBarMenuModel {
-        build(events: events, now: now, fmt: fmt, canRespondTo: { _ in canRespond }, guestAddresses: guestAddresses, colorHex: colorHex)
-    }
-
-    /// `canRespondTo`: per event (a mix of Google calendars, which take a reply, and EventKit ones, which do not).
-    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespondTo canRespond: (CalendarEvent) -> Bool,
+    /// `canRespondTo` (per event: Google calendars take a reply, EventKit ones do not) and `guestAddresses` are what `submenu` gets, so
+    /// a row has a menu exactly when it has something in it.
+    public static func build(events: [CalendarEvent], now: Date, fmt: Fmt, canRespondTo canRespond: (CalendarEvent) -> Bool = { _ in false },
                              guestAddresses: (CalendarEvent) -> [String] = MenuBarMenu.guestAddresses,
                              colorHex: (CalendarEvent) -> String) -> MenuBarMenuModel {
         let math = fmt.math
@@ -131,7 +117,7 @@ public enum MenuBarMenu {
             let sub = submenu(for: e, canRespond: canRespond(e), guestAddresses: guestAddresses(e))
             let hint: MenuBarMenuModel.Row.Hint? = sub.contains { if case .join = $0 { true } else { false } } ? .call
                 : sub.contains { if case .respond = $0 { true } else if case .email = $0 { true } else { false } } ? .guests : nil
-            return .init(event: e, start: e.isAllDay ? "all-day" : fmt.time(e.start), end: e.isAllDay || e.end == e.start ? nil : fmt.time(e.end),
+            return .init(event: e, start: e.isAllDay ? "all day" : fmt.time(e.start), end: e.isAllDay || e.end == e.start ? nil : fmt.time(e.end),
                          colorHex: colorHex(e), secondColorHex: second[e.id], hint: hint, call: CallLink.parse(e))
         }
 
@@ -145,23 +131,13 @@ public enum MenuBarMenu {
             sections.append(.init(title: sectionTitle(math.addDays(today, k), k: k, fmt: fmt), rows: list.map(row), day: k))
         }
         var m = MenuBarMenuModel(focus: f, head: f.map { row($0.event) }, sections: sections)
-        m.joinIndices = joinIndices(m, today: sectionTitle(today, k: 0, fmt: fmt))
-        // the same rows, marked on the row so a laid-out line (`MenuBarMenu.lines`) knows it too
+        // Join: the head row if it has a call, and every timed row of today with one
         if m.head?.call != nil { m.head?.join = true }
         if let first = m.sections.first, first.day == 0 {
             for k in first.rows.indices where first.rows[k].call != nil && !first.rows[k].event.isAllDay { m.sections[0].rows[k].join = true }
         }
         return m
     }
-    /// The head row if it has a call, and every timed row of the Today section with one.
-    static func joinIndices(_ m: MenuBarMenuModel, today: String) -> [Int] {
-        var out: [Int] = []
-        if let h = m.head, h.call != nil { out.append(0) }
-        guard let first = m.sections.first, first.title == today else { return out }
-        let offset = m.head == nil ? 0 : 1
-        return out + first.rows.indices.filter { first.rows[$0].call != nil && !first.rows[$0].event.isAllDay }.map { $0 + offset }
-    }
-
     /// "meet", "zoom", or "video" (Teams and the other hosts).
     public static func logo(_ kind: CallLink.Kind) -> String {
         switch kind {
@@ -171,7 +147,15 @@ public enum MenuBarMenu {
         }
     }
 
-    static func focus(_ timed: [CalendarEvent], t: Date) -> MenuBarMenuModel.Focus? {
+    /// The title, or what stands for none.
+    public static func name(_ e: CalendarEvent) -> String {
+        let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "(No title)" : t
+    }
+
+    /// Never an event of a day or more: "52 h left" of a conference would hide every meeting in it.
+    static func focus(_ all: [CalendarEvent], t: Date) -> MenuBarMenuModel.Focus? {
+        let timed = all.filter { $0.end.timeIntervalSince($0.start) < 86400 }
         let run = timed.filter { $0.start <= t && $0.end > t }.max { $0.start < $1.start }
         let next = timed.first { $0.start > t }
         if let run, next.map({ minutes(t, $0.start) > 15 }) ?? true {
@@ -254,7 +238,7 @@ public enum MenuBarMenu {
         } else {
             when = "\(day(e.start)) \(fmt.time(e.start)) \u{2013} \(day(e.end)) \(fmt.time(e.end))"
         }
-        var lines = [e.title.trimmingCharacters(in: .whitespacesAndNewlines), when]
+        var lines = [name(e), when]
         let place = e.location.trimmingCharacters(in: .whitespacesAndNewlines)
         if !place.isEmpty { lines.append(place) }
         let other = e.conferencing.trimmingCharacters(in: .whitespacesAndNewlines)

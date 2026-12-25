@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import HorionKit
 
-/// v4 Phase 6, kit part (v5 I): the chrome's shortcuts and the sidebar's account names.
+/// v4 Phase 6, kit part (v5 I): the chrome's shortcuts.
 @Suite("Chrome v4 kit")
 struct ChromeV4KitTests {
     @Test func theChromeShortcutsResolve() {
@@ -15,14 +15,7 @@ struct ChromeV4KitTests {
         #expect(r(KeyInput(characters: "f")) == .meetWith)
         #expect(r(KeyInput(characters: "c")) == .createEvent)
         #expect(r(KeyInput(characters: "k", command: true, control: true)) == nil)
-        #expect(r(KeyInput(characters: "`")) == .toggleSidebar)
+        #expect(r(KeyInput(characters: "`")) == .toggleRightColumn)
         #expect(r(KeyInput(characters: "?", shift: true)) == .showShortcuts)
-    }
-
-    @Test func accountNameDropsTheDomain() {
-        #expect(AccountName.display("sam@northwind.example") == "sam")
-        #expect(AccountName.display("sam.rivera@example.com") == "sam.rivera")
-        #expect(AccountName.display("Work") == "Work")
-        #expect(AccountName.display("@odd") == "@odd")
     }
 }

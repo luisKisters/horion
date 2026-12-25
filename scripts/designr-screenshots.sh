@@ -13,21 +13,21 @@ if [ "${1:-}" != "--designr" ]; then
   exit 2
 fi
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
-CONFIG="${CONFIG:-release}"
-swift build -c "$CONFIG" >/dev/null
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/Horion"
+swift build --product HorionHarness >/dev/null
+BIN="$(swift build --show-bin-path)/HorionHarness"
 OUT=artifacts/screenshots
 mkdir -p "$OUT"
-fail=0
-while IFS=$'\t' read -r name state size; do
-  if ! "$BIN" --snapshot "$state" --out "$OUT/$name.png" --size "$size" >/dev/null; then echo "FAILED: $name"; fail=1; fi
-done < <(python3 - <<'PY'
+# Read first: a list that cannot be read ends the script here.
+LIST="$(python3 - <<'PY'
 import json
 d = json.load(open("design/states.json"))
 for name, s in d["states"].items():
     print(f"{name}\t{s.get('state', name)}\t{s.get('size', d['size'])}")
 PY
-)
-[ $fail -eq 0 ] && echo "rendered $(ls "$OUT"/*.png | wc -l | tr -d ' ') screenshots into $OUT"
+)"
+fail=0 made=0
+while IFS=$'\t' read -r name state size; do
+  if "$BIN" --snapshot "$state" --out "$OUT/$name.png" --size "$size" >/dev/null; then made=$((made + 1)); else echo "FAILED: $name"; fail=1; fi
+done <<< "$LIST"
+echo "rendered $made screenshots into $OUT"
 exit $fail

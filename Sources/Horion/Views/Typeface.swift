@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import SwiftUI
+import HorionKit
 
 /// Geist (the variable `Geist[wght].ttf`, 100–900, SIL OFL 1.1, `Resources/Fonts` with `Geist-OFL.txt`), registered for this process
 /// before anything renders. It is the only face of the UI (v11, locked 2026-11-20); the system menu bar keeps the system font.
@@ -101,6 +102,11 @@ enum Typeface {
     }
 }
 
+extension Fmt {
+    /// The column of start times in a list ("17:00", "12:30 PM", "all day"), 11 pt.
+    var timeColumn: CGFloat { use24h ? 36 : 52 }
+}
+
 // MARK: Type tokens (v11 design system, the locked "three" scale: 15 / 12 / 11, weights 400 / 500 / 600)
 
 /// Sizes and line heights. Only 15 (month title), 12 (everything you read) and 11 (times, hour labels, mini-month days, small labels).
@@ -114,21 +120,13 @@ enum TypeSize {
     /// Event titles: 12 / 15.5.
     static let event: CGFloat = 12
 
-    static let titleLine: CGFloat = 21
     static let textLine: CGFloat = 18
-    /// The right-column lead title (`heading`, 12 / 20).
-    static let headingLine: CGFloat = 20
-    static let eventLine: CGFloat = 15.5
-    /// Event times and other 11 pt text in lists.
-    static let smallLine: CGFloat = 14
 }
 
 /// Letter-spacing in points (the mockup's em values at their size): title -.01em, body and event titles -.004em,
 /// small text and labels +.004em, hour labels 0.
 enum TypeTrack {
     static let title: CGFloat = -0.15
-    /// The right-column lead (12 / 600, -.01em).
-    static let heading: CGFloat = -0.12
     static let text: CGFloat = -0.048
     static let small: CGFloat = 0.044
     /// Group headers and day-header weekdays (12, +.004em).
@@ -155,20 +153,10 @@ extension Font {
 
     /// Secondary text, labels, hints (`small`): Geist 11 / 400.
     static let small = geist(TypeSize.small)
-    static let smallMedium = geist(TypeSize.small, 500)
-    static let smallSemibold = geist(TypeSize.small, 600)
     static let smallTab = geist(TypeSize.small, tabular: true)
     static let smallTabMedium = geist(TypeSize.small, 500, tabular: true)
     static let smallTabSemibold = geist(TypeSize.small, 600, tabular: true)
 
-    /// Chrome labels that are 500 in Dark and 400 in Paper (mockup theme.css `.desk:not(.light) :is(.lab2, .ad .g .lbl, .mm .wd,
-    /// .mm .wkn, .tcol .end, .dh .c) { font-weight: 500 }`): "Later today", "all-day", the mini month's weekday letters and week
-    /// numbers, the end time of a right-column card. `smallLabelTab` is the tabular one.
-    static func smallLabel(dark: Bool) -> Font { dark ? smallMedium : small }
-    static func smallLabelTab(dark: Bool) -> Font { dark ? smallTabMedium : smallTab }
-
     /// Event titles: Geist 12 / 500.
     static let event = geist(TypeSize.event, 500)
-    /// Event times: Geist 11 tabular.
-    static let eventTab = geist(TypeSize.small, tabular: true)
 }

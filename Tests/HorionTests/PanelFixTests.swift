@@ -17,7 +17,7 @@ struct PanelFixTests {
     @Test func theDraftIsOnlyWrittenWhenSaved() {
         let m = makeModel()
         let e = draft(m)
-        #expect(!inStore(m, e.id) && m.undoStack.isEmpty)
+        #expect(!inStore(m, e.id) && m.edits.undoStack.isEmpty)
         #expect(m.event(id: e.id) == e && m.selectedEvent == e)
         #expect(m.layout.timed[3].contains { $0.event.id == e.id })
         m.updateSelected { $0.title = "Lunch" }
@@ -47,6 +47,8 @@ struct PanelFixTests {
         m.select(eventID: f.id)
         m.setSelectedRecurrence(nil)
         m.goTo(day: m.math.addDays(f.start, 70))
+        m.undo()       // the rule is there again
+        #expect(m.store.searchCorpus(around: m.now).filter { $0.start > f.start && $0.title == "New event" }.count > 1)
         m.undo()
         #expect(!inStore(m, f.id))
     }
@@ -57,7 +59,7 @@ struct PanelFixTests {
         m.updateSelected { $0.title = "Lunch" }
         let reloads = m.reloadCount
         m.discardDraft()
-        #expect(!inStore(m, e.id) && m.undoStack.isEmpty && m.event(id: e.id) == nil)
+        #expect(!inStore(m, e.id) && m.edits.undoStack.isEmpty && m.event(id: e.id) == nil)
         #expect(m.reloadCount == reloads + 1)          // a redraw, no store change
         #expect(m.layout.timed[3].allSatisfy { $0.event.id != e.id })
     }
@@ -82,7 +84,7 @@ struct PanelFixTests {
         let b = draft(m)
         m.updateSelected { $0.title = "Titled" }
         m.setMode(.month)
-        #expect(m.draftEventID == nil && inStore(m, b.id) && m.selectedEventID == nil)
+        #expect(m.draftEventID == nil && inStore(m, b.id) && m.selectedEventID == b.id, "saved, and still open")
         m.setMode(.week)
         let c = draft(m)
         m.go(to: DemoDataV4.day(11, 20))
@@ -103,14 +105,14 @@ struct PanelFixTests {
         let e = draft(m)
         m.updateSelected { $0.title = "   " }
         m.gridDismiss()
-        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.undoStack.isEmpty)
+        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.edits.undoStack.isEmpty)
     }
 
     @Test func selectingAnotherEventSettlesTheDraft() {
         let m = makeModel()
         let e = draft(m)
         m.updateSelected { $0.title = "Titled" }
-        let other = SnapshotStates.find(m, "Club committee", day: 3)!
+        let other = timed(m, "Club committee", day: 3)!
         m.select(eventID: other.id)
         #expect(m.draftEventID == nil && inStore(m, e.id) && m.selectedEventID == other.id)
     }
@@ -120,7 +122,7 @@ struct PanelFixTests {
         let e = draft(m)
         m.updateSelected { $0.title = "Lunch" }
         m.handle(.deleteSelection)
-        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.undoStack.isEmpty && m.toast == nil)
+        #expect(m.draftEventID == nil && !inStore(m, e.id) && m.toast?.text == "Discarded")
     }
 
     @Test func monthViewDrawsAnAllDayDraft() {
@@ -128,7 +130,7 @@ struct PanelFixTests {
         m.setMode(.month)
         m.createAllDay(on: DemoDataV4.day(10, 8))
         let id = m.draftEventID!
-        #expect(m.monthEvents.contains { cell in cell.contains { $0.id == id } })
+        #expect(m.monthWeek(m.math.startOfWeek(DemoDataV4.day(10, 8))).bars.contains { cell in cell.contains { $0.id == id } })
         #expect(!inStore(m, id))
     }
 
@@ -158,7 +160,7 @@ struct PanelFixTests {
 
     @Test func refusedTimesAndDates() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         let before = m.selectedEvent!
         #expect(TimeParser.parse("9:5") == nil && TimeParser.parse("25") == nil)
@@ -171,7 +173,7 @@ struct PanelFixTests {
 
     @Test func aDateWithoutYearKeepsTheEventsYear() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         #expect(m.setSelectedDay("2026-01-06"))
         #expect(m.setSelectedDay("Tue 13 Jan"))
@@ -187,7 +189,7 @@ struct PanelFixTests {
         #expect(PanelText.videoLink("call me") == nil && PanelText.videoLink("zoom") == nil && PanelText.videoLink("ftp://x.com") == nil)
         let m = makeModel()
         #expect(m.canInventVideoLink)
-        let e = SnapshotStates.find(m, "Club committee", day: 3)!
+        let e = timed(m, "Club committee", day: 3)!
         m.select(eventID: e.id)
         #expect(!m.setVideoLink("tomorrow"))
         #expect(m.setVideoLink("zoom.us/j/42") && m.selectedEvent?.conferencing == "https://zoom.us/j/42")
@@ -203,17 +205,16 @@ struct PanelFixTests {
         #expect(PanelToday.build([night], now: today.addingTimeInterval(3 * 3600), math: m.math) == PanelToday())
     }
 
-    @Test func pressesInTheSidebarAndHeaderSettle() {
+    @Test func pressesInTheHeaderSettle() {
         let m = makeModel()
         let size = CGSize(width: 1440, height: 900)
         func top(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: size.height - y) }
-        #expect(!PanelClickAway.settles(at: top(100, 400), in: size, model: m))       // no draft
+        #expect(!PanelClickAway.settles(at: top(700, 30), in: size, model: m))        // no draft
         _ = draft(m)
-        #expect(PanelClickAway.settles(at: top(100, 400), in: size, model: m))        // sidebar
         #expect(PanelClickAway.settles(at: top(700, 30), in: size, model: m))         // header
         #expect(!PanelClickAway.settles(at: top(700, 400), in: size, model: m))       // grid
         #expect(!PanelClickAway.settles(at: top(1300, 30), in: size, model: m))       // panel
         m.overlay = .command
-        #expect(!PanelClickAway.settles(at: top(100, 400), in: size, model: m))
+        #expect(!PanelClickAway.settles(at: top(700, 30), in: size, model: m))
     }
 }

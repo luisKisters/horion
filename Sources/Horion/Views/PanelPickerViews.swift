@@ -17,7 +17,7 @@ struct PanelTimeList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(slots, id: \.self) { m in
-                        PopItem(key: "time:\(m)", highlighted: hl == m, action: { model.pickTime(menu, m) }) {
+                        PopItem(highlighted: hl == m, action: { model.pickTime(menu, m) }) {
                             HStack(spacing: 6) {
                                 Text(model.fmt.time(minutes: m)).font(.textTab).lineLimit(1).fixedSize()
                                 if menu == .endTime, let len = model.timeLength(m) {
@@ -30,6 +30,7 @@ struct PanelTimeList: View {
                     }
                 }
             }
+            .softEnds()
             .frame(height: min(CGFloat(slots.count), Self.rows) * Dim.row)
             .onAppear { if let hl { p.scrollTo(hl, anchor: .center) } }
             .onChange(of: hl) { _, v in if let v { p.scrollTo(v, anchor: .center) } }
@@ -38,15 +39,18 @@ struct PanelTimeList: View {
 }
 
 /// The mini month under the date field: the month and ‹ ›, weekday letters, six weeks of days. Today on the accent pill, the event's
-/// day on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3.
+/// days on the selected fill, the keyboard's day in the focus ring. Days of the months around in fg3. Under it the All day switch.
 struct PanelDatePicker: View {
     @Environment(AppModel.self) private var model
+    /// It picks the last day: days before the first one are out of reach, and the switch is left to the first day's.
+    var last = false
     static let cell = CGSize(width: 32, height: 28)
 
     var body: some View {
         let math = model.math
         let month = model.panelMenus.pickMonth ?? math.startOfMonth(model.selectedEvent?.start ?? model.now)
-        let chosen = model.selectedEvent.map { math.startOfDay($0.start) }
+        let from = model.selectedEvent.map { math.startOfDay($0.start) } ?? month
+        let to = model.selectedEvent.map { $0.isAllDay ? model.lastDay($0).day : from } ?? from
         let cursor = model.panelMenus.picking ? model.panelMenus.pickDay : nil
         let first = math.calendar.firstWeekday
         VStack(alignment: .leading, spacing: 0) {
@@ -54,10 +58,10 @@ struct PanelDatePicker: View {
                 (Text(verbatim: model.fmt.monthLong(month)).font(.textMedium).foregroundColor(Theme.fg)
                  + Text(verbatim: " " + String(math.year(month))).font(.textTab).foregroundColor(Theme.fg3))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                ChromeIconButton(icon: .left, small: true, help: "Previous month  \u{21DE}") { model.stepPickMonth(-1) }
-                ChromeIconButton(icon: .right, small: true, help: "Next month  \u{21DF}") { model.stepPickMonth(1) }
+                IconButton(icon: .left, name: "Previous month  \u{21DE}", small: true) { model.stepPickMonth(-1) }
+                IconButton(icon: .right, name: "Next month  \u{21DF}", small: true) { model.stepPickMonth(1) }
             }
-            .padding(.leading, 10).padding(.trailing, 2)
+            .padding(.leading, Space.s).padding(.trailing, 2)
             .frame(height: Dim.row)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
@@ -69,9 +73,16 @@ struct PanelDatePicker: View {
                 HStack(spacing: 0) {
                     ForEach(week, id: \.self) { d in
                         PickerDay(day: d, inMonth: math.isSameMonth(d, month), today: math.isSameDay(d, model.now),
-                                  chosen: chosen.map { math.isSameDay($0, d) } ?? false, cursor: cursor.map { math.isSameDay($0, d) } ?? false)
+                                  chosen: from <= d && d <= to, off: last && d < from, cursor: cursor.map { math.isSameDay($0, d) } ?? false)
                     }
                 }
+            }
+            if !last {
+                PopSep()
+                PanelSwitch(label: "All day", isOn: model.selectedEvent?.isAllDay == true, focused: model.panelMenus.stop == .allDay) {
+                    model.setSelectedAllDay(model.selectedEvent?.isAllDay != true)
+                }
+                .padding(.horizontal, Space.s).frame(height: Dim.row)
             }
         }
     }
@@ -83,6 +94,8 @@ struct PickerDay: View {
     let inMonth: Bool
     let today: Bool
     let chosen: Bool
+    /// It cannot be picked.
+    let off: Bool
     let cursor: Bool
     @State private var hover = false
     @Environment(\.hoverWash) private var wash
@@ -91,16 +104,15 @@ struct PickerDay: View {
         Button { model.pickDate(day) } label: {
             Text(verbatim: String(model.math.day(day)))
                 .font(today ? .smallTabSemibold : .smallTab)
-                .foregroundStyle(today ? Theme.onAct : (inMonth ? Theme.fg : Theme.fg3))
+                .foregroundStyle(today ? Theme.onAct : off ? Theme.fg4 : inMonth ? Theme.fg : Theme.fg3)
                 .frame(width: PanelDatePicker.cell.width - 4, height: PanelDatePicker.cell.height - 4)
-                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? Theme.selected : (hover ? wash : Color.clear))))
-                .overlay { if cursor { RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Theme.focus, lineWidth: 2) } }
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(today ? Theme.act : (chosen ? ShadeColors.of(.raised).selected : (hover && !off ? wash : Color.clear))))
+                .focusRing(cursor, radius: Radius.small, inset: 0)
                 .frame(width: PanelDatePicker.cell.width, height: PanelDatePicker.cell.height)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).disabled(off)
         .onHover { hover = $0 }
-        .tourAnchor("day:\(model.math.day(day))-\(model.math.month(day))")
     }
 }
 
@@ -116,21 +128,21 @@ struct PanelZoneList: View {
         let current = model.selectedEvent?.timeZoneID
         let hl = model.panelMenus.highlight
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                ChromeIcon(name: .search, size: 14)
+            HStack(spacing: Space.s) {
+                PanelIcon(name: .search)
                 Text(q.isEmpty ? "Type to search time zones" : q).foregroundStyle(q.isEmpty ? Theme.fg3 : Theme.fg).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).frame(height: Dim.row)
-            PopSep().padding(.top, -4)
+            .padding(.horizontal, Space.s).frame(height: Dim.row)
+            PopSep()
             if list.isEmpty {
-                PopSection(text: "No time zone matches \u{201C}\(q)\u{201D}").padding(.bottom, 4)
+                PopHint(text: "No time zone matches \u{201C}\(q)\u{201D}")
             }
             ScrollViewReader { p in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(list, id: \.id) { z in
-                            PopItem(check: z.id == current, key: "tz:\(z.id)", highlighted: hl == "tz:\(z.id)", action: {
+                            PopItem(check: z.id == current, highlighted: hl == "tz:\(z.id)", action: {
                                 model.closePanelMenu(); model.setSelectedTimeZone(z.id)
                             }) {
                                 // the panel-wide list (v21): the city first, the zone's name after it in fg3, cut at the end
@@ -144,6 +156,7 @@ struct PanelZoneList: View {
                         }
                     }
                 }
+                .softEnds()
                 .frame(height: min(CGFloat(list.count), Self.rows) * Dim.row)
                 .onAppear { if let h = hl { p.scrollTo(String(h.dropFirst(3)), anchor: .center) } }
                 .onChange(of: hl) { _, v in if let v { p.scrollTo(String(v.dropFirst(3)), anchor: .center) } }
@@ -164,7 +177,7 @@ struct PanelRepeatMenu: View {
             let custom = model.customRepeatTexts(e)
             ForEach(RepeatChoice.allCases, id: \.self) { c in
                 let key = "rep:\(c.rawValue)"
-                PopItem(check: current == c, key: key, highlighted: hl == key, action: {
+                PopItem(check: current == c, row: key, action: {
                     model.pickRepeat(RepeatRules.rule(c, start: e.start, math: model.math, until: c == .none ? nil : e.recurrence?.until))
                 }) { Text(RepeatRules.label(c, start: e.start, fmt: model.fmt)) }
             }
@@ -184,21 +197,17 @@ struct CustomRepeatRow: View {
     let text: String
     let checked: Bool
     let highlighted: Bool
-    @State private var hover = false
-    @Environment(\.hoverWash) private var wash
 
     var body: some View {
-        HStack(spacing: 10) {
-            PanelIcon(name: .check, size: 14, color: Theme.fg).opacity(checked ? 1 : 0).frame(width: 14)
+        HStack(spacing: Space.s) {
+            PanelIcon(name: .check, color: Theme.fg).opacity(checked ? 1 : 0)
             Text(text).font(.textTab).foregroundStyle(Theme.fg).lineLimit(1)
             Spacer(minLength: 0)
-            ChromeIconButton(icon: .left, small: true, help: "Less  \u{2190}") { model.stepCustomRepeat(key, by: -1) }
-            ChromeIconButton(icon: .right, small: true, help: "More  \u{2192}") { model.stepCustomRepeat(key, by: 1) }
+            IconButton(icon: .left, name: "Less  \u{2190}", small: true) { model.stepCustomRepeat(key, by: -1) }
+            IconButton(icon: .right, name: "More  \u{2192}", small: true) { model.stepCustomRepeat(key, by: 1) }
         }
-        .padding(.leading, 10).padding(.trailing, 3)
-        .frame(maxWidth: .infinity, minHeight: Dim.row, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hover || highlighted ? wash : Color.clear))
-        .onHover { hover = $0 }
-        .tourAnchor(key)
+        .padding(.trailing, PanelMetrics.smallIconBleed)
+        .menuRow(highlighted)
+        .onHover { if $0 { model.panelMenus.pointAt(key) } }
     }
 }

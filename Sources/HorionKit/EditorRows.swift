@@ -1,54 +1,118 @@
 import Foundation
 
-/// One row of the event editor (design/mockup-v4 `detail()`), in the order the right column shows them.
+/// One row of the event panel, in the order the right column shows them.
 public enum EditorRow: String, CaseIterable, Sendable {
-    case title, when, repeats, participants, going, call, location, notes, calendar, reminders
+    case title, when, calendar, going, call, location, participants, repeats, notes, reminders, availability, visibility
 
-    /// What an empty row shows, in fg3. Nil for rows that always have a value.
+    /// The rows an event can get from the add strip under it, in the strip's order.
+    public static let addable: [EditorRow] = [.participants, .call, .location, .repeats, .notes]
+
+    /// The empty row of a new event.
+    public var name: String? {
+        switch self {
+        case .participants: "Guests"
+        case .call: "Video call"
+        case .location: "Place"
+        case .repeats: "Repeat"
+        case .notes: "Notes"
+        default: nil
+        }
+    }
+
+    /// The add button's tooltip, and what the opened, still empty row shows.
     public var placeholder: String? {
         switch self {
-        case .title: "(No title)"
-        case .repeats: "Does not repeat"
-        case .participants: "Add participants"
-        case .call: "Add conferencing"
+        case .participants: "Add guests"
+        case .call: "Add call"
         case .location: "Add location"
+        case .repeats: "Repeat"
         case .notes: "Add notes"
-        case .reminders: "Add reminder"
-        case .when, .going, .calendar: nil
+        default: nil
         }
     }
 }
 
 /// What decides which rows an event shows.
 public struct EditorContext: Equatable, Sendable {
-    /// Guests other than me.
-    public var hasOthers: Bool
+    public var event: CalendarEvent
+    /// The event as the store has it, when changes wait to be sent: a value they removed keeps its row (it can be put back).
+    public var base: CalendarEvent?
     /// I may change the shared fields (title, time, guests, call, place, notes).
     public var canEdit: Bool
     /// The event is being created and not saved yet.
     public var isDraft: Bool
-    /// The guest list has my own entry (I am invited or I organise it).
-    public var hasMyEntry: Bool
+    /// A Google Meet link is made when the event is saved.
+    public var newMeet: Bool
+    /// The reminders a new event in this calendar gets.
+    public var defaultReminders: [Int]
+    /// The row the add strip opened, or whose field has the keyboard: it stays while it is empty.
+    public var opened: EditorRow?
 
-    public init(hasOthers: Bool, canEdit: Bool, isDraft: Bool, hasMyEntry: Bool) {
-        self.hasOthers = hasOthers; self.canEdit = canEdit; self.isDraft = isDraft; self.hasMyEntry = hasMyEntry
-    }
+    /// There is more than one calendar to choose from: a new event names its own.
+    public var choosesCalendar: Bool
 
-    public init(_ e: CalendarEvent, canEdit: Bool, isDraft: Bool) {
-        self.init(hasOthers: e.attendees.contains { !$0.isMe }, canEdit: canEdit, isDraft: isDraft, hasMyEntry: e.attendees.contains(where: \.isMe))
+    public init(_ event: CalendarEvent, base: CalendarEvent? = nil, canEdit: Bool, isDraft: Bool, newMeet: Bool = false,
+                defaultReminders: [Int] = [], choosesCalendar: Bool = false, opened: EditorRow? = nil) {
+        self.event = event; self.base = base; self.canEdit = canEdit; self.isDraft = isDraft; self.newMeet = newMeet
+        self.defaultReminders = defaultReminders; self.opened = opened; self.choosesCalendar = choosesCalendar
     }
 }
 
 public enum EditorRows {
-    /// Every row is always there (an empty one shows its placeholder), except "Going?": it needs an invitation (my entry and
-    /// other guests) that is saved.
+    /// Title and time, then only what the event has. Busy or free, visibility and reminders show when they differ from the default.
     public static func rows(_ c: EditorContext) -> [EditorRow] {
-        EditorRow.allCases.filter { r in
-            switch r {
-            case .going: c.hasMyEntry && c.hasOthers && !c.isDraft
-            default: true
-            }
+        EditorRow.allCases.filter { r in r == c.opened || has(r, c.event, c) || c.base.map { has(r, $0, c) } ?? false }
+    }
+
+    /// The add strip: what the event does not have yet.
+    public static func adds(_ c: EditorContext) -> [EditorRow] {
+        guard c.canEdit else { return [] }
+        let there = rows(c)
+        return EditorRow.addable.filter { !there.contains($0) }
+    }
+
+    /// The rows on screen. A new event shows what it does not have yet as empty rows, each where its filled row will stand.
+    public static func shown(_ c: EditorContext) -> [EditorRow] {
+        let there = rows(c)
+        return c.isDraft && c.canEdit ? EditorRow.allCases.filter { there.contains($0) || EditorRow.addable.contains($0) } : there
+    }
+
+    private static func has(_ r: EditorRow, _ e: CalendarEvent, _ c: EditorContext) -> Bool {
+        switch r {
+        case .title, .when: true
+        case .calendar: c.isDraft && c.choosesCalendar
+        // only an invitation from someone else asks for an answer
+        case .going: !c.isDraft && !e.iAmOrganizer && e.attendees.contains(where: \.isMe) && hasGuests(e)
+        case .call: c.newMeet || !blank(e.conferencing) || CallLink.parse(e) != nil
+        case .location: !blank(e.location)
+        case .participants: hasGuests(e)
+        case .repeats: e.isRecurring
+        case .notes: !blank(MeetNotes.visible(e.notes).text)
+        case .reminders: !e.reminders.isEmpty && e.reminders != c.defaultReminders
+        case .availability: e.availability != defaultAvailability(allDay: e.isAllDay)
+        case .visibility: e.visibility != .standard
         }
+    }
+
+    private static func blank(_ s: String) -> Bool { s.allSatisfy(\.isWhitespace) }
+
+    /// Guests other than me.
+    public static func hasGuests(_ e: CalendarEvent) -> Bool { e.attendees.contains { !$0.isMe } }
+
+    /// An all-day event does not block the day.
+    public static func defaultAvailability(allDay: Bool) -> Availability { allDay ? .free : .busy }
+
+    /// Nothing was typed or chosen in a new event yet: a click elsewhere drops it.
+    public static func isEmpty(_ e: CalendarEvent, newMeet: Bool) -> Bool {
+        let c = EditorContext(e, canEdit: true, isDraft: true, newMeet: newMeet)
+        return blank(e.title) && !EditorRow.addable.contains { has($0, e, c) }
+    }
+
+    /// "Mara Hoffmann", "Mara Hoffmann and Theo Park", "Mara Hoffmann, Theo Park and 3 more": the guests in one line, without me.
+    public static func names(_ attendees: [Attendee]) -> String {
+        let n = attendees.filter { !$0.isMe }.map(\.label)
+        if n.count <= 2 { return n.joined(separator: " and ") }
+        return "\(n[0]), \(n[1]) and \(n.count - 2) more"
     }
 
     /// The fields guests see. A change to one of them is an update to send; reminders, colour, calendar, availability and my reply are mine.
@@ -65,10 +129,21 @@ public enum EditorRows {
         return t
     }
 
+    /// What was changed between `a` and `b` besides the time, the rule and the guests, on another occurrence of the series.
+    public static func carry(from a: CalendarEvent, to b: CalendarEvent, onto other: CalendarEvent) -> CalendarEvent {
+        var o = other
+        func take<T: Equatable>(_ key: WritableKeyPath<CalendarEvent, T>) { if a[keyPath: key] != b[keyPath: key] { o[keyPath: key] = b[keyPath: key] } }
+        take(\.title); take(\.location); take(\.notes)
+        // Google makes a Meet for one event; its address is not the series' own
+        if !b.conferencing.contains("meet.google.com") { take(\.conferencing) }
+        take(\.colorHex); take(\.reminders); take(\.availability); take(\.visibility)
+        return o
+    }
+
     /// The guest list without the replies (a reply is not a change to send).
     static func guests(_ e: CalendarEvent) -> [String] { e.attendees.map { "\($0.email)|\($0.name ?? "")|\($0.isOptional)" } }
 
-    /// "2 yes, 1 maybe, 1 no, 1 awaiting" (mockup `gsum`): every entry, mine included, the organizer counted as yes.
+    /// "2 yes, 1 maybe, 1 no, 1 open" (mockup `gsum`): every entry, mine included, the organizer counted as yes.
     public static func replySummary(_ attendees: [Attendee]) -> String {
         var yes = 0, maybe = 0, no = 0, none = 0
         for a in attendees {
@@ -79,27 +154,22 @@ public enum EditorRows {
             case .needsAction: none += 1
             }
         }
-        return [yes > 0 ? "\(yes) yes" : nil, maybe > 0 ? "\(maybe) maybe" : nil, no > 0 ? "\(no) no" : nil, none > 0 ? "\(none) awaiting" : nil]
+        return [yes > 0 ? "\(yes) yes" : nil, maybe > 0 ? "\(maybe) maybe" : nil, no > 0 ? "\(no) no" : nil, none > 0 ? "\(none) open" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// "5 participants", "1 participant"
-    public static func participantCount(_ n: Int) -> String { "\(n) participant\(n == 1 ? "" : "s")" }
+    /// "5 people", "1 person": me included.
+    public static func participantCount(_ n: Int) -> String { n == 1 ? "1 person" : "\(n) people" }
 
-    /// "organizer · you", "optional"
+    /// "organiser · you", "optional"
     public static func role(_ a: Attendee) -> String {
-        [a.isOrganizer ? "organizer" : nil, a.isMe ? "you" : nil, a.isOptional ? "optional" : nil].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    /// Guests known only by their address: the "N without a name · Allow Contacts" row counts them (never me).
-    public static func withoutName(_ attendees: [Attendee]) -> Int {
-        attendees.filter { !$0.isMe && ($0.name ?? "").trimmingCharacters(in: .whitespaces).isEmpty && !$0.email.isEmpty }.count
+        [a.isOrganizer ? "organiser" : nil, a.isMe ? "you" : nil, a.isOptional ? "optional" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
 /// Reminder rows (mockup `remLabel`): minutes before the start.
 public enum Reminders {
-    /// The choices of the "Add reminder" menu.
+    /// The choices of the reminder menu.
     public static let choices = [0, 5, 10, 15, 30, 60, 1440]
 
     /// "At start", "10 min before", "1 hour before", "2 hours before", "1 day before"
@@ -107,7 +177,12 @@ public enum Reminders {
         m == 0 ? "At start" : "\(amount(m)) before"
     }
 
-    /// The row's first part, "10 min", "1 hour", "2 days" (the editor greys the "before" after it). "At start" for 0.
+    /// The panel's row: "10 min before", "10 min, 1 hour before", "At start, 10 min before".
+    public static func text(_ list: [Int]) -> String {
+        list.map(amount).joined(separator: ", ") + (list.contains { $0 > 0 } ? " before" : "")
+    }
+
+    /// "10 min", "1 hour", "2 days". "At start" for 0.
     public static func amount(_ m: Int) -> String {
         if m <= 0 { return "At start" }
         if m < 60 { return "\(m) min" }
@@ -130,14 +205,13 @@ public enum EventColors {
         Swatch(hex: "#5DADE2", name: "Peacock"), Swatch(hex: "#5B8DEF", name: "Blueberry"), Swatch(hex: "#A9A6F5", name: "Lavender"),
         Swatch(hex: "#9254DE", name: "Grape"), Swatch(hex: "#B9B9B9", name: "Graphite"),
     ]
-    /// The menu's grid: the calendar colour first, then the 11 swatches, 6 to a row.
-    public static let columns = 6
 }
 
-/// The notes as the editor shows them: Google's Meet block hidden (one "Google Meet details hidden" line instead).
+/// The notes as the editor shows them: Google's Meet block hidden.
 public enum MeetNotes {
     /// The notes without the Meet block, and whether there was one.
-    public static func visible(_ notes: String) -> (text: String, hidden: Bool) {
+    public static func visible(_ raw: String) -> (text: String, hidden: Bool) {
+        let notes = NotesText.plain(raw)
         // The editor's own layout (text, a blank line, the block at the end) round-trips exactly, trailing new lines included.
         if let b = block(notes), notes.hasSuffix("\n\n" + b) { return (String(notes.dropLast(b.count + 2)), true) }
         let s = CallLink.stripMeetBoilerplate(notes)
@@ -146,7 +220,7 @@ public enum MeetNotes {
 
     /// The notes after the user edited the visible part: the Meet block stays at the end, as Google wrote it.
     public static func replacingVisible(in notes: String, with text: String) -> String {
-        guard let block = block(notes) else { return text }
+        guard let block = block(NotesText.plain(notes)) else { return text }
         return text.isEmpty ? block : text + "\n\n" + block
     }
 

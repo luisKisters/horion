@@ -8,12 +8,12 @@ import HorionKit
 /// day once the arrows are in it (before that they move the caret); Page Up and Page Down move a month.
 extension AppModel {
     /// The menus that hang under a text field and follow its typing.
-    static let fieldPickers: Set<PanelMenu> = [.startTime, .endTime, .datePicker]
+    static let fieldPickers: Set<PanelMenu> = [.startTime, .endTime, .datePicker, .lastDay]
 
     func fieldPicker(_ f: PanelFocus) -> PanelMenu? {
         switch f {
         case .start: .startTime
-        case .end: .endTime
+        case .end: selectedEvent?.isAllDay == true ? .lastDay : .endTime
         case .date: .datePicker
         default: nil
         }
@@ -23,10 +23,9 @@ extension AppModel {
     func openFieldPicker(_ f: PanelFocus) {
         guard let m = fieldPicker(f), let e = selectedEvent, editorCanEdit(e) else { return }
         panelMenus.picking = false
-        if m == .datePicker {
-            guard !e.isAllDay || math.daysBetween(e.start, e.end) <= 1 else { return }
+        if m.isMonth {
             panelMenus.open = m
-            showPickDay(math.startOfDay(e.start))
+            showPickDay(m == .lastDay ? lastDay(e).day : math.startOfDay(e.start))
             return
         }
         guard !e.isAllDay else { return }
@@ -36,20 +35,21 @@ extension AppModel {
 
     /// The field lost the keyboard: its picker closes.
     func closeFieldPicker(_ f: PanelFocus) {
-        if let m = fieldPicker(f), panelMenus.open == m { closePanelMenu() }
+        if let m = fieldPicker(f), panelMenus.open == m, panelMenus.stop != .allDay { closePanelMenu() }
     }
 
     // MARK: Times
 
     func timeChoices(_ m: PanelMenu) -> [Int] {
         guard let e = selectedEvent else { return [] }
-        return m == .endTime ? TimeSlots.ends(after: math.minutesSinceMidnight(e.start)) : TimeSlots.starts
+        guard m == .endTime else { return TimeSlots.starts }
+        return lastDay(e).isLong ? TimeSlots.starts.dropFirst() + [1440] : TimeSlots.ends(after: math.minutesSinceMidnight(e.start))
     }
 
     private func currentMinutes(_ m: PanelMenu, _ e: CalendarEvent) -> Int {
         if m == .endTime {
             let end = math.minutesSinceMidnight(e.end)
-            return end == 0 && e.end > e.start ? 1440 : end
+            return end == 0 || !lastDay(e).isLong && end <= math.minutesSinceMidnight(e.start) && e.end > e.start ? end + 1440 : end
         }
         return math.minutesSinceMidnight(e.start)
     }
@@ -63,8 +63,8 @@ extension AppModel {
 
     /// "3 h 15 min" after an end time in the end list.
     func timeLength(_ endMinutes: Int) -> String? {
-        guard let e = selectedEvent else { return nil }
-        return PanelText.listLength(endMinutes - math.minutesSinceMidnight(e.start))
+        guard let e = selectedEvent, let end = endDate(e, endMinutes) else { return nil }
+        return PanelText.editorDuration(Int(end.timeIntervalSince(e.start) / 60))
     }
 
     /// A row clicked, or Return on the highlighted one.
@@ -81,6 +81,15 @@ extension AppModel {
 
     // MARK: Date
 
+    /// The All day switch is in the date's menu: the menu opens with it (Tab after the times, or a click on the length).
+    func openAllDayPicker() {
+        guard let e = selectedEvent else { return }
+        blurTick += 1
+        panelMenus.open = .datePicker
+        panelMenus.picking = false
+        showPickDay(math.startOfDay(e.start))
+    }
+
     /// The mini month's day under the keyboard; the month follows it.
     func showPickDay(_ d: Date) {
         panelMenus.pickDay = d
@@ -95,7 +104,7 @@ extension AppModel {
 
     /// A day clicked, or Return on the keyboard's day.
     func pickDate(_ d: Date) {
-        setSelectedDate(d)
+        if panelMenus.open != .lastDay { setSelectedDate(d) } else if !setSelectedLastDay(d) { return }
         closePanelMenu()
         panelMenus.picking = false
         panelMenus.pickTick += 1
@@ -130,11 +139,13 @@ extension AppModel {
     func fieldPickerTyped(_ f: PanelFocus, _ text: String) {
         guard let m = fieldPicker(f), panelMenus.open == m else { return }
         panelMenus.picking = false
-        if m == .datePicker {
-            if let e = selectedEvent, let d = PanelText.parseDay(text, now: now, event: e.start, math: math) { showPickDay(math.startOfDay(d)) }
+        if m.isMonth {
+            if let e = selectedEvent, let d = typedDay(text, m, e) { showPickDay(math.startOfDay(d)) }
             return
         }
-        if let t = TimeParser.parse(text), let s = TimeSlots.slot(for: t, in: timeChoices(m)) { panelMenus.highlight = timeKey(s) }
+        let list = timeChoices(m)
+        // "02:00" after 22:00 is the row of the next morning
+        if let t = TimeParser.parse(text), let s = TimeSlots.slot(for: list.contains(t + 1440) ? t + 1440 : t, in: list) { panelMenus.highlight = timeKey(s) }
     }
 
     /// Keys while a field's picker is open and its field has the keyboard. True when the key was used.
@@ -142,7 +153,7 @@ extension AppModel {
         typealias R = ShortcutResolver
         guard !k.command && !k.control && !k.option else { return false }
         if k.keyCode == R.keyEscape { closePanelMenu(); panelMenus.picking = false; return true }
-        if m == .datePicker { return handleDatePickerKey(k) }
+        if m.isMonth { return handleDatePickerKey(k) }
         switch k.keyCode {
         case R.keyDown, R.keyUp:
             let d = k.keyCode == R.keyDown ? 1 : -1
@@ -166,7 +177,7 @@ extension AppModel {
         return TimeZoneList.filter(ZoneListCache.list(at: math.startOfDay(e.start)), panelMenus.zoneQuery)
     }
 
-    /// The zone button: the menu opens on the event's zone, the keyboard drives it either way.
+    /// The menu opens on the event's zone, the keyboard drives it either way.
     func openZonePicker(byKeyboard: Bool = false) {
         if panelMenus.open == .timeZone && !byKeyboard { closePanelMenu(); return }
         panelMenus.zoneQuery = ""
@@ -185,13 +196,6 @@ extension AppModel {
         guard TimeZone(identifier: id) != nil else { return }
         updateSelected { $0.timeZoneID = id }
     }
-
-    /// The zone button's text (v21: always the zone): "GMT+2" and "Berlin", also while the event is in the calendar's own zone.
-    func zoneLabel(_ e: CalendarEvent) -> (offset: String, city: String) {
-        let id = TimeZone(identifier: e.timeZoneID) != nil ? e.timeZoneID : math.timeZone.identifier
-        let tz = TimeZone(identifier: id) ?? math.timeZone
-        return (TimeZoneList.shortOffset(tz.secondsFromGMT(for: e.start)), TimeZoneList.city(id))
-    }
 }
 
 // MARK: Repeat
@@ -207,10 +211,10 @@ extension AppModel {
         let until = e.recurrence?.until, math = math
         return RepeatChoice.allCases.map { c in
             // staysOpen: `pickRepeat` drops the held custom rule before it closes the menu
-            PanelMenuChoice(key: "rep:\(c.rawValue)", run: { [weak self] in
+            PanelMenuChoice(key: "rep:\(c.rawValue)", staysOpen: true) { [weak self] in
                 self?.pickRepeat(RepeatRules.rule(c, start: e.start, math: math, until: c == .none ? nil : until))
-            }, staysOpen: true)
-        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0, run: {}) }      // Return closes the menu: the held rule is written
+            }
+        } + Self.customRepeatKeys.map { PanelMenuChoice(key: $0) }      // Return closes the menu: the held rule is written
     }
 
     /// The row the menu opens on: the event's rule, or the custom rows.
@@ -222,7 +226,8 @@ extension AppModel {
     func openRepeatMenu(byKeyboard: Bool = false) {
         if panelMenus.open == .repeats && !byKeyboard { closePanelMenu(); return }
         guard let e = selectedEvent, ruleEditable(e) else { return }
-        panelMenus.stop = .repeats
+        blurTick += 1
+        panelMenus.stop = EditorRows.rows(editorContext(e)).contains(.repeats) ? .repeats : .add(.repeats)
         openPanelMenuByKeyboard(.repeats)
     }
 
@@ -238,20 +243,20 @@ extension AppModel {
         }
         panelMenus.highlight = key
         guard editorCanEdit(e) else { return }
-        heldRule = (e.id, r)
+        edits.heldRule = (e.id, r)
     }
 
     /// A common rule from the menu: it replaces the custom rows' held rule, then the menu closes.
     func pickRepeat(_ r: Recurrence?) {
-        heldRule = nil
+        edits.heldRule = nil
         closePanelMenu()
         setSelectedRecurrence(r)
     }
 
     /// The Repeat menu closed by Return or a click outside: the custom rows' rule is written onto the event as it is now (it may ask first).
     func writeHeldRule() {
-        guard let h = heldRule else { return }
-        heldRule = nil
+        guard let h = edits.heldRule else { return }
+        edits.heldRule = nil
         if let e = event(id: h.id) { writeRule(h.rule, of: e) }
     }
 
@@ -273,7 +278,7 @@ extension AppModel {
 
     /// The event as the store has it, under a held change or the recurring-edit question.
     private func storedCopy(_ e: CalendarEvent) -> CalendarEvent {
-        panelState.unsent[e.id]?.base ?? recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
+        edits.unsent[e.id]?.base ?? edits.recurringEdit.flatMap { $0.edited.id == e.id ? $0.base : nil } ?? e
     }
 
     /// The Repeat row's text: nil ("Does not repeat") also for a series event whose new rule is "Does not repeat" (held or asked);
@@ -290,37 +295,32 @@ extension AppModel {
         var e = before
         // the series' skipped dates stay with the new rule
         e.recurrence = r.map { x in var x = x; if x.dates.isEmpty { x.dates = before.recurrence?.dates ?? [] }; return x }
-        if draft?.id == e.id { draft = e; reload(); return }
+        if draft?.id == e.id { edits.draft = e; reload(); return }
         if holdUnsent(before: before, after: e) { return }
         flushPendingEdit()
         if askRuleSpan(base: before, edited: e, notify: nil) { return }
-        saveRecurrence(e, before: before, span: before.seriesID != nil ? .all : .this)
+        saveRecurrence(e, base: before, span: before.seriesID != nil ? .all : .this)
     }
 
     /// A new rule for a series with an occurrence before this one: the recurring-edit dialog asks All events or This and following.
     /// Returns false when nothing is asked. `notify`: the held change of an event with guests.
     func askRuleSpan(base: CalendarEvent, edited: CalendarEvent, notify: Bool?) -> Bool {
-        guard base.recurrence != edited.recurrence, base.seriesID != nil, store.hasOccurrencesAround(base, after: false) else { return false }
+        guard base.recurrence != edited.recurrence, base.seriesID != nil, store.occurrence(of: base, after: false) != nil else { return false }
         closePanelMenu()
-        recurringEdit = RecurringEdit(base: base, edited: edited, old: nil, notify: notify, rule: true)
+        edits.recurringEdit = RecurringEdit(base: base, edited: edited, old: nil, notify: notify, rule: true)
         spanChoice = .all
         overlay = .editRecurring(edited.id)
         return true
     }
 
-    func saveRecurrence(_ e: CalendarEvent, before: CalendarEvent, span: EditSpan) {
-        let r = e.recurrence
-        let guests = e.attendees.contains { !$0.isMe }
+    func saveRecurrence(_ e: CalendarEvent, base: CalendarEvent, span: EditSpan) {
         do {
-            let saved = try store.update(e, span: span, notify: guests && store.canSendUpdates(calendarID: e.calendarID))
-            storeChanged()
-            // the occurrence on screen stays selected when the new rule still has it
-            if selectedEventID == e.id, event(id: e.id) == nil {
-                let day = DateInterval(start: math.startOfDay(e.start), end: math.addDays(math.startOfDay(e.start), 1))
-                let same = store.events(in: day).first { $0.title == e.title && $0.calendarID == e.calendarID && ($0.seriesID != nil || r == nil) }
-                selectedEventID = same?.id ?? saved.id
-            }
-        } catch { Log.error(.ui, "save repeat rule failed", .id(e.id), .span(span), .error(error)); showToast("Could not save the repeat rule") }
+            isWriting = true; defer { isWriting = false }
+            let saved = try edits.update(e, base: base, span: span)
+            storeChanged(near: saved)
+            if selectedEventID == e.id { keepOpen(saved, for: e) }
+            if span != .this { seriesToast("Repeat changed") }
+        } catch { showToast("Could not save the repeat rule") }
     }
 
     /// The custom rows' texts: "Every 2", "weeks", "No end" / "Until 26 Feb 2027".
@@ -343,6 +343,33 @@ extension AppModel {
         return guestSuggestions(panelMenus.guestQuery).first { guestKey($0) == h }
     }
 
+    /// Before a save, or before another event opens: what the fields have typed goes into the event first.
+    func commitFields() {
+        let p = panelMenus.pending
+        panelMenus.pending = nil
+        p?()
+        settleGuestQuery()
+    }
+
+    /// The guest field is left: a whole address is added; a name nobody is known by cannot be invited, and that is said.
+    func settleGuestQuery() {
+        let q = panelMenus.guestQuery.trimmingCharacters(in: .whitespaces)
+        panelMenus.guestQuery = ""
+        if !q.isEmpty { inviteTyped(q) }
+    }
+
+    /// Adds the typed address. Text without one is refused with a word on why (returns false).
+    @discardableResult
+    func inviteTyped(_ q: String) -> Bool {
+        let mail = Attendee.parse(q)?.email ?? ""
+        guard mail.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil else {
+            showToast("\u{201C}\(q)\u{201D} was not invited: type an email address")
+            return false
+        }
+        addGuest(q)
+        return true
+    }
+
     func guestQueryChanged(_ q: String) {
         panelMenus.guestQuery = q
         panelMenus.open = .guests
@@ -359,9 +386,9 @@ extension AppModel {
         return true
     }
 
-    /// The hint under an EventKit event's guests: Settings → Accounts, where a Google account (or the demo one) can be connected.
+    /// The hint under an EventKit event's guests: Settings → Calendars, where a Google account (or the demo one) can be connected.
     func openAccountsForGuests() {
-        services.settingsPage = .accounts
+        services.settingsPage = .calendars
         overlay = .settings
     }
 }

@@ -11,6 +11,16 @@ public struct GDateTime: Codable, Hashable, Sendable {
     public var date: String?
     public var timeZone: String?
     public init(dateTime: String? = nil, date: String? = nil, timeZone: String? = nil) { self.dateTime = dateTime; self.date = date; self.timeZone = timeZone }
+
+    enum CodingKeys: String, CodingKey { case dateTime, date, timeZone }
+    /// The other kind is written as null: a patch keeps what it does not name, and an event cannot have a day and a time.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if dateTime != nil { try c.encodeNil(forKey: .date) } else if date != nil { try c.encodeNil(forKey: .dateTime) }
+        try c.encodeIfPresent(dateTime, forKey: .dateTime)
+        try c.encodeIfPresent(date, forKey: .date)
+        try c.encodeIfPresent(timeZone, forKey: .timeZone)
+    }
 }
 
 public struct GAttendee: Codable, Hashable, Sendable {
@@ -86,6 +96,17 @@ public struct GConferenceData: Codable, Hashable, Sendable {
     public init(entryPoints: [GEntryPoint]? = nil, conferenceSolution: GConferenceSolution? = nil, conferenceId: String? = nil, createRequest: GCreateRequest? = nil) {
         self.entryPoints = entryPoints; self.conferenceSolution = conferenceSolution; self.conferenceId = conferenceId; self.createRequest = createRequest
     }
+
+    enum CodingKeys: String, CodingKey { case entryPoints, conferenceSolution, conferenceId, createRequest }
+    /// An empty one is written as null: that takes the call off, while a patch with nothing in it would keep it.
+    public func encode(to encoder: Encoder) throws {
+        if self == GConferenceData() { var c = encoder.singleValueContainer(); try c.encodeNil(); return }
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(entryPoints, forKey: .entryPoints)
+        try c.encodeIfPresent(conferenceSolution, forKey: .conferenceSolution)
+        try c.encodeIfPresent(conferenceId, forKey: .conferenceId)
+        try c.encodeIfPresent(createRequest, forKey: .createRequest)
+    }
 }
 
 public struct GEvent: Codable, Hashable, Sendable {
@@ -126,6 +147,8 @@ public struct GEvent: Codable, Hashable, Sendable {
     public var updated: String?
     /// Shared with every other client of the event (CalDAV, EventKit).
     public var iCalUID: String?
+    /// "default", "workingLocation", "outOfOffice", "focusTime", "birthday", "fromGmail"
+    public var eventType: String?
 
     public init(id: String? = nil, status: String? = nil, summary: String? = nil, description: String? = nil, location: String? = nil,
                 start: GDateTime? = nil, end: GDateTime? = nil, attendees: [GAttendee]? = nil, attendeesOmitted: Bool? = nil,
@@ -183,8 +206,33 @@ public struct GCalendarListEntry: Codable, Hashable, Sendable {
     }
 }
 
+extension GCalendarListEntry {
+    /// Shared so that only free and busy times are seen: its events have a time and no title.
+    public var isBusyOnly: Bool { accessRole == "freeBusyReader" }
+    public var isWritable: Bool { accessRole == "owner" || accessRole == "writer" }
+    /// Ticked at Google, which leaves `selected` out for an unticked one. The main calendar always shows.
+    public var isShown: Bool { primary == true || selected == true && hidden != true }
+    /// My name for it, else its own. Without one: the address it stands for, never Google's internal id.
+    public var title: String {
+        let name = [summaryOverride, summary].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        return name ?? (id.contains("@") && !id.hasSuffix("calendar.google.com") ? id : "Calendar without a name")
+    }
+    /// "#RRGGBB"; a calm blue when Google sends no colour.
+    public var hex: String {
+        guard let c = backgroundColor, c.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil else { return "#5B8DEF" }
+        return c
+    }
+}
+
 public struct GCalendarList: Codable, Hashable, Sendable {
     public var items: [GCalendarListEntry]?
     public var nextPageToken: String?
     public init(items: [GCalendarListEntry]? = nil, nextPageToken: String? = nil) { self.items = items; self.nextPageToken = nextPageToken }
+}
+
+extension GEvent {
+    func isOlder(than other: GEvent?) -> Bool {
+        guard let a = updated.flatMap(RFC3339.date), let b = other?.updated.flatMap(RFC3339.date) else { return false }
+        return a < b
+    }
 }

@@ -7,8 +7,11 @@ protocol HTTPClient: Sendable {
 }
 
 struct URLSessionHTTPClient: HTTPClient {
+    /// Nothing of an answer stays on disk.
+    static let session = URLSession(configuration: .ephemeral)
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
-        let (d, r) = try await URLSession.shared.data(for: request)
+        let (d, r) = try await Self.session.data(for: request)
         return (d, (r as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }
@@ -34,6 +37,9 @@ final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let s = Sent(method: request.httpMethod ?? "GET", url: request.url!, body: request.httpBody)
         lock.withLock { _sent.append(s) }
-        return handler(s)
+        // not on a worker thread of Swift's tasks: a test may hold an answer back, and a small machine has only three of them
+        let answer = await withCheckedContinuation { c in DispatchQueue.global().async { [handler] in c.resume(returning: handler(s)) } }
+        if answer.1 == 0 { throw URLError(.networkConnectionLost) }      // no answer came
+        return answer
     }
 }

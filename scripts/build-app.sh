@@ -1,9 +1,9 @@
 #!/bin/bash
 # Builds build/Horion.app. Set SIGNING_IDENTITY for Developer ID signing.
+# Usage: scripts/build-app.sh [--debug]   --debug: seconds instead of minutes after a small change; not for speed checks or releases.
 set -euo pipefail
 . "$(dirname "$0")/queue.sh"; queue_wait "$@"   # one job at a time on this Mac
 cd "$(dirname "$0")/.."
-export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
 # Google Calendar API (v4 Phase 8b): needs an iOS-type OAuth client ID, never committed. HORION_GOOGLE_CLIENT_ID comes from the
 # environment or from .env in the main checkout (gitignored, and shared by its worktrees, so install.sh main finds it too).
@@ -14,14 +14,15 @@ if [ -z "${HORION_GOOGLE_CLIENT_ID:-}" ]; then
 fi
 if [ -z "${HORION_GOOGLE_CLIENT_ID:-}" ]; then echo "note: no HORION_GOOGLE_CLIENT_ID (environment or .env), this build has no Google sign-in" >&2; fi
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Horion"
+CONFIG=release; [ "${1:-}" = "--debug" ] && CONFIG=debug
+swift build -c "$CONFIG" --product Horion
+BIN="$(swift build -c "$CONFIG" --show-bin-path)/Horion"
 
 APP=build/Horion.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Horion"
-scripts/make-icon.sh   # no-op when design/icon/AppIcon.icns is newer than the SVGs
+scripts/make-icon.sh   # no-op when design/icon/AppIcon.icns is newer than icon.svg
 cp design/icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Geist (variable, SIL OFL 1.1) and its licence; Typeface.swift looks in Contents/Resources/Fonts first
 mkdir -p "$APP/Contents/Resources/Fonts"

@@ -21,6 +21,23 @@ struct GoogleMappingTests {
         GoogleMapping.event(g, id: "g:" + (g.id ?? ""), calendarID: "cal", defaultReminders: defaults, zone: berlin)
     }
 
+    /// The fast reader gives what Foundation's gives, and leaves the rest to it.
+    @Test func datesAreReadAsFoundationReadsThem() {
+        let f = ISO8601DateFormatter()
+        for day in stride(from: -40_000, to: 60_000, by: 13) {
+            let d = Date(timeIntervalSince1970: Double(day) * 86400 + Double(abs(day) * 7919 % 86400))
+            for zone in ["GMT", "Europe/Berlin", "Asia/Kolkata", "America/St_Johns"] {
+                f.timeZone = TimeZone(identifier: zone)!
+                let s = f.string(from: d)
+                // before about 1935 some zones were off by seconds: not in this form
+                #expect(RFC3339.plain(s) == d || day < -12_000 && zone != "GMT" && RFC3339.plain(s) == nil, "\(s)")
+            }
+        }
+        for s in ["2024-02-29T00:00:00Z", "2000-02-29T23:59:59-11:30"] { #expect(RFC3339.plain(s) == f.date(from: s) && RFC3339.plain(s) != nil) }
+        for s in ["2026-02-29T00:00:00Z", "2026-10-04", "2026-10-04T15:10:00.123Z", "2026-1a-04T15:10:00Z", "", "2026-10-04T15:10:00+0200"] { #expect(RFC3339.plain(s) == nil, "\(s)") }
+        #expect(RFC3339.date("2026-10-04T15:10:00.500Z") == Date(timeIntervalSince1970: 1_791_126_600.5))
+    }
+
     @Test func attendeesSelfOrganizerAndStatuses() throws {
         let e = try #require(map(events()[0]))
         #expect(e.title == "Flat dinner" && e.location == "Kitchen, 12 Harbour Street" && e.notes == "Everyone brings something to eat.")
@@ -30,13 +47,12 @@ struct GoogleMappingTests {
         #expect(me.email == "sam.rivera@example.com" && me.isOrganizer && e.iAmOrganizer && e.status == .confirmed)
         #expect(e.attendees.map(\.status) == [.confirmed, .confirmed, .tentative, .declined, .needsAction])
         #expect(e.attendees[3].name == nil && e.attendees[4].isOptional)
-        #expect(EditorRows.withoutName(e.attendees) == 2)
         #expect(e.seriesID == "flatdinner" && e.isRecurring)
     }
 
     @Test func invitationIsUnansweredAndUsesDefaultReminders() throws {
         let e = try #require(map(events()[1], defaults: [10, 30]))
-        #expect(e.status == .needsAction && e.isUnaccepted && !e.iAmOrganizer && e.organizer?.email == "jonas.weber@example.org")
+        #expect(e.status == .needsAction && !e.iAmOrganizer && e.organizer?.email == "jonas.weber@example.org")
         #expect(e.reminders == [10, 30])
         // "Z" and fractional seconds are both RFC 3339
         #expect(e.start == RFC3339.date("2026-10-01T17:00:00+02:00") && e.durationMinutes == 60)
@@ -97,7 +113,7 @@ struct GoogleMappingTests {
         let json = String(decoding: try JSONEncoder().encode(p), as: UTF8.self)
         #expect(json == #"{"summary":"Flat dinner and games"}"#)
         #expect(GoogleMapping.patch(old: e, new: e, zone: berlin) == nil)
-        n = e; n.addGuest("kim.lindqvist@example.org")
+        n = e; n.attendees.append(Attendee.parse("kim.lindqvist@example.org")!)
         let g = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin))
         #expect(g.attendees?.count == 6 && g.summary == nil)
     }
@@ -274,16 +290,15 @@ struct GoogleSyncTests {
         #expect(r1.isFull && r1.pageToken == nil)
         #expect(!s.apply(try googleFixture("events-page1", as: GEventsPage.self)))
         // a full sync is not visible until its last page
-        #expect(s.items.isEmpty && s.isRunning)
+        #expect(s.items.isEmpty)
         let r2 = s.nextRequest()
         #expect(r2 == .init(syncToken: nil, pageToken: "page-2"))
         #expect(s.apply(try googleFixture("events-page2", as: GEventsPage.self)))
-        #expect(s.items.count == 4 && s.syncToken == "sync-1" && s.defaultReminders == [10] && !s.isRunning)
+        #expect(s.items.count == 4 && s.syncToken == "sync-1" && s.defaultReminders == [10])
         let r3 = s.nextRequest()
         #expect(r3 == .init(syncToken: "sync-1", pageToken: nil) && !r3.isFull)
         #expect(s.apply(try googleFixture("events-incremental", as: GEventsPage.self)))
         #expect(s.items["trip"] == nil && s.items["run"]?.summary == "Sunday long run" && s.items.count == 3 && s.syncToken == "sync-2")
-        #expect(s.fullSyncs == 1)
     }
 
     @Test func goneResetsTheStateAndSyncsInFull() throws {
@@ -291,10 +306,10 @@ struct GoogleSyncTests {
         _ = s.nextRequest(); s.apply(try googleFixture("events-page1", as: GEventsPage.self))
         _ = s.nextRequest(); s.apply(try googleFixture("events-page2", as: GEventsPage.self))
         _ = s.nextRequest()
-        s.gone()
-        #expect(s.syncToken == nil && s.items.isEmpty && !s.isRunning)
+        s.restart()
+        #expect(s.syncToken == nil && s.items.count == 4, "what is kept stays until the full sync is done")
         let r = s.nextRequest()
-        #expect(r.isFull && r.pageToken == nil && s.fullSyncs == 2)
+        #expect(r.isFull && r.pageToken == nil)
     }
 
     @Test func stateSurvivesTheDiskCache() throws {
@@ -336,7 +351,7 @@ struct GoogleMappingFixTests {
         let raw = try #require(page.items?.first)
         let e = try #require(GoogleMapping.event(raw, id: "x", calendarID: "c", zone: berlin))
         var n = e
-        n.removeGuest(at: 0)
+        n.attendees.remove(at: 0)
         let p = try #require(GoogleMapping.patch(old: e, new: n, zone: berlin, resources: raw.attendees ?? []))
         #expect(p.attendees?.contains { $0.resource == true && $0.email == "kitchen-room@resource.calendar.google.com" } == true)
         #expect(p.attendees?.filter { $0.resource != true }.count == 4)

@@ -59,6 +59,9 @@ public enum GoogleOAuth {
         return items.first { $0.name == "state" }?.value == state && items.first { $0.name == "error" }?.value == "access_denied"
     }
 
+    /// Google's word for an account whose organization does not allow the app, in a redirect or an answer.
+    public static func isBlocked(_ answer: String) -> Bool { answer.contains("admin_policy_enforced") || answer.contains("org_internal") }
+
     /// The scopes Google did not grant: the consent page lets the user untick each one. `granted` is the token answer's `scope`;
     /// nil (Google did not say) means nothing is missing. Only the `https://` scopes count (Google names `email` differently).
     public static func missingScopes(granted: String?) -> [String] {
@@ -75,7 +78,7 @@ public enum GoogleOAuth {
         var calendar: [String] = []
         if missing.contains(where: { $0.hasSuffix("/calendar.events") }) { calendar.append("your events") }
         if missing.contains(where: { $0.hasSuffix("/calendar.calendarlist.readonly") }) { calendar.append("your calendar list") }
-        if !calendar.isEmpty { return ("Horion needs access to \(calendar.joined(separator: " and ")). Connect again and allow it.", true) }
+        if !calendar.isEmpty { return ("Google did not give Horion \(calendar.joined(separator: " and ")). Sign in again and tick every box.", true) }
         return ("Connected. Google did not allow access to your contacts, so some guests show only their address.", false)
     }
 

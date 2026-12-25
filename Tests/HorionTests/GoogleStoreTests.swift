@@ -45,7 +45,7 @@ struct GoogleStoreTests {
         #expect(atts?.count == 1 && atts?.first?["email"] as? String == "sam.rivera@example.com" && atts?.first?["responseStatus"] as? String == "accepted")
         #expect(p.json?["attendeesOmitted"] as? Bool == true && p.json?["summary"] == nil)
         #expect(event(s, "w8")?.status == .confirmed)
-        #expect(s.requestLog.last?.hasPrefix("PATCH /calendars/…/events/w8") == true)
+        #expect(s.api.log.lines.last?.hasPrefix("PATCH /calendars/…/events/w8") == true)
     }
 
     @Test func sendUpdateAllAndSaveWithoutSendingNone() async throws {
@@ -67,7 +67,7 @@ struct GoogleStoreTests {
     @Test func guestsAreWritten() async throws {
         let (s, http) = await store()
         var e = try #require(event(s, "wg"))
-        e.addGuest("Kim Lindqvist <kim.lindqvist@example.org>")
+        e.attendees.append(Attendee.parse("Kim Lindqvist <kim.lindqvist@example.org>")!)
         try s.update(e, span: .this, notify: true)
         await s.idle()
         let p = try #require(http.sent.last { $0.method == "PATCH" })
@@ -110,7 +110,7 @@ struct GoogleStoreTests {
         let base = try #require(event(s, "g1"))
         var e = base
         e.title = "Long walk"
-        try s.send(e, base: base, span: .this, notify: false) { why = $0 }
+        try s.update(e, base: base, span: .this, notify: false) { why = $0 }
         await s.idle()
         #expect(refused == 1 && errors == 0 && why != nil)
     }
@@ -157,7 +157,7 @@ struct GoogleStoreTests {
         let made = try s.create(CalendarEvent(calendarID: cal, title: "Planning", start: start, end: start.addingTimeInterval(1800),
                                               attendees: [Attendee(email: "sam.rivera@example.com", isOrganizer: true, isMe: true, status: .confirmed),
                                                           Attendee(email: "mara.hoffmann@example.com")]), notify: true)
-        #expect(made.id.contains("/local-"))
+        #expect(made.id.hasPrefix("\(made.calendarID)/"))
         await s.idle()
         // create without notify (undo) emails nobody
         let post = try #require(http.sent.last { $0.method == "POST" })
@@ -246,7 +246,7 @@ struct GoogleStoreTests {
         let (s, _) = await store()
         s.sync()
         s.track(1)
-        #expect(!s.isWriting && !s.isIdleNow)
+        #expect(!s.isWriting && s.inFlight > 0)
         s.track(-1)
         var e = try #require(event(s, "wg"))
         e.title = "Flat dinner and games"
@@ -330,18 +330,18 @@ struct GoogleStoreTests {
         #expect(GoogleConfig.load(info: ["HorionGoogleClientID": ""], env: [:]).clientID == nil)
         #expect(GoogleConfig.load(info: ["HorionGoogleClientID": "$(GOOGLE_ID)"], env: [:]).clientID == nil)
         let c = GoogleConfig.load(info: nil, env: ["HORION_GOOGLE_CLIENT_ID": "1234-abc.apps.googleusercontent.com"])
-        #expect(c.clientID == "1234-abc.apps.googleusercontent.com" && c.callbackScheme == "com.googleusercontent.apps.1234-abc")
+        #expect(c.clientID == "1234-abc.apps.googleusercontent.com")
     }
 
-    @Test func modelUsesThePerCalendarCapabilities() {
+    @Test func modelUsesThePerCalendarCapabilities() async throws {
         let base = DemoStore()
         base.canSendUpdates = false; base.canRespond = false
         let o = LaunchOptions.parse(["Horion", "--fixture", "v4", "--freeze-clock"])
         let m = AppModel(store: CompositeStore(base: base), options: o, persist: false)
-        let g = m.connectDemoGoogle()
-        #expect(g != nil && m.services.google.accounts.map(\.email) == ["sam.rivera@example.com"])
-        let flat = m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" }!
-        let hours = m.store.searchCorpus(around: m.now).first { $0.title == "Office hours" }!     // the base store's Side project calendar
+        _ = try await m.connectDemoGoogleAndWait()
+        #expect(m.services.google.accounts.map(\.email) == ["sam.rivera@example.com"])
+        let flat = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
+        let hours = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Office hours" })     // the base store's Side project calendar
         #expect(m.buffersUpdates(flat) && !m.buffersUpdates(hours))
         #expect(m.canRespond(m.store.searchCorpus(around: m.now).first { $0.title == "Family dinner" }!) && !m.canRespond(hours))
     }
@@ -392,7 +392,7 @@ extension GoogleStoreTests {
         gate.open()
         await s.idle()
         let patch = try #require(http.sent.last { $0.method == "PATCH" })
-        #expect(patch.json?["summary"] as? String == "Draft, renamed" && !patch.path.contains("local-"))
+        #expect(patch.json?["summary"] as? String == "Draft, renamed" && made.id.hasSuffix(patch.path.split(separator: "/").last ?? "?"))
         // and a delete that waits for its insert
         gate.close()
         let other = try s.create(CalendarEvent(calendarID: cal, title: "Gone", start: start, end: start.addingTimeInterval(600)), notify: false)
@@ -418,11 +418,12 @@ extension GoogleStoreTests {
         s.deliver = GoogleStore.taskDeliver
         s.sync(); await s.idle()
         slow.close()
+        defer { slow.open() }
         s.sync()
         var e = try #require(event(s, "g1"))
         e.title = "Written during the sync"
         try s.update(e, span: .this, notify: false)
-        while !http.sent.contains(where: { $0.method == "PATCH" }) || s.inFlight > 1 { try? await Task.sleep(nanoseconds: 2_000_000) }
+        try await waitOnMainLoop("the write was answered") { http.sent.contains { $0.method == "PATCH" } && s.inFlight <= 1 }
         slow.open()
         await s.idle()
         #expect(event(s, "g1")?.title == "Written during the sync")
@@ -434,10 +435,10 @@ extension GoogleStoreTests {
             r.path.contains("/calendars/\(DemoDataV4.family)/events") && !breakFamily.isOn ? (Data(#"{"error":{"code":500}}"#.utf8), 500) : nil
         }
         // the first round failed for Family only
-        #expect(s.calendarErrors.keys.sorted() == [DemoDataV4.family] && event(s, "wg") != nil && event(s, "w8") == nil)
+        #expect(s.lastError == "1 calendar did not sync" && event(s, "wg") != nil && event(s, "w8") == nil)
         breakFamily.set()
         s.sync(); await s.idle()
-        #expect(s.calendarErrors.isEmpty && event(s, "w8") != nil && s.lastError == nil)
+        #expect(event(s, "w8") != nil && s.lastError == nil)
     }
 
     @Test func aPlainCallLinkGoesIntoTheLocation() async throws {
@@ -460,11 +461,10 @@ extension GoogleStoreTests {
 
     @Test func removingRevokesAndLeavesNoCache() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         m.disconnectGoogle(DemoGoogleServer.email)
-        let until = Date().addingTimeInterval(2)
-        while !http.sent.contains(where: { $0.url.host == "oauth2.googleapis.com" }) && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+        try await waitOnMainLoop("Google was asked to end the access") { http.sent.contains { $0.url.host == "oauth2.googleapis.com" } }
         let rv = try #require(http.sent.first { $0.url.path == "/revoke" })
         #expect(rv.method == "POST" && String(decoding: rv.body ?? Data(), as: UTF8.self) == "token=demo")
         #expect(g.isClosed && m.services.google.accounts.isEmpty)
@@ -554,36 +554,139 @@ extension GoogleStoreTests {
         #expect((trim.json?["recurrence"] as? [String])?.first?.contains("COUNT") == false)
     }
 
-    @Test func undoOfADeleteEmailsNobodyAndGoogleSeriesHaveNoUndo() async throws {
+    @Test func undoOfADeleteEmailsNobody() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         let wg = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Flat dinner" })
         #expect(m.delete(wg, span: .this, notify: false) && m.toast?.undo == true)
         m.undo()
-        while !g.isIdleNow { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
-        let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
-        #expect(post.query["sendUpdates"] == "none")
+        try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
+        // the event itself comes back, with its guests' replies, its Meet link and its id: a new one would invite everybody again
+        let patch = try #require(http.sent.last { $0.method == "PATCH" })
+        #expect(patch.query["sendUpdates"] == "none" && patch.json as? [String: String] == ["status": "confirmed"] && !http.sent.contains { $0.method == "POST" })
+        let back = try #require(m.event(id: wg.id))
+        #expect(back.attendees == wg.attendees && back.conferencing == wg.conferencing && back.location == wg.location)
         #expect(m.store.searchCorpus(around: m.now).filter { $0.title == "Flat dinner" }.count == 1)
-        // a whole Google series: deleted, no undo offered (undo would make one event per occurrence)
-        let run = try #require(m.store.searchCorpus(around: m.now).first { $0.title == "Long run" })
-        let before = m.undoStack.changes.count
-        #expect(m.delete(run, span: .all, notify: false) && m.toast?.undo == false && m.undoStack.changes.count == before)
-        #expect(m.toast?.text.contains("cannot be undone") == true)
+    }
+
+    /// HORION-62: undo of a new repeating event after the next sync brought its occurrences deletes the series at Google.
+    @Test func undoOfANewSeriesAfterTheNextRoundDeletesIt() async throws {
+        let (s, http) = await seriesStore(seeded: false)
+        let start = DemoDataV4.now.addingTimeInterval(86400)
+        let made = try s.create(CalendarEvent(calendarID: s.calendarKey(DemoDataV4.personal), title: "Yoga", start: start, end: start.addingTimeInterval(3600),
+                                              recurrence: Recurrence(frequency: .weekly)), notify: false)
+        await s.idle()
+        s.sync(); await s.idle()
+        try #require(event(s, "yoga_1") != nil && !s.events(in: DateInterval(start: start, duration: 60)).contains { $0.id == made.id })
+        try s.delete(made, span: .all, notify: false)
+        await s.idle()
+        let del = try #require(http.sent.last { $0.method == "DELETE" })
+        #expect(del.path.hasSuffix("/events/yoga") && del.query["sendUpdates"] == "none")
+        #expect(!s.searchCorpus(around: .now).contains { $0.title == "Yoga" })
+    }
+
+    /// Deleted on another device meanwhile: nothing left to do, and no error.
+    @Test func deletingWhatIsGoneAlreadyIsNoError() async throws {
+        let (s, _) = await store { $0.method == "DELETE" ? (Data(), 410) : nil }
+        var refused = 0
+        s.onRefused = { refused += 1 }
+        try s.delete(try #require(event(s, "wg")), span: .this, notify: false)
+        await s.idle()
+        #expect(refused == 0 && event(s, "wg") == nil)
+    }
+
+    /// HORION-42: a sync that brought nothing maps nothing, writes no file and tells nobody.
+    @Test func aRoundWithoutNewsWritesNothing() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("horion-google-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("cache.json")
+        let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: DemoGoogleServer().client, token: { "t" }), zone: zone, cacheURL: url)
+        s.deliver = GoogleStore.taskDeliver
+        s.sync(); await s.idle()
+        try FileManager.default.removeItem(at: url)
+        var changes = 0
+        s.onChange = { changes += 1 }
+        s.sync(); await s.idle()
+        #expect(changes == 0 && !FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// A small Google with one weekly series, "yoga", of three occurrences. An insert makes that series (like Google, the next
+    /// round then lists the occurrences and not the main event).
+    func seriesStore(seeded: Bool = true, rule: String = "RRULE:FREQ=WEEKLY") async -> (GoogleStore, FakeHTTPClient) {
+        let there = LockedRule(seeded ? "yes" : ""), zone = zone
+        let main = GEvent(id: "yoga", status: "confirmed", summary: "Yoga", start: GDateTime(dateTime: "2026-10-01T08:00:00+02:00", timeZone: zone.identifier),
+                          end: GDateTime(dateTime: "2026-10-01T09:00:00+02:00", timeZone: zone.identifier), recurrence: [rule])
+        let http = FakeHTTPClient { r in
+            func json<T: Encodable>(_ v: T) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), 200) }
+            if r.path.hasSuffix("/calendarList") { return json(GCalendarList(items: [GCalendarListEntry(id: DemoDataV4.personal, summary: "Personal", accessRole: "owner", primary: true)])) }
+            switch r.method {
+            case "GET" where r.path.hasSuffix("/events"):
+                let items = there.value.isEmpty ? [] : [1, 8, 15].enumerated().map { i, day in
+                    GEvent(id: "yoga_\(i + 1)", status: "confirmed", summary: "Yoga", start: GDateTime(dateTime: String(format: "2026-10-%02dT08:00:00+02:00", day)),
+                           end: GDateTime(dateTime: String(format: "2026-10-%02dT09:00:00+02:00", day)), recurringEventId: "yoga")
+                }
+                return json(GEventsPage(items: items, nextSyncToken: "t"))
+            case "DELETE": there.value = ""; return (Data(), 204)
+            case "POST", "PATCH": there.value = "yes"; return json(main)
+            default: return json(main)
+            }
+        }
+        let s = GoogleStore(email: DemoGoogleServer.email, api: GoogleCalendarAPI(http: http, token: { "t" }), zone: zone)
+        s.deliver = GoogleStore.taskDeliver
+        s.sync(); await s.idle()
+        return (s, http)
+    }
+
+    /// HORION-78: a whole series dragged into the all-day row is written as days, and the time it had is cleared.
+    @Test func aSeriesThatBecomesAllDayIsSentAsDays() async throws {
+        let (s, http) = await seriesStore()
+        var e = try #require(event(s, "yoga_2"))
+        let m = CalendarMath(timeZone: zone)
+        e.isAllDay = true; e.start = m.addDays(m.startOfDay(e.start), 1); e.end = m.addDays(e.start, 1)
+        try s.update(e, span: .all, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { $0.method == "PATCH" && $0.path.hasSuffix("/events/yoga") })
+        let start = try #require(p.json?["start"] as? [String: Any]), end = try #require(p.json?["end"] as? [String: Any])
+        #expect(start["date"] as? String == "2026-10-02" && end["date"] as? String == "2026-10-03")
+        #expect(start["dateTime"] is NSNull && end["dateTime"] is NSNull)
+    }
+
+    /// HORION-82: Thursday to Wednesday, and the rule says Wednesday too.
+    @Test(arguments: [EditSpan.all, .future]) func aSeriesMovedToAnotherWeekdayRepeatsThere(span: EditSpan) async throws {
+        let (s, http) = await seriesStore(rule: "RRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=3")
+        var e = try #require(event(s, "yoga_2"))
+        e.start.addTimeInterval(-86400); e.end.addTimeInterval(-86400)
+        try s.update(e, span: span, notify: false)
+        await s.idle()
+        let p = try #require(http.sent.last { span == .all ? $0.method == "PATCH" : $0.method == "POST" })
+        #expect(p.json?["recurrence"] as? [String] == ["RRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=3"])
+        #expect((p.json?["start"] as? [String: Any])?["dateTime"] as? String == (span == .all ? "2026-09-30T08:00:00+02:00" : "2026-10-07T08:00:00+02:00"))
+    }
+
+    @Test func aRuleThatCannotMoveIsLeftAloneAndSaysSo() async throws {
+        let (s, http) = await seriesStore(rule: "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1")
+        var said: String?
+        s.onError = { said = $0 }
+        var e = try #require(event(s, "yoga_1"))
+        e.start.addTimeInterval(86400); e.end.addTimeInterval(86400)
+        try s.update(e, span: .all, notify: false)
+        await s.idle()
+        #expect(!http.sent.contains { $0.method == "PATCH" } && said?.contains("cannot move the day") == true)
+        #expect(event(s, "yoga_1")?.start == e.start.addingTimeInterval(-86400))
     }
 
     @Test func undoOfOneDeletedOccurrenceMakesNoSecondSeries() async throws {
         let m = makeModelV4Composite()
-        let g = try #require(m.connectDemoGoogle())
+        let g = try await m.connectDemoGoogleAndWait()
         let http = try #require(g.api.http as? FakeHTTPClient)
         // an occurrence carries its series' rule (`loadRecurrence`)
         var run = try #require(g.searchCorpus(around: m.now).first { $0.title == "Long run" })
         run.seriesID = run.seriesID ?? "series"; run.recurrence = Recurrence(frequency: .weekly, weekdays: [1])
         #expect(m.delete(run, span: .this, notify: false))
         m.undo()
-        while !g.isIdleNow { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
-        let post = try #require(http.sent.last { $0.method == "POST" && $0.path.hasSuffix("/events") })
-        #expect(post.json?["summary"] as? String == "Long run" && post.json?["recurrence"] == nil)
+        try await waitOnMainLoop("the undo reached Google") { g.inFlight == 0 }
+        #expect(http.sent.last { $0.method == "PATCH" }?.path.hasSuffix("/events/g1") == true && !http.sent.contains { $0.method == "POST" })
     }
 
     @Test func compositeIsAuthorizedWithGoogleAlone() async {
@@ -602,7 +705,7 @@ extension GoogleStoreTests {
         // an EventKit copy of Flat dinner in a calendar named differently from the Google address
         var copy = CalendarEvent(calendarID: DemoDataV4.work, title: "Flat dinner (CalDAV copy)", start: DemoDataV4.now, end: DemoDataV4.now.addingTimeInterval(3600))
         copy.externalID = "wg@google.com"
-        _ = try base.create(copy)
+        _ = try base.create(copy, notify: false)
         let week = DateInterval(start: DemoDataV4.weekStart, duration: 7 * 86400)
         #expect(!c.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
         #expect(base.events(in: week).contains { $0.title == "Flat dinner (CalDAV copy)" })
@@ -620,7 +723,7 @@ extension GoogleStoreTests {
         c.add(g)
         var copy = CalendarEvent(calendarID: DemoDataV4.work, title: "Flat dinner (CalDAV copy)", start: DemoDataV4.now, end: DemoDataV4.now.addingTimeInterval(3600))
         copy.externalID = "wg@google.com"
-        _ = try base.create(copy)
+        _ = try base.create(copy, notify: false)
         let family = g.calendarKey(DemoDataV4.family)
         c.hiddenCalendarIDs = [family]
         var flat = try #require(g.searchCorpus(around: .now).first { $0.externalID == "wg@google.com" })
@@ -643,8 +746,9 @@ extension GoogleStoreTests {
 /// Blocks a fake server answer until opened.
 final class Gate: @unchecked Sendable {
     private let c = NSCondition()
-    private var shut = true
-    func wait() { c.lock(); while shut { c.wait() }; c.unlock() }
+    private var shut = true, reached = false
+    func wait() { c.lock(); reached = true; while shut { c.wait() }; c.unlock() }
+    var isReached: Bool { c.lock(); defer { c.unlock() }; return reached }
     func open() { c.lock(); shut = false; c.broadcast(); c.unlock() }
     func close() { c.lock(); shut = true; c.unlock() }
 }

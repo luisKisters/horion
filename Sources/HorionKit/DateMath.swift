@@ -40,6 +40,18 @@ public struct CalendarMath: Sendable {
         calendar.date(from: calendar.dateComponents([.year, .month], from: d)) ?? startOfDay(d)
     }
 
+    /// The start of the day that `d` is in by `old`, in this time zone.
+    public func keepingDay(_ d: Date, from old: CalendarMath) -> Date {
+        calendar.date(from: old.calendar.dateComponents([.year, .month, .day], from: d)) ?? d
+    }
+    /// An all-day event stays on its days in another time zone; any other event is a moment and stays as it is.
+    public func keepingDay(_ e: CalendarEvent, from old: CalendarMath) -> CalendarEvent {
+        guard e.isAllDay else { return e }
+        var e = e
+        e.start = keepingDay(e.start, from: old); e.end = keepingDay(e.end, from: old)
+        return e
+    }
+
     public func isWeekend(_ d: Date) -> Bool { let w = calendar.component(.weekday, from: d); return w == 1 || w == 7 }
 
     public func isSameDay(_ a: Date, _ b: Date) -> Bool { calendar.isDate(a, inSameDayAs: b) }
@@ -121,28 +133,6 @@ public struct CalendarMath: Sendable {
         case .week: return leftAligned ? startOfDay(anchor) : startOfWeek(anchor)
         case .custom: return startOfDay(anchor)
         case .month: return startOfMonth(anchor)
-        }
-    }
-
-    /// Anchor after moving one period forward (`direction` = 1) or back (-1).
-    public func step(mode: ViewMode, anchor: Date, direction: Int) -> Date {
-        switch mode {
-        case .month: return addMonths(startOfMonth(anchor), direction)
-        case .week: return addDays(anchor, 7 * direction)
-        case .day: return addDays(anchor, direction)
-        case .custom(let n): return addDays(anchor, min(7, max(2, n)) * direction)
-        }
-    }
-
-    /// Range of days actually queried for a mode. Month covers the full 6-row grid.
-    public func queryRange(mode: ViewMode, start: Date) -> DateInterval {
-        switch mode {
-        case .month:
-            let first = startOfWeek(startOfMonth(start))
-            return DateInterval(start: first, end: addDays(first, 42))
-        default:
-            let s = startOfDay(start)
-            return DateInterval(start: s, end: addDays(s, mode.dayCount))
         }
     }
 }

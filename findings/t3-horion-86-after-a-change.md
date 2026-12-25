@@ -1,0 +1,10 @@
+- 2026-12-23 | missed by check | high | guests | the first guest of a saved Google event was saved without a word and got no invitation (Google names no organizer without guests; the demo events with guests all have one) | fixed: yes, with a test
+- 2026-12-23 | review | high | guests | the last guest taken off was saved without a question, so nobody told them | fixed: yes, with a test
+- 2026-12-23 | missed by check | high | event panel | a new start or end time cut events past midnight, and an end after midnight was refused; the tests said "stays inside its day" | fixed: yes, with tests
+- 2026-12-23 | review | medium | event panel | a time or calendar changed in the panel had no undo | fixed: yes, as after a drag
+- 2026-12-23 | missed by check | high | event panel | after "All events" the open event was an old copy that took no more changes: this Mac's calendars give new ids, the demo store keeps them | fixed: yes, with a test store that gives new ids
+- 2026-12-23 | review | medium | event panel | an event deleted or moved on another device stayed open as it was | fixed: yes, it closes or follows
+- 2026-12-23 | review | high | Google sync | a refused new event was lost while another new event was open | fixed: yes, undo opens it again and the message says so
+- 2026-12-23 | review | high | quit | quitting lost what a time, date, link or guest field had typed | fixed: yes; for a repeating event the app stays open with its question
+- 2026-12-23 | review | medium | event panel | first version: another event of the same name could take the place of a deleted one; the end list was a day off for events of several days; a write closed and opened the event | fixed: yes, with tests for the first two
+- 2026-12-23 | review | low | event panel | this Mac's calendars: an event moved on another device to a week that is not on screen closes | no: its new id is not known, rare

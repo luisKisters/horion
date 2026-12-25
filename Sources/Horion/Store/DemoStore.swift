@@ -1,7 +1,7 @@
 import Foundation
 import HorionKit
 
-/// In-memory store used for `--demo`, tests, snapshots, the walkthrough and perf runs: the design/mockup-v4 week (`DemoDataV4`).
+/// In-memory store used for `--demo`, tests, snapshots and perf runs: the design/mockup-v4 week (`DemoDataV4`).
 @MainActor
 final class DemoStore: CalendarStore {
     private(set) var accounts: [CalendarAccount]
@@ -29,21 +29,18 @@ final class DemoStore: CalendarStore {
     private let math = DemoDataV4.math
     private(set) var refreshCount = 0
 
-    /// `dense`: 300 more events a week for 120 weeks (the perf run).
-    init(dense: Bool = false, authorization: StoreAuthorization = .authorized, fixture: LaunchOptions.Fixture = .v4) {
+    /// `dense`: 300 more events a week for 120 weeks (the perf run). `around`: everyday events in the weeks before and after the
+    /// showcase week (the app with `--demo` and the pictures; the tests keep one week with events).
+    init(dense: Bool = false, around: Bool = false, authorization: StoreAuthorization = .authorized, fixture: LaunchOptions.Fixture = .v4) {
         self.authorization = authorization
         let v11 = fixture == .v11
         accounts = v11 ? DemoDataV11.accounts : DemoDataV4.accounts
         teammates = v11 ? DemoDataV11.teammates : DemoDataV4.teammates
         defaultCalendarID = v11 ? DemoDataV11.cal("personal") : DemoDataV4.personal
-        let t0 = CFAbsoluteTimeGetCurrent()
-        events = ((v11 ? DemoDataV11.buildEvents() : DemoDataV4.buildEvents()) + (dense ? DemoDataV4.denseEvents() : [])).sorted { $0.start < $1.start }
-        if ProcessInfo.processInfo.environment["HORION_PROF"] != nil { print(String(format: "buildEvents %.0f ms (%d events)", (CFAbsoluteTimeGetCurrent() - t0) * 1000, events.count)) }
-        let t1 = CFAbsoluteTimeGetCurrent()
+        events = ((v11 ? DemoDataV11.buildEvents() : DemoDataV4.buildEvents()) + (dense ? DemoDataV4.denseEvents() : []) + (around && !v11 ? DemoDataAround.events() : [])).sorted { $0.start < $1.start }
         var byMail: [String: [CalendarEvent]] = [:]
         for e in v11 ? [] : DemoDataV4.teammateEvents() { byMail[e.ownerEmail ?? "", default: []].append(e) }
         teamEvents = byMail
-        if ProcessInfo.processInfo.environment["HORION_PROF"] != nil { print(String(format: "teammates %.0f ms", (CFAbsoluteTimeGetCurrent() - t1) * 1000)) }
         recomputeMax()
     }
 
@@ -64,7 +61,7 @@ final class DemoStore: CalendarStore {
         return lo
     }
 
-    func requestAccess() async {}
+    func requestAccess() async { authorization = .authorized }
     func refresh() { refreshCount += 1; onChange?() }
 
     func events(in range: DateInterval) -> [CalendarEvent] {
@@ -81,19 +78,7 @@ final class DemoStore: CalendarStore {
         (teamEvents[email] ?? []).filter { $0.end > range.start && $0.start < range.end }
     }
 
-    func searchCorpus(around date: Date) -> [CalendarEvent] { events }
-
-    func series(of event: CalendarEvent) -> [CalendarEvent] {
-        guard let sid = event.seriesID else { return [event] }
-        return events.filter { $0.seriesID == sid }
-    }
-
-    @discardableResult
-    func create(_ event: CalendarEvent) throws -> CalendarEvent {
-        insert(event)
-        onChange?()
-        return event
-    }
+    func occurrence(of event: CalendarEvent, after: Bool) -> CalendarEvent? { events.occurrence(of: event, after: after) }
 
     /// A new rule (the Repeat menu): the series is made again from its first occurrence, at the edited time of day, a year and a
     /// bit ahead. The edited occurrence keeps its id; "Does not repeat" leaves only it.
@@ -134,8 +119,15 @@ final class DemoStore: CalendarStore {
     }
 
     @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan) throws -> CalendarEvent {
+    func update(_ event: CalendarEvent, base: CalendarEvent?, span: EditSpan, notify: Bool, done: (@MainActor (String?) -> Void)?) throws -> CalendarEvent {
         if failWrites { throw WriteFailed() }
+        notices.append((event.id, "update", notify))
+        let before = span == .this ? [] : events, saved = try update(event, span)
+        remember(before)
+        done?(nil)
+        return saved
+    }
+    private func update(_ event: CalendarEvent, _ span: EditSpan) throws -> CalendarEvent {
         guard let idx = events.firstIndex(where: { $0.id == event.id }) else { return event }
         let old = events[idx]
         var event = event
@@ -161,19 +153,27 @@ final class DemoStore: CalendarStore {
             targets = events.indices.filter { events[$0].seriesID == sid && (span == .all || events[$0].start >= old.start) }
         }
         let dayDelta = math.daysBetween(old.start, event.start)
-        let startMin = math.minutesSinceMidnight(event.start)
+        let startMin = math.minutesSinceMidnight(event.start), weekday = { [math] (d: Date) in math.calendar.component(.weekday, from: d) }
+        // the rule names the day: it moves along, and of several weekdays only this one
+        if span != .this, let r = old.recurrence {
+            let lines = RRule.lines(r, zone: math.timeZone)
+            let new = try SeriesShift(old: old, new: event, math: math).moved(first: old.start, allDay: old.isAllDay, zone: math.timeZone, rules: lines).rules
+            if new != lines { event.recurrence = RRule.recurrence(new) }
+        }
+        let several = old.recurrence?.frequency == .weekly && (old.recurrence?.weekdays.count ?? 0) > 1
         let dur = event.end.timeIntervalSince(event.start)
         for t in targets {
             var e = event
             if events[t].id != event.id {
                 e.id = events[t].id
+                let dayDelta = several && weekday(events[t].start) != weekday(old.start) ? 0 : dayDelta
                 if !event.isAllDay {
                     let day = math.addDays(events[t].start, dayDelta)
                     e.start = math.date(on: day, minutes: startMin)
                     e.end = e.start.addingTimeInterval(dur)
                 } else {
-                    e.start = math.addDays(events[t].start, dayDelta)
-                    e.end = e.start.addingTimeInterval(dur)
+                    e.start = math.addDays(math.startOfDay(events[t].start), dayDelta)
+                    e.end = math.addDays(e.start, math.daysBetween(event.start, event.end))
                 }
             }
             events[t] = e
@@ -188,6 +188,11 @@ final class DemoStore: CalendarStore {
     func create(_ event: CalendarEvent, notify: Bool) throws -> CalendarEvent {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "create", notify))
+        // As Google answers: who makes an event with guests is its organizer.
+        var event = event
+        if !event.attendees.isEmpty, !event.attendees.contains(where: \.isMe), let mine = accounts.first(where: { $0.calendars.contains { $0.id == event.calendarID } }) {
+            event.attendees.insert(Attendee(email: mine.name, isOrganizer: true, isMe: true, status: .confirmed), at: 0)
+        }
         // a new repeating event (the draft saved): its occurrences. Undo and tests put single events back through `create(_:)`.
         if event.recurrence != nil && event.seriesID == nil {
             reseries(old: event, new: event, insertingOld: false)
@@ -197,30 +202,34 @@ final class DemoStore: CalendarStore {
             saved.seriesID = "series.\(event.id)"
             return saved
         }
-        return try create(event)
-    }
-
-    @discardableResult
-    func update(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws -> CalendarEvent {
-        if failWrites { throw WriteFailed() }
-        notices.append((event.id, "update", notify))
-        return try update(event, span: span)
+        insert(event)
+        onChange?()
+        return event
     }
 
     func delete(_ event: CalendarEvent, span: EditSpan, notify: Bool) throws {
         if failWrites { throw WriteFailed() }
         notices.append((event.id, "delete", notify))
-        try delete(event, span: span)
+        let before = span == .this ? [] : events
+        events.removeAll { span.covers($0, of: event) }
+        remember(before)
+        onChange?()
     }
 
-    func delete(_ event: CalendarEvent, span: EditSpan) throws {
-        if failWrites { throw WriteFailed() }
-        if span == .this || event.seriesID == nil {
-            events.removeAll { $0.id == event.id }
-        } else if let sid = event.seriesID {
-            // the event itself too: it may no longer repeat (undo of a new event whose rule was taken off)
-            events.removeAll { $0.id == event.id || $0.seriesID == sid && (span == .all || $0.start >= event.start) }
-        }
+    func undoSeries(_ change: UUID) -> Bool {
+        guard let c = seriesChanges.removeValue(forKey: change) else { return false }
+        events.removeAll { c.new.contains($0.id) }
+        for e in c.old { insert(e) }
         onChange?()
+        return true
+    }
+    /// What a change or delete of a series replaced (`old`), and by what (`new`).
+    private var seriesChanges: [UUID: (old: [CalendarEvent], new: Set<String>)] = [:]
+    private(set) var seriesChange: UUID?
+    private func remember(_ before: [CalendarEvent]) {
+        seriesChange = before.isEmpty ? nil : UUID()
+        guard let id = seriesChange else { return }
+        let was = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), new = Set(events.filter { was[$0.id] != $0 }.map(\.id)), now = Set(events.map(\.id))
+        seriesChanges[id] = (before.filter { new.contains($0.id) || !now.contains($0.id) }, new)
     }
 }

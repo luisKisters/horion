@@ -48,17 +48,10 @@ struct GoogleAccountFixTests {
         return (g, c)
     }
 
-    /// Runs the main run loop (store answers come back through it) until `done` or 2 s.
-    static func pump(for seconds: Double = 2, until done: () -> Bool = { false }) {
-        let until = Date().addingTimeInterval(seconds)
-        while !done() && Date() < until { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
-    }
-
-    /// Starts a sign-in and waits until it ended (at most 2 s).
-    static func signIn(_ g: GoogleAccounts, reconnect: Bool = false) async {
+    /// Starts a sign-in and waits until it ended.
+    static func signIn(_ g: GoogleAccounts, reconnect: Bool = false) async throws {
         if reconnect { g.reconnect(mail) } else { g.connect() }
-        let until = Date().addingTimeInterval(2)
-        while g.connecting && Date() < until { await Task.yield(); pump(for: 0.01) }
+        try await waitOnMainLoop("the sign-in ended") { !g.connecting }
     }
 
     // MARK: G7
@@ -88,7 +81,7 @@ struct GoogleAccountFixTests {
         g.onRevokeFailed = { revokeFailed.append($0); listedAtDialog = !g.accounts.isEmpty }
         let composite = CompositeStore(base: DemoStore())   // `GoogleAccounts` holds it weakly
         g.attach(composite, zone: DemoDataV4.math.timeZone, restore: true)
-        Self.pump { g.isIdle }
+        try await waitOnMainLoop("the account loaded") { g.isIdle }
         let info = try #require(g.accounts.first)
         #expect(g.accounts.count == 1 && info.email == Self.mail && info.needsReconnect && info.tokenUnreadable)
         #expect(info.statusLine == "Horion could not open the saved sign-in. Connect it again to keep syncing.")
@@ -109,7 +102,7 @@ struct GoogleAccountFixTests {
             return n.next() == 0 ? (Data(), 401) : (Data(#"{"items":[]}"#.utf8), 200)
         }
         let p = GoogleTokenProvider(clientID: "c", refreshToken: "r", http: http, initial: .init(access_token: "A1", expires_in: 3600), retryDelay: 0)
-        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess() })
+        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess($0) })
         _ = try await api.calendarList()
         #expect(http.sent.map(\.url.host) == ["www.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com"])
     }
@@ -117,7 +110,7 @@ struct GoogleAccountFixTests {
     @Test func a401WhoseRefreshIsRefusedAsksToConnectAgain() async {
         let http = FakeHTTPClient { r in r.url == GoogleOAuth.tokenEndpoint ? (Data(#"{"error":"invalid_grant"}"#.utf8), 400) : (Data(), 401) }
         let p = GoogleTokenProvider(clientID: "c", refreshToken: "r", http: http, initial: .init(access_token: "A1", expires_in: 3600), retryDelay: 0)
-        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess() })
+        let api = GoogleCalendarAPI(http: http, token: { try await p.token() }, dropToken: { await p.dropAccess($0) })
         await #expect(throws: GoogleCalendarAPI.APIError.needsReconnect) { try await api.calendarList() }
     }
 
@@ -131,7 +124,7 @@ struct GoogleAccountFixTests {
         let noContacts = GoogleOAuth.missingAccess(granted: calendarOnly)
         #expect(noContacts?.blocks == false && noContacts?.text == "Connected. Google did not allow access to your contacts, so some guests show only their address.")
         let none = GoogleOAuth.missingAccess(granted: "openid email")
-        #expect(none?.blocks == true && none?.text == "Horion needs access to your events and your calendar list. Connect again and allow it.")
+        #expect(none?.blocks == true && none?.text == "Google did not give Horion your events and your calendar list. Sign in again and tick every box.")
     }
 
     // MARK: G12
@@ -175,49 +168,49 @@ private typealias F = GoogleAccountFixTests
 /// The tests that sign in share `GoogleAuth`'s one waiting sign-in with `GoogleSignInTests`: they run in that serialized suite,
 /// so two sign-ins never run at the same time.
 extension GoogleSignInTests {
-    @Test func cancelOnGooglesPageIsNoError() async {
+    @Test func cancelOnGooglesPageIsNoError() async throws {
         var errors: [String] = []
         let (g, composite) = F.accounts(http: F.server(), cancel: true)
         g.onError = { errors.append($0) }
-        await F.signIn(g)
+        try await F.signIn(g)
         #expect(errors.isEmpty && g.accounts.isEmpty && composite.google.isEmpty)
     }
 
-    @Test func aSignInWithoutTheCalendarIsNotKept() async {
+    @Test func aSignInWithoutTheCalendarIsNotKept() async throws {
         var errors: [String] = []
         let tokens = MemoryTokenStore()
         let (g, _) = F.accounts(http: F.server(scope: "openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly"), tokens: tokens)
         g.onError = { errors.append($0) }
-        await F.signIn(g)
-        #expect(errors == ["Horion needs access to your events. Connect again and allow it."])
+        try await F.signIn(g)
+        #expect(errors == ["Google did not give Horion your events. Sign in again and tick every box."])
         #expect(tokens.emails().isEmpty && g.accounts.isEmpty)
     }
 
-    @Test func aSignInWithoutContactsConnectsAndSaysSo() async {
+    @Test func aSignInWithoutContactsConnectsAndSaysSo() async throws {
         var errors: [String] = []
         let tokens = MemoryTokenStore()
         let scope = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly"
         let (g, _) = F.accounts(http: F.server(scope: scope), tokens: tokens)
         g.onError = { errors.append($0) }
-        await F.signIn(g)
+        try await F.signIn(g)
         #expect(tokens.emails() == [F.mail] && g.accounts.map(\.email) == [F.mail])
         #expect(errors.first?.hasPrefix("Connected. Google did not allow access to your contacts") == true)
     }
 
-    @Test func aFailedRevokeTellsTheUser() async {
+    @Test func aFailedRevokeTellsTheUser() async throws {
         let (g, _) = F.accounts(http: F.server(revoke: (Data(), 503)))
         var failed: [String] = []
         g.onRevokeFailed = { failed.append($0) }
-        await F.signIn(g)
+        try await F.signIn(g)
         g.disconnect(F.mail)
-        F.pump { !failed.isEmpty }
+        try await waitOnMainLoop("the failed revoke was reported") { !failed.isEmpty }
         #expect(failed == [F.mail] && g.accounts.isEmpty)
     }
 
-    @Test func connectAgainFillsInTheAddress() async {
+    @Test func connectAgainFillsInTheAddress() async throws {
         var pages: [URL] = []
         let (g, _) = F.accounts(http: F.server()) { pages.append($0) }
-        await F.signIn(g, reconnect: true)
+        try await F.signIn(g, reconnect: true)
         #expect(pages.count == 1 && FakeHTTPClient.Sent(method: "GET", url: pages[0], body: nil).query["login_hint"] == F.mail)
     }
 
@@ -226,15 +219,15 @@ extension GoogleSignInTests {
         defer { gate.open() }   // a failed expectation must not leave threads waiting at the gate
         let tokens = MemoryTokenStore()
         let (g, _) = F.accounts(http: F.server(gate: gate), tokens: tokens)
-        await F.signIn(g)
+        try await F.signIn(g)
         try #require(tokens.emails() == [F.mail])
         let s = try #require(g.stores.first)
         // the first sync refreshes the token (it expired at once) and waits at the gate; Remove happens meanwhile
         g.disconnect(F.mail)
         gate.open()
-        F.pump { s.inFlight == 0 }
+        try await waitOnMainLoop("the refresh came back") { s.inFlight == 0 }
         // the rotated token's save is a main-actor task: give it time to run
-        for _ in 0..<10 { try? await Task.sleep(nanoseconds: 20_000_000); F.pump(for: 0.01) }
+        for _ in 0..<10 { try await Task.sleep(nanoseconds: 20_000_000); RunLoop.main.run(mode: .default, before: Date()) }
         #expect(tokens.emails().isEmpty && g.accounts.isEmpty)
     }
 }

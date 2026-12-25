@@ -4,28 +4,65 @@ import Foundation
 
 @Suite("v4 editor rows")
 struct EditorRowsTests {
-    let all: [EditorRow] = [.title, .when, .repeats, .participants, .going, .call, .location, .notes, .calendar, .reminders]
-
-    @Test func rowOrderFollowsTheMockup() {
-        #expect(EditorRow.allCases == all)
-        // an organizer with guests sees every row in order
-        #expect(EditorRows.rows(EditorContext(hasOthers: true, canEdit: true, isDraft: false, hasMyEntry: true)) == all)
+    let me = Attendee(email: "me@x.example", isMe: true), boss = Attendee(email: "b@x.example", isOrganizer: true)
+    func event(allDay: Bool = false, _ change: (inout CalendarEvent) -> Void = { _ in }) -> CalendarEvent {
+        let s = Date(timeIntervalSince1970: 0)
+        var e = CalendarEvent(calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600), isAllDay: allDay, reminders: [10],
+                              availability: EditorRows.defaultAvailability(allDay: allDay))
+        change(&e)
+        return e
+    }
+    func rows(_ e: CalendarEvent, base: CalendarEvent? = nil, isDraft: Bool = false, opened: EditorRow? = nil) -> [EditorRow] {
+        EditorRows.rows(EditorContext(e, base: base, canEdit: true, isDraft: isDraft, defaultReminders: [10], opened: opened))
     }
 
-    @Test func emptyRowsArePresent() {
-        // a bare event: no guests, no call, no place, no notes, no reminder. Every field row is still there.
-        let rows = EditorRows.rows(EditorContext(hasOthers: false, canEdit: true, isDraft: false, hasMyEntry: false))
-        #expect(rows == [.title, .when, .repeats, .participants, .call, .location, .notes, .calendar, .reminders])
-        #expect(rows.compactMap(\.placeholder) == ["(No title)", "Does not repeat", "Add participants", "Add conferencing", "Add location", "Add notes", "Add reminder"])
+    @Test func aRowExistsOnlyWithAValue() {
+        #expect(rows(event()) == [.title, .when])
+        #expect(rows(event(allDay: true)) == [.title, .when], "an all-day event is free by default")
+        let full = event { e in
+            e.attendees = [boss, me]; e.conferencing = "https://zoom.us/j/1"; e.location = "Hall"; e.notes = "Bring plates."
+            e.recurrence = Recurrence(frequency: .daily); e.reminders = [10, 60]; e.availability = .free; e.visibility = .private
+        }
+        #expect(rows(full) == EditorRow.allCases.filter { $0 != .calendar })
+        // the calendar's own reminders, no reminder, my own entry alone and Google's Meet text are no values
+        #expect(rows(event { $0.reminders = []; $0.attendees = [me]; $0.notes = MeetNotes.boilerplate("abc-defg-hij") }) == [.title, .when, .call])
+        #expect(rows(event(allDay: true) { $0.availability = .busy }).contains(.availability))
     }
 
-    @Test func invitedAndDraftRows() {
-        // invited: Going?
-        let invited = EditorRows.rows(EditorContext(hasOthers: true, canEdit: false, isDraft: false, hasMyEntry: true))
-        #expect(invited.contains(.going))
-        // a new event with guests: nothing to answer yet
-        let draft = EditorRows.rows(EditorContext(hasOthers: true, canEdit: true, isDraft: true, hasMyEntry: true))
-        #expect(!draft.contains(.going))
+    @Test func goingOnlyForAnInvitationFromSomeoneElse() {
+        #expect(rows(event { $0.attendees = [boss, me] }).contains(.going))
+        #expect(!rows(event { $0.attendees = [boss, me] }, isDraft: true).contains(.going))
+        #expect(!rows(event { $0.attendees = [Attendee(email: "me@x.example", isOrganizer: true, isMe: true), Attendee(email: "o@x.example")] }).contains(.going))
+    }
+
+    @Test func theAddStripHasWhatIsMissing() {
+        func adds(_ e: CalendarEvent, canEdit: Bool = true, opened: EditorRow? = nil) -> [EditorRow] {
+            EditorRows.adds(EditorContext(e, canEdit: canEdit, isDraft: false, opened: opened))
+        }
+        #expect(adds(event()) == [.participants, .call, .location, .repeats, .notes])
+        #expect(adds(event { $0.location = "Hall"; $0.attendees = [me, boss] }) == [.call, .repeats, .notes])
+        #expect(adds(event(), opened: .notes) == [.participants, .call, .location, .repeats])
+        #expect(adds(event(), canEdit: false).isEmpty)
+    }
+
+    @Test func aNewEventNamesWhatItDoesNotHave() {
+        func shown(isDraft: Bool, _ change: (inout CalendarEvent) -> Void = { _ in }) -> [EditorRow] {
+            EditorRows.shown(EditorContext(event(change), canEdit: true, isDraft: isDraft, defaultReminders: [10], choosesCalendar: true))
+        }
+        #expect(shown(isDraft: true) == [.title, .when, .calendar, .call, .location, .participants, .repeats, .notes])
+        #expect(shown(isDraft: true) { $0.location = "Hall"; $0.notes = "a" } == shown(isDraft: true), "a filled row stands where the empty one stood")
+        #expect(shown(isDraft: false) == [.title, .when])
+    }
+
+    @Test func openedAndRemovedValuesKeepTheirRow() {
+        #expect(rows(event(), opened: .location) == [.title, .when, .location])
+        #expect(rows(event(), base: event { $0.conferencing = "https://zoom.us/j/1" }) == [.title, .when, .call], "removed, not sent yet: it can be put back")
+    }
+
+    @Test func anEmptyNewEvent() {
+        #expect(EditorRows.isEmpty(event { $0.title = "  " }, newMeet: false))
+        #expect(!EditorRows.isEmpty(event(), newMeet: true) && !EditorRows.isEmpty(event { $0.attendees = [boss] }, newMeet: false))
+        #expect(!EditorRows.isEmpty(event { $0.title = "A" }, newMeet: false) && !EditorRows.isEmpty(event { $0.notes = "a" }, newMeet: false))
     }
 
     @Test func sharedFieldsAreTheOnesToSend() {
@@ -49,15 +86,16 @@ struct EditorRowsTests {
         let list = [Attendee(email: "me@x.example", isOrganizer: true, isMe: true, status: .confirmed), Attendee(email: "m@x.example", name: "Mara", status: .confirmed),
                     Attendee(email: "j@x.example", name: "Jonas", status: .tentative), Attendee(email: "d@x.example", status: .declined),
                     Attendee(email: "s@x.example", isOptional: true)]
-        #expect(EditorRows.replySummary(list) == "2 yes, 1 maybe, 1 no, 1 awaiting")
-        #expect(EditorRows.participantCount(5) == "5 participants" && EditorRows.participantCount(1) == "1 participant")
-        #expect(EditorRows.role(list[0]) == "organizer · you" && EditorRows.role(list[4]) == "optional" && EditorRows.role(list[1]).isEmpty)
-        #expect(EditorRows.withoutName(list) == 2)      // me (no name either) is never counted
+        #expect(EditorRows.replySummary(list) == "2 yes, 1 maybe, 1 no, 1 open")
+        #expect(EditorRows.participantCount(5) == "5 people" && EditorRows.participantCount(1) == "1 person")
+        #expect(EditorRows.names(list) == "Mara, Jonas and 2 more" && EditorRows.names(Array(list.prefix(3))) == "Mara and Jonas")
+        #expect(EditorRows.role(list[0]) == "organiser · you" && EditorRows.role(list[4]) == "optional" && EditorRows.role(list[1]).isEmpty)
     }
 
     @Test func reminderLabelsAndToggling() {
         #expect(Reminders.choices.map(Reminders.label) == ["At start", "5 min before", "10 min before", "15 min before", "30 min before", "1 hour before", "1 day before"])
         #expect(Reminders.amount(120) == "2 hours" && Reminders.amount(2880) == "2 days")
+        #expect(Reminders.text([10]) == "10 min before" && Reminders.text([10, 60]) == "10 min, 1 hour before" && Reminders.text([0]) == "At start")
         #expect(Reminders.toggled([10], 60) == [10, 60] && Reminders.toggled([10, 60], 10) == [60] && Reminders.toggled([60], 5) == [5, 60])
     }
 

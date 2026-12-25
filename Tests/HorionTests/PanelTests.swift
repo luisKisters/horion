@@ -19,7 +19,8 @@ struct PanelTests {
         #expect(t.later.first?.title == "[P1] Take vitamins")
         #expect(t.later.last?.title == "Bedtime")
         m.setNow(m.math.date(on: m.now, minutes: 23 * 60 + 30))
-        #expect(m.panelState.today == PanelToday())
+        let night = m.panelState.today
+        #expect(night == PanelToday(allDay: night.allDay) && night.allDay.count == 4, "only what is all day is left")
     }
 
     @Test func texts() {
@@ -27,9 +28,8 @@ struct PanelTests {
         #expect(PanelText.day(DemoDataV4.day(9, 29), m.fmt) == "Tue 29 Sep")
         #expect(PanelText.duration(90) == "1h 30m" && PanelText.duration(60) == "1h" && PanelText.duration(45) == "45m")
         #expect(PanelText.until(12) == "in 12 min" && PanelText.until(125) == "in 2h 5m")
-        #expect(PanelText.initials("Sam Okafor") == "SO" && PanelText.initials("mateo.alvarez@northwind.example.com") == "MA")
         #expect(PanelText.place("Halden College, North Campus,\n12 Example Street") == "Halden College, North Campus")
-        let hours = SnapshotStates.find(m, "Office hours", day: 3)!
+        let hours = timed(m, "Office hours", day: 3)!
         #expect(PanelText.repeats(hours, m.fmt) == "Weekly on Thu")
     }
 
@@ -44,10 +44,11 @@ struct PanelTests {
         let m = makeModel()
         let e = newDraft(m)
         m.updateSelected { $0.title = "Lunch" }
-        m.handle(.escape)
+        m.press(.escape)
         #expect(m.draftEventID == nil && m.selectedEventID == nil)
         #expect(m.event(id: e.id) == nil)
-        #expect(m.undoStack.isEmpty)
+        m.undo()
+        #expect(m.draft?.title == "Lunch", "what was typed can come back")
     }
 
     @Test func clickingElsewhereKeepsTitledDropsUntitled() {
@@ -63,7 +64,7 @@ struct PanelTests {
 
     @Test func timeAndDateFields() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Deep work", day: 3)!       // 08:00-09:30
+        let e = timed(m, "Deep work", day: 3)!       // 08:00-09:30
         m.select(eventID: e.id)
         m.setSelectedStart(TimeParser.parse("3pm")!)
         #expect(m.fmt.time(m.selectedEvent!.start) == "15:00" && m.selectedEvent!.durationMinutes == 90)
@@ -80,14 +81,9 @@ struct PanelTests {
         #expect(m.fmt.time(m.selectedEvent!.start) == "15:00" && m.fmt.time(m.selectedEvent!.end) == "17:30")
     }
 
-    @Test func emptyRowsArePresentWithoutAddChips() {
+    @Test func addingAGuestByName() {
         let m = makeModel()
-        let e = SnapshotStates.find(m, "Pitch rehearsal", day: 4)!
-        m.select(eventID: e.id)
-        // v4: no "+ Place" chips; the empty location and notes rows are there with their placeholders
-        let rows = EditorRows.rows(m.editorContext(e))
-        #expect(rows.contains(.location) && rows.contains(.notes) && rows.contains(.participants) && rows.contains(.call))
-        #expect(e.location.isEmpty && EditorRow.location.placeholder == "Add location")
+        m.select(eventID: timed(m, "Pitch rehearsal", day: 4)!.id)
         m.addGuest("Nina Hale")
         #expect(m.selectedEvent!.participants == ["Ines Duarte", "Lea Brandt", "Nina Hale"])
     }

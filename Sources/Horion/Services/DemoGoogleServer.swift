@@ -1,7 +1,7 @@
 import Foundation
 import HorionKit
 
-/// A Google Calendar API stand-in for the headless tours and snapshots: it answers `calendarList`, `events.list` (with sync tokens),
+/// A Google Calendar API stand-in for demo runs, snapshots and tests: it answers `calendarList`, `events.list` (with sync tokens),
 /// insert, get, patch and delete from memory, seeded with the v4 fixture's account sam.rivera@example.com. No network: it is the
 /// handler of a `FakeHTTPClient`. Patches merge like Google's (my reply alone with `attendeesOmitted`, a Meet `createRequest` gets a link).
 final class DemoGoogleServer: @unchecked Sendable {
@@ -12,6 +12,7 @@ final class DemoGoogleServer: @unchecked Sendable {
     private var events: [String: [String: GEvent]]          // calendar id -> event id -> event
     private var changed: [String: Set<String>] = [:]          // since the last sync token
     private var deleted: [String: Set<String>] = [:]
+    private var trash: [String: [String: GEvent]] = [:]
     private var tokens = 0
     private var nextID = 0
 
@@ -50,6 +51,23 @@ final class DemoGoogleServer: @unchecked Sendable {
 
     var client: FakeHTTPClient { FakeHTTPClient { [self] in self.handle($0) } }
 
+    /// `--onboarding`: a sign-in that a pretend browser answers after a moment, and this server as Google.
+    @MainActor static func accounts() -> GoogleAccounts {
+        let server = DemoGoogleServer(), payload = Data(#"{"email":"\#(email)"}"#.utf8).base64EncodedString()
+        let http = FakeHTTPClient { r in
+            guard r.url == GoogleOAuth.tokenEndpoint else { return server.handle(r) }
+            return (Data(#"{"access_token":"demo","expires_in":3600,"refresh_token":"demo","id_token":"h.\#(payload).s"}"#.utf8), 200)
+        }
+        let g = GoogleAccounts(config: GoogleConfig(clientID: "demo.apps.googleusercontent.com"), tokens: MemoryTokenStore(), http: http)
+        g.cacheURL = { _ in nil }
+        g.openURL = { page in
+            let state = FakeHTTPClient.Sent(method: "GET", url: page, body: nil).query["state"] ?? ""
+            after(1.5) { _ = GoogleAuth.handleRedirect(URL(string: "demo:/oauth2redirect?code=demo&state=\(state)")!) }
+            return true
+        }
+        return g
+    }
+
     private func json<T: Encodable>(_ v: T, _ status: Int = 200) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), status) }
 
     /// The account's Google contacts (People API): the fixture's people with a Google name, Dion Kraft (whose invitations carry only
@@ -66,8 +84,8 @@ final class DemoGoogleServer: @unchecked Sendable {
     func handle(_ r: FakeHTTPClient.Sent) -> (Data, Int) {
         lock.lock(); defer { lock.unlock() }
         if r.url.host == GooglePeopleAPI.base.host {
-            if r.path.hasSuffix("/people/me/connections") { return json(GConnectionsPage(connections: Self.connections)) }
-            if r.path.hasSuffix("/otherContacts") { return json(GOtherContactsPage(otherContacts: Self.otherContacts)) }
+            if r.path.hasSuffix("/people/me/connections") { return json(GPeoplePage(connections: Self.connections)) }
+            if r.path.hasSuffix("/otherContacts") { return json(GPeoplePage(otherContacts: Self.otherContacts)) }
             return (Data(), 404)
         }
         let parts = r.path.replacingOccurrences(of: GoogleCalendarAPI.base.path, with: "").split(separator: "/").map(String.init)
@@ -90,15 +108,24 @@ final class DemoGoogleServer: @unchecked Sendable {
         case ("POST", 3):
             guard var g = body else { return (Data(), 400) }
             nextID += 1
-            g.id = "demo\(nextID)"; g.status = "confirmed"
+            g.id = g.id ?? "demo\(nextID)"; g.status = "confirmed"
+            if events[cal]?[g.id!] != nil || trash[cal]?[g.id!] != nil { return (Data(), 409) }
             if g.conferenceData?.createRequest != nil { meet(&g, id: g.id!) }
             events[cal, default: [:]][g.id!] = g
             changed[cal, default: []].insert(g.id!)
             return json(g)
         case ("GET", 4):
+            if let g = trash[cal]?[parts[3]] { return json({ var g = g; g.status = "cancelled"; return g }()) }
             guard let g = events[cal]?[parts[3]] else { return (Data(), 404) }
             return json(g)
         case ("PATCH", 4):
+            if body?.status == "confirmed" {
+                for (k, g) in trash[cal] ?? [:] where k == parts[3] || g.recurringEventId == parts[3] {
+                    trash[cal]?[k] = nil; events[cal]?[k] = g
+                    changed[cal, default: []].insert(k); deleted[cal]?.remove(k)
+                }
+                if events[cal]?[parts[3]] == nil { return json(GEvent(id: parts[3], status: "confirmed")) }
+            }
             guard var g = events[cal]?[parts[3]], let p = body else { return (Data(), 404) }
             merge(&g, p)
             events[cal]?[parts[3]] = g
@@ -112,8 +139,11 @@ final class DemoGoogleServer: @unchecked Sendable {
             changed[dest, default: []].insert(parts[3])
             return json(g)
         case ("DELETE", 4):
-            events[cal]?[parts[3]] = nil
-            deleted[cal, default: []].insert(parts[3])
+            // kept, as Google keeps a deleted event: a series goes with its occurrences
+            for (k, g) in events[cal] ?? [:] where k == parts[3] || g.recurringEventId == parts[3] {
+                events[cal]?[k] = nil; trash[cal, default: [:]][k] = g
+                deleted[cal, default: []].insert(k); changed[cal]?.remove(k)
+            }
             return (Data(), 204)
         default: return (Data(), 400)
         }

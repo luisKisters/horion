@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Google Calendar JSON to `CalendarEvent` and back (v4 Phase 8b). Pure: the store passes the ids, the calendar's default reminders and
@@ -9,9 +10,10 @@ public enum GoogleMapping {
 
     // MARK: Read
 
-    /// Nil for a cancelled event (incremental syncs report deletions that way) and for one without a start.
+    /// Nil for a cancelled event (incremental syncs report deletions that way), for one without a start, and for a working location
+    /// ("Home", "Office" on each day: Google shows it as a mark, not as an event).
     public static func event(_ g: GEvent, id: String, calendarID: String, defaultReminders: [Int] = [], zone: TimeZone, seriesPrefix: String = "") -> CalendarEvent? {
-        guard g.status != "cancelled", let s = g.start, let e = g.end else { return nil }
+        guard g.status != "cancelled", g.eventType != "workingLocation", let s = g.start, let e = g.end else { return nil }
         let allDay = s.date != nil
         guard let start = date(s, zone: zone), let end = date(e, zone: zone) else { return nil }
         // rooms and other resources are not guests (the store keeps their raw entries and sends them back on a guest-list PATCH)
@@ -122,13 +124,15 @@ public enum GoogleMapping {
     // MARK: Write
 
     /// The whole event as an insert body. `meetRequestID`: ask Google for a new Meet link (send with `conferenceDataVersion=1`).
-    public static func body(_ e: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil) -> GEvent {
+    /// `defaults`: the calendar's own reminders. An event that has just these follows the calendar (`useDefault`), email ones included.
+    public static func body(_ e: CalendarEvent, zone: TimeZone, meetRequestID: String? = nil, defaults: [GReminder]? = nil) -> GEvent {
         var g = GEvent()
         let placed = placedLink(e)
         g.summary = e.title; g.description = placed.notes; g.location = placed.location
         (g.start, g.end) = times(e, zone: zone)
         if !e.attendees.isEmpty { g.attendees = e.attendees.filter { !$0.email.isEmpty }.map(gAttendee) }
-        g.reminders = GReminders(useDefault: false, overrides: e.reminders.map { GReminder(minutes: $0) })
+        let own = defaults.map { Set(popupMinutes($0)) } != Set(e.reminders)
+        g.reminders = own ? GReminders(useDefault: false, overrides: e.reminders.map { GReminder(minutes: $0) }) : GReminders(useDefault: true)
         g.colorId = e.colorHex.flatMap(GoogleColors.colorId(hex:))
         g.transparency = e.availability == .free ? "transparent" : "opaque"
         g.visibility = switch e.visibility { case .standard: "default"; case .public: "public"; case .private: "private" }
@@ -194,10 +198,63 @@ public enum GoogleMapping {
         return g
     }
 
+    /// A PATCH that makes the event `there` what an insert body says; nil when it is that already.
+    public static func change(from there: GEvent, to body: GEvent) -> GEvent? {
+        let utc = TimeZone(identifier: "UTC")!
+        func event(_ g: GEvent) -> CalendarEvent? { var g = g; g.status = "confirmed"; return self.event(g, id: "", calendarID: "", zone: utc) }
+        guard let old = event(there), var new = event(body) else { return body }
+        let replies = Dictionary(old.attendees.map { ($0.email.lowercased(), $0.status) }, uniquingKeysWith: { a, _ in a })
+        for i in new.attendees.indices { new.attendees[i].status = replies[new.attendees[i].email.lowercased()] ?? new.attendees[i].status }
+        // Google lists the organizer, a body need not
+        for a in old.attendees where a.isMe || a.isOrganizer { if !new.attendees.isEmpty || old.attendees.count == 1, !new.attendees.contains(where: { $0.email.lowercased() == a.email.lowercased() }) { new.attendees.append(a) } }
+        new.attendees.sort { a, b in (old.attendees.firstIndex { $0.email == a.email } ?? .max) < (old.attendees.firstIndex { $0.email == b.email } ?? .max) }
+        let meet = body.conferenceData?.createRequest?.requestId
+        new.conferencing = meet != nil && old.conferencing.isEmpty ? newMeetLink : old.conferencing
+        new.externalID = old.externalID
+        let change = patch(old: old, new: new, zone: utc, meetRequestID: new.conferencing == newMeetLink ? meet : nil)
+        return change ?? (there.status == "cancelled" ? GEvent() : nil)
+    }
+
+    /// The id of a new event at Google (digits and a to v): always the same one for a draft, or for a text like "series/day".
+    public static func newID(_ name: String) -> String {
+        if let u = UUID(uuidString: name) ?? (name.isEmpty ? UUID() : nil) { return u.uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+        return SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The series `m` after one occurrence was moved: its first event's times, and its lines when they changed. `following`: the
+    /// series goes on from the moved occurrence. `newRule`: the change has a rule of its own.
+    public static func moved(_ m: GEvent, by s: SeriesShift, following: Bool, newRule: Bool) throws -> (event: CalendarEvent, lines: [String]?)? {
+        guard let first = m.start.flatMap({ date($0, zone: s.math.timeZone) }) else { return nil }
+        var e = s.new
+        let zone = TimeZone(identifier: m.start?.timeZone ?? e.timeZoneID) ?? s.math.timeZone, lines = newRule ? [] : m.recurrence ?? []
+        let r = try s.moved(first: following ? nil : first, allDay: m.start?.date != nil, zone: zone, rules: lines)
+        (e.start, e.end) = (r.start, r.end)
+        return (e, r.rules == lines ? nil : r.rules + (r.skip.isEmpty ? [] : [s.exdate(r.skip)]))
+    }
+
     /// The instant that splits a series before the occurrence `e`: its start, or for an all-day event the midnight of its day in the
     /// calendar's zone (Google compares all-day dates there; the app reads them at its own zone's midnight).
     public static func cutoff(_ e: CalendarEvent, appZone: TimeZone, calendarZone: TimeZone) -> Date {
         e.isAllDay ? RFC3339.day(RFC3339.dayString(e.start, zone: appZone), zone: calendarZone) ?? e.start : e.start
+    }
+
+    /// The guest list of a held change: Google's list now (`now`) with what I added, removed and changed since `base`. Nil: I changed
+    /// none of it.
+    public static func mergedGuests(base: CalendarEvent, edited: CalendarEvent, now: CalendarEvent) -> [Attendee]? {
+        let key = { (a: Attendee) in a.email.lowercased() }
+        let guests = { (e: CalendarEvent) in e.attendees.map { [key($0), $0.name ?? "", "\($0.isOptional)"] } }
+        guard guests(base) != guests(edited) else { return nil }
+        let before = Dictionary(base.attendees.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
+        let mine = Set(edited.attendees.map(key))
+        var list = now.attendees.filter { mine.contains(key($0)) || before[key($0)] == nil }
+        for a in edited.attendees {
+            if let i = list.firstIndex(where: { key($0) == key(a) }) {
+                if let b = before[key(a)], b.name != a.name || b.isOptional != a.isOptional { list[i].name = a.name; list[i].isOptional = a.isOptional }
+            } else if before[key(a)] == nil {
+                list.append(a)
+            }
+        }
+        return list
     }
 
     /// My reply: a PATCH with my own attendee entry only (`attendeesOmitted`), so the rest of the guest list stays as Google has it.
@@ -243,11 +300,39 @@ public enum GoogleColors {
 /// RFC 3339 times ("2026-10-04T19:00:00+02:00", "...Z", with or without fractions) and all-day dates ("2026-10-04").
 public enum RFC3339 {
     public static func date(_ s: String) -> Date? {
+        // a formatter costs about 0.1 ms, and a sync has thousands of dates
+        if let d = plain(s) { return d }
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f.date(from: s)
+    }
+
+    /// What Google sends: "2026-10-04T15:10:00+02:00" or "...Z". Nil for anything else.
+    public static func plain(_ s: String) -> Date? {
+        let b = Array(s.utf8)
+        guard b.count == 20 && b[19] == UInt8(ascii: "Z") || b.count == 25 && b[22] == UInt8(ascii: ":"),
+              b[4] == UInt8(ascii: "-"), b[7] == UInt8(ascii: "-"), b[10] == UInt8(ascii: "T"), b[13] == UInt8(ascii: ":"), b[16] == UInt8(ascii: ":") else { return nil }
+        var ok = true
+        func n(_ from: Int, _ count: Int = 2) -> Int {
+            b[from..<from + count].reduce(0) { v, c in
+                if c < 48 || c > 57 { ok = false }
+                return v * 10 + Int(c) - 48
+            }
+        }
+        let year = n(0, 4), month = n(5), day = n(8), hour = n(11), minute = n(14), second = n(17)
+        var offset = 0
+        if b.count == 25 {
+            guard b[19] == UInt8(ascii: "+") || b[19] == UInt8(ascii: "-") else { return nil }
+            offset = (n(20) * 60 + n(23)) * (b[19] == UInt8(ascii: "+") ? 60 : -60)
+        }
+        guard ok, year >= 1600, 1...12 ~= month, 1...28 ~= day || 1...31 ~= day && day <= [31, year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1],
+              hour < 24, minute < 60, second < 60 else { return nil }
+        // the days since 1970, in years that begin in March (so a leap day is the last day)
+        let y = month > 2 ? year : year - 1, m = (month + 9) % 12
+        let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + day - 1 - 719_468
+        return Date(timeIntervalSince1970: Double(days * 86400 + hour * 3600 + minute * 60 + second - offset))
     }
 
     public static func string(_ d: Date, zone: TimeZone) -> String {
@@ -277,7 +362,7 @@ public enum RFC3339 {
 /// The RRULE subset the editor shows: FREQ, INTERVAL, BYDAY (plain weekdays of a weekly rule), UNTIL. Any other rule keeps its
 /// text (`Recurrence.original`): it is shown read-only and written back as it is.
 public enum RRule {
-    static let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+    public static let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
 
     /// A series' lines (RRULE, EXDATE, RDATE): the first rule, with a second rule and the dates kept as they are.
     public static func recurrence(_ lines: [String]) -> Recurrence? {
@@ -293,22 +378,27 @@ public enum RRule {
         (r.isHeld ? [format(r, zone: zone)] : r.original) + r.dates
     }
 
+    /// "RRULE:FREQ=WEEKLY;BYDAY=MO" in its parts.
+    public static func parts(_ line: String) -> [(key: String, value: String)] {
+        line.dropFirst(6).split(separator: ";").compactMap { part in
+            let p = part.split(separator: "=", maxSplits: 1).map(String.init)
+            return p.count == 2 ? (p[0], p[1]) : nil
+        }
+    }
+
+    static func until(_ u: String) -> Date? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = u.count > 8 ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd"
+        return f.date(from: u)
+    }
+
     public static func parse(_ line: String) -> Recurrence? {
         guard line.hasPrefix("RRULE:") else { return nil }
-        var kv: [String: String] = [:]
-        for part in line.dropFirst(6).split(separator: ";") {
-            let p = part.split(separator: "=", maxSplits: 1).map(String.init)
-            if p.count == 2 { kv[p[0]] = p[1] }
-        }
+        let kv = Dictionary(parts(line).map { ($0.key, $0.value) }, uniquingKeysWith: { $1 })
         guard let f = kv["FREQ"].flatMap({ Recurrence.Frequency(rawValue: $0.lowercased()) }) else { return nil }
         let weekdays = (kv["BYDAY"] ?? "").split(separator: ",").compactMap { d in days.firstIndex(of: String(d.suffix(2))).map { $0 + 1 } }
-        var until: Date?
-        if let u = kv["UNTIL"] {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
-            f.dateFormat = u.count > 8 ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd"
-            until = f.date(from: u)
-        }
+        let until = kv["UNTIL"].flatMap(until)
         var r = Recurrence(frequency: f, interval: Int(kv["INTERVAL"] ?? "") ?? 1, weekdays: weekdays, until: until)
         // what the fields cannot hold: other parts, "1MO" or "-1FR", weekdays of a rule that is not weekly, a week start that counts
         let byday = (kv["BYDAY"] ?? "").split(separator: ",")
@@ -376,7 +466,7 @@ public enum RRule {
         }
     }
 
-    static func stamp(_ d: Date) -> String {
+    public static func stamp(_ d: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         return f.string(from: d)

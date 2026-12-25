@@ -14,17 +14,29 @@ struct GoogleCalendarAPI: Sendable {
         case needsReconnect
         case status(Int, String)
         case decoding(String)
+
+        /// Google cannot answer now: down, or asked too often (a 403 too). A later try can work.
+        var isBusy: Bool {
+            guard case .status(let code, let body) = self else { return false }
+            return code >= 500 || code == 429 || (code == 403 && (body.contains("ateLimitExceeded") || body.contains("quotaExceeded")))
+        }
+        /// The account itself may not be read: its organization blocks the app, or it has no Google Calendar.
+        var isBlocked: Bool {
+            guard case .status(let code, let body) = self else { return false }
+            let ours = ["accessNotConfigured", "SERVICE_DISABLED", "insufficientPermissions"].contains { body.contains($0) }    // Horion's own setup
+            return !isBusy && (code == 403 && !ours || GoogleOAuth.isBlocked(body))
+        }
     }
 
     let http: HTTPClient
     /// A valid access token (refreshed when needed).
     let token: @Sendable () async throws -> String
     /// Google answered 401: the cached access token is dropped, so the next `token()` asks for a new one.
-    let dropToken: @Sendable () async -> Void
+    let dropToken: @Sendable (String) async -> Void
     /// Every request sent, as a one-line summary.
     let log = RequestLog()
 
-    init(http: HTTPClient, token: @escaping @Sendable () async throws -> String, dropToken: @escaping @Sendable () async -> Void = {}) {
+    init(http: HTTPClient, token: @escaping @Sendable () async throws -> String, dropToken: @escaping @Sendable (String) async -> Void = { _ in }) {
         self.http = http; self.token = token; self.dropToken = dropToken
     }
 
@@ -69,22 +81,23 @@ struct GoogleCalendarAPI: Sendable {
     /// A 401 (the access token was revoked early, for example after a password change) is tried once more with a new token:
     /// if Google refuses the refresh token too, the account asks to connect again at once (`needsReconnect`).
     private func call(_ method: String, _ segments: [String], query: [(String, String)] = [], body: Data? = nil) async throws -> Data {
-        var (data, status) = try await send(method, segments, query: query, body: body)
+        let used = try await token()
+        var (data, status) = try await send(method, segments, query: query, body: body, token: used)
         if status == 401 {
             Log.notice(.google, "google 401, new access token")
-            await dropToken()
-            (data, status) = try await send(method, segments, query: query, body: body)
+            await dropToken(used)
+            (data, status) = try await send(method, segments, query: query, body: body, token: try await token())
         }
         switch status {
         case 200..<300: return data
         case 401: throw APIError.unauthorized
         case 410: throw APIError.gone
-        default: throw APIError.status(status, String(decoding: data.prefix(300), as: UTF8.self))
+        default: throw APIError.status(status, String(decoding: data.prefix(1000), as: UTF8.self))
         }
     }
 
-    private func send(_ method: String, _ segments: [String], query: [(String, String)], body: Data?) async throws -> (Data, Int) {
-        let req = Self.request(method, segments, query: query, body: body, token: try await token())
+    private func send(_ method: String, _ segments: [String], query: [(String, String)], body: Data?, token: String) async throws -> (Data, Int) {
+        let req = Self.request(method, segments, query: query, body: body, token: token)
         log.append(Self.summary(method: method, url: req.url!))
         return try await http.send(req)
     }
@@ -107,7 +120,7 @@ struct GoogleCalendarAPI: Sendable {
     /// One page of a sync round: instances of recurring events expanded (`singleEvents`), deleted ones included (`showDeleted`).
     /// A full sync is limited to `window`; an incremental one may not send a window.
     func events(calendarID: String, request: GoogleCalendarSync.Request, window: DateInterval?) async throws -> GEventsPage {
-        var q: [(String, String)] = [("singleEvents", "true"), ("showDeleted", "true"), ("maxResults", "250")]
+        var q: [(String, String)] = [("singleEvents", "true"), ("showDeleted", "true"), ("maxResults", "2500")]
         if let t = request.syncToken { q.append(("syncToken", t)) }
         else if let w = window {
             q.append(("timeMin", RFC3339.string(w.start, zone: TimeZone(identifier: "UTC")!)))
@@ -115,6 +128,18 @@ struct GoogleCalendarAPI: Sendable {
         }
         if let p = request.pageToken { q.append(("pageToken", p)) }
         return try decode(try await call("GET", ["calendars", calendarID, "events"], query: q))
+    }
+
+    /// The main event of a series and every day of it that was changed or taken out alone, whenever it is.
+    func days(_ calendarID: String, uid: String) async throws -> [GEvent] {
+        var out: [GEvent] = [], page: String?
+        repeat {
+            let l: GEventsPage = try decode(try await call("GET", ["calendars", calendarID, "events"],
+                                                           query: [("iCalUID", uid), ("showDeleted", "true"), ("maxResults", "2500")] + (page.map { [("pageToken", $0)] } ?? [])))
+            out += l.items ?? []
+            page = l.nextPageToken
+        } while page != nil
+        return out
     }
 
     func get(calendarID: String, eventID: String) async throws -> GEvent {
@@ -127,6 +152,19 @@ struct GoogleCalendarAPI: Sendable {
         if conference { q.append(("conferenceDataVersion", "1")) }
         if body.attachments != nil { q.append(("supportsAttachments", "true")) }
         return try decode(try await call("POST", ["calendars", calendarID, "events"], query: q, body: try JSONEncoder().encode(body)))
+    }
+
+    /// An insert whose body has its id. When the event is there already (an earlier try whose answer was lost), it gets what is different
+    /// in the body now; its guests keep their replies.
+    func insertOnce(calendarID: String, _ body: GEvent, notify: Bool, conference: Bool) async throws -> GEvent {
+        let id = body.id ?? "", there: GEvent
+        do { return try await insert(calendarID: calendarID, body, notify: notify, conference: conference) } catch let e as URLError {
+            guard let g = try? await get(calendarID: calendarID, eventID: id), g.status != "cancelled" else { throw e }
+            there = g
+        } catch APIError.status(409, _) { there = try await get(calendarID: calendarID, eventID: id) }
+        guard var change = GoogleMapping.change(from: there, to: body) else { return there }
+        if there.status == "cancelled" { change.status = "confirmed" }
+        return try await patch(calendarID: calendarID, eventID: id, change, notify: notify, conference: change.conferenceData != nil)
     }
 
     /// How many occurrences of a series start before `date` (deleted ones too: they count for a rule that ends after N times).
@@ -156,15 +194,18 @@ struct GoogleCalendarAPI: Sendable {
     }
 
     func delete(calendarID: String, eventID: String, notify: Bool) async throws {
-        _ = try await call("DELETE", ["calendars", calendarID, "events", eventID], query: [Self.sendUpdates(notify)])
+        do { _ = try await call("DELETE", ["calendars", calendarID, "events", eventID], query: [Self.sendUpdates(notify)]) }
+        catch APIError.gone, APIError.status(404, _) {}      // already deleted, for example on another device
     }
 }
 
 /// Request summaries, appended from any thread.
 final class RequestLog: @unchecked Sendable {
     private let lock = NSLock()
-    private var _lines: [String] = []
+    private var _lines: [String] = [], dropped = 0
     var lines: [String] { lock.withLock { _lines } }
-    var count: Int { lock.withLock { _lines.count } }
-    func append(_ s: String) { lock.withLock { _lines.append(s) } }
+    /// How many there were in all; the last 50 are kept.
+    var count: Int { lock.withLock { dropped + _lines.count } }
+    func lines(after n: Int) -> [String] { lock.withLock { Array(_lines.dropFirst(max(0, n - dropped))) } }
+    func append(_ s: String) { lock.withLock { _lines.append(s); if _lines.count > 50 { _lines.removeFirst(); dropped += 1 } } }
 }

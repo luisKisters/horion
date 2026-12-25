@@ -28,6 +28,7 @@ struct GridTests {
     @Test func emptyPeriodFitsNineToSix() {
         let m = model()
         m.go(to: DemoDataV4.day(6, 7, year: 2028))
+        m.fitHourScale()
         #expect(m.gridState.fit?.lo == 9 * 60 && m.gridState.fit?.hi == 18 * 60)
         #expect(m.gridHourHeight == 680.0 / 9)
     }
@@ -65,18 +66,18 @@ struct GridTests {
         m.gutterZoomChanged(y: 5000)
         #expect(m.gridHourHeight == AppModel.gridMaxHourHeight)
         // Esc puts the fit back.
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         #expect(m.settings.hourHeight == nil && m.gridState.zoom == nil)
     }
 
-    @Test func clickOnEmptyGridOnlyDismisses() {
+    @Test func clickOnEmptyGridDismissesAndPlacesTheCursor() {
         let m = model()
         let e = m.layout.timed[1].first { $0.event.title == "Standup" }!.event
         m.select(eventID: e.id)
         let g = m.gridGeometry, count = m.layout.timedCount
         let p = CGPoint(x: 6.5 * g.dayWidth, y: g.yPos(3 * 60))
         m.gridMouseDown(p); m.gridMouseUp(p)
-        #expect(m.selectedEventID == nil && m.selectedSlot == nil && m.layout.timedCount == count)
+        #expect(m.selectedEventID == nil && m.gridCursor == GridCursor(day: m.visibleDays[6], start: 180) && m.layout.timedCount == count)
     }
 
     @Test func doubleClickCreatesAtTheHalfHourWithTheDefaultLength() {
@@ -92,6 +93,23 @@ struct GridTests {
         // A third quick click belongs to the same gesture and keeps the draft.
         m.gridMouseDown(p); m.gridMouseUp(p)
         #expect(m.draftEventID == e.id)
+    }
+
+    /// Without macOS counting the clicks: two within 0.42 s are a double-click, and one within half a second after still belongs to it.
+    @Test func theTimeBetweenClicksDecides() {
+        let m = model(), g = m.gridGeometry
+        let p = CGPoint(x: 5.5 * g.dayWidth, y: g.yPos(10 * 60 + 20)), beside = CGPoint(x: p.x, y: g.yPos(3 * 60))
+        var now = 100.0
+        m.uptime = { now }
+        func click(_ p: CGPoint, after s: Double) { now += s; m.gridMouseDown(p); m.gridMouseUp(p) }
+        click(p, after: 1); click(p, after: 0.5)
+        #expect(m.draftEventID == nil, "two slow clicks")
+        click(p, after: 0.4)
+        #expect(m.draftEventID != nil)
+        click(beside, after: 0.4)
+        #expect(m.draftEventID != nil, "a third quick click")
+        click(beside, after: 0.2)
+        #expect(m.draftEventID == nil, "a later click closes the empty event")
     }
 
     @Test func upwardDragCreates() {
@@ -113,7 +131,7 @@ struct GridTests {
         m.gridMouseDown(CGPoint(x: x, y: g.yPos(14 * 60 + 15)))
         m.gridMouseDragged(CGPoint(x: x, y: g.yPos(16 * 60 + 15)))
         #expect(m.dragPreview != nil)
-        #expect(m.handle(.escape))
+        #expect(m.press(.escape))
         m.gridMouseUp(CGPoint(x: x, y: g.yPos(16 * 60 + 15)))
         #expect(m.dragPreview == nil && m.layout.timedCount == count)
     }
@@ -144,10 +162,10 @@ struct GridTests {
         let m = model()
         m.setMode(.week)
         let days = m.visibleDays
-        m.dragAllDay(anchor: 3, to: 3, begin: true)
+        m.dragAllDay(anchor: days[3], to: days[3], begin: true)
         let id = m.draftEventID
-        m.dragAllDay(anchor: 3, to: 5, begin: false)
-        m.dragAllDay(anchor: 3, to: 1, begin: false)   // back past the anchor: the range flips
+        m.dragAllDay(anchor: days[3], to: days[5], begin: false)
+        m.dragAllDay(anchor: days[3], to: days[1], begin: false)   // back past the anchor: the range flips
         let e = m.selectedEvent!
         #expect(e.isAllDay && m.draftEventID == id && e.id == id)
         #expect(e.start == m.math.startOfDay(days[1]) && e.end == m.math.addDays(m.math.startOfDay(days[3]), 1))

@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horion now</title>
+<!--
+  design/current: ONE mockup of the Horion app as it is now (compared with the app on 23 Dec 2026).
+  How to update it: design/current/README.md. Colours: InkRGB and EventPalette (Theme.swift). Icons: PanelIcon.swift.
+  Scenes by hash: #week, #event, … (the list SCENES at the end), add &theme=paper for Light. scripts/render-mockup.swift renders a
+  scene: it hides #picker and reads the 1440 x 928 .desk (a 28 pt menu bar on top of the 1440 x 900 window).
+  All names, addresses and places are made up. Every address uses a reserved example domain.
+-->
+<style>
+@font-face { font-family: Geist; src: url("../../Sources/Horion/Resources/Fonts/Geist%5Bwght%5D.ttf") format("truetype"); font-weight: 100 900; }
+
+/* InkRGB.dark and InkRGB.light */
+.desk {
+  --window:#141416; --sheet:#1C1C1E; --raised:#262629; --group:#1F1F22;
+  --fg:#EDEDED; --fg2:#B8B8B8; --fg3:#9A9A9A; --fg4:#5C5C60;
+  --hover:#262629; --hoverWindow:#232326; --hoverRaised:#313135; --selected:#2D2D31; --thumb:#434348;
+  --hair:#2A2A2D; --hairStrong:#3A3A3E; --chip:#3A3A3E; --live:#FF6B5F; --onLive:#141416; --focus:#6E9BF5;
+  --ok:#6CC58A; --warn:#E5B44A; --danger:#FF7B72; --today:#242426;
+  --button:#2A2A2D; --buttonRaised:#37373B; --switchOff:#55555A; --edge:transparent;
+  --keyTop:#FFFFFF; --keyBottom:#F0F0F0; --keyEdge:#CDCDCD; --onKey:#1C1C1E; --keyCap:rgba(28,28,30,.1);
+  --scrim:rgba(0,0,0,.45); --shadow:0 12px 24px rgba(0,0,0,.4);
+  --wall:linear-gradient(160deg,#1d2440 0%,#2b2347 45%,#3d2236 100%);
+}
+.desk.paper {
+  --window:#F2F2F3; --sheet:#FFFFFF; --raised:#FFFFFF; --group:#F7F7F8;
+  --fg:#1A1A1A; --fg2:#555555; --fg3:#666666; --fg4:#B4B4B7;
+  --hover:#F0F0F1; --hoverWindow:#EAEAEC; --hoverRaised:#F0F0F1; --selected:#E6E6E8; --thumb:#FFFFFF;
+  --hair:#EBEBEC; --hairStrong:#D4D4D6; --chip:#D4D4D6; --live:#C9372C; --onLive:#FFFFFF; --focus:#2F6BDC;
+  --ok:#2F7A4B; --warn:#8A5A00; --danger:#B4382D; --today:#F6F6F6;
+  --button:#FFFFFF; --buttonRaised:#FFFFFF; --switchOff:#C4C4C8; --edge:#D4D4D6;
+  --keyTop:#363636; --keyBottom:#2A2A2A; --keyEdge:#0F0F0F; --onKey:#FFFFFF; --keyCap:rgba(255,255,255,.1);
+  --scrim:rgba(0,0,0,.22); --shadow:0 12px 24px rgba(0,0,0,.12);
+  --wall:linear-gradient(160deg,#c9d3ee 0%,#d9cfe8 45%,#ecd3dc 100%);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #2a2a2e; color: #e8e8ea; font: 13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; overflow: hidden; }
+
+/* The rail on the left: scenes and notes. Not part of the app. */
+#picker { position: fixed; left: 0; top: 0; bottom: 0; width: 248px; padding: 18px 16px; background: #1b1b1e; border-right: 1px solid #333; overflow: auto; }
+#picker h1 { font-size: 14px; margin: 0 0 4px; }
+#picker p { color: #a9a9ad; font-size: 12px; margin: 0 0 12px; }
+#picker a { display: block; color: #e8e8ea; text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+#picker a.on { background: #34343a; }
+#picker .tg { display: flex; gap: 6px; margin: 12px 0; }
+#picker .tg a { flex: 1; text-align: center; border: 1px solid #3a3a40; }
+#frame { position: fixed; left: 248px; top: 0; width: 1440px; height: 928px; transform-origin: 0 0; overflow: hidden; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+
+/* The desk: macOS menu bar (28) and the window (1440 x 900). */
+.desk { position: relative; width: 1440px; height: 928px; font-family: Geist, system-ui, sans-serif; font-size: 12px; line-height: 18px; letter-spacing: -.048px; color: var(--fg); background: var(--wall); overflow: hidden; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+.mb { position: absolute; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: center; gap: 18px; padding: 0 14px; background: rgba(20,20,28,.55); color: #fff; font: 13px/1 -apple-system, system-ui, sans-serif; }
+.desk.paper .mb { background: rgba(255,255,255,.55); color: #111; }
+.sp { flex: 1; }
+.win { position: absolute; left: 0; top: 28px; width: 1440px; height: 900px; background: var(--window); overflow: hidden; }
+.abs { position: absolute; }
+.ic { display: block; flex: none; }
+.fg2 { color: var(--fg2); } .fg3 { color: var(--fg3); }
+.m5 { font-weight: 500; } .m6 { font-weight: 600; }
+.s { font-size: 11px; line-height: 14px; letter-spacing: .044px; font-feature-settings: "tnum"; }
+.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.r { display: flex; align-items: center; gap: 8px; }
+
+/* The sheet and its header */
+.sheet { position: absolute; left: 6px; top: 6px; width: 1128px; height: 888px; border-radius: 10px; background: var(--sheet); overflow: hidden; isolation: isolate; box-shadow: 0 0 0 .5px var(--edge); }
+.tl { position: absolute; top: 17px; width: 14px; height: 14px; border-radius: 50%; }
+.title { position: absolute; left: 90px; top: 14px; font-size: 15px; line-height: 21px; font-weight: 600; letter-spacing: -.15px; }
+.title span { font-weight: 400; color: var(--fg2); }
+.head { position: absolute; right: 10px; top: 0; height: 48px; display: flex; align-items: center; gap: 8px; }
+.seg { display: flex; padding: 2px; border-radius: 8px; background: var(--selected); }
+.seg div { height: 24px; line-height: 24px; padding: 0 10px; border-radius: 6px; color: var(--fg2); }
+.seg .on { background: var(--thumb); color: var(--fg); font-weight: 500; box-shadow: 0 .5px 1px rgba(0,0,0,.12); }
+.period { display: flex; gap: 2px; padding: 2px; height: 28px; border-radius: 8px; background: var(--button); box-shadow: 0 0 0 .5px var(--edge); color: var(--fg2); }
+.period > * { height: 24px; display: grid; place-items: center; }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; color: var(--fg2); flex: none; }
+.ib.sm { width: 22px; height: 22px; }
+
+/* Week */
+.dayh { position: absolute; top: 48px; height: 36px; line-height: 36px; font-weight: 500; color: var(--fg2); display: flex; gap: 6px; align-items: center; }
+.dayh b { font-weight: 500; color: var(--fg); }
+.tn { background: var(--fg); color: var(--sheet); font-weight: 600; border-radius: 6px; min-width: 20px; height: 18px; line-height: 18px; padding: 0 5px; text-align: center; }
+.chip { position: absolute; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 6px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gridwrap { position: absolute; left: 0; right: 0; top: 163px; bottom: 0; overflow: hidden; }
+.hl { position: absolute; left: 0; width: 44px; text-align: right; color: var(--fg2); }
+.line { position: absolute; height: 1px; background: var(--hair); }
+.pill { position: absolute; right: calc(100% - 48px); height: 16px; line-height: 16px; padding: 0 5px; border-radius: 4px; background: var(--live); color: var(--onLive); font-size: 11px; font-weight: 600; font-feature-settings: "tnum"; }
+.ev { position: absolute; border-radius: 6px; overflow: hidden; }
+.ev.over { box-shadow: 0 0 0 1.5px var(--sheet); }
+.ev, .chip { letter-spacing: -.12px; }   /* WebKit sets Geist a little wider than CoreText */
+.ev .bx { position: absolute; left: 0; top: 0; overflow: hidden; }
+.ev .t { font-weight: 500; line-height: 15.5px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ev .one { display: flex; gap: 5px; white-space: nowrap; line-height: 15.5px; }
+.ev .one b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+
+/* Month */
+.mrow { position: absolute; height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 7px; white-space: nowrap; }
+.mrow .dot { width: 6px; height: 6px; }
+
+/* The column */
+.col { position: absolute; left: 1140px; top: 0; width: 300px; height: 900px; }
+.field { height: 32px; border-radius: 8px; background: var(--raised); box-shadow: 0 0 0 .5px var(--edge); display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--fg3); }
+.lab { height: 24px; line-height: 24px; padding: 0 16px; font-weight: 500; color: var(--fg2); display: flex; gap: 8px; }
+.card { margin: 0 8px; padding: 12px; border-radius: 8px; background: var(--raised); box-shadow: 0 0 0 .5px var(--edge); }
+.row { height: 28px; margin: 0 8px; padding: 0 8px; border-radius: 8px; display: flex; align-items: center; gap: 8px; }
+.row .tm { width: 36px; color: var(--fg2); }
+.sec { margin-top: 12px; }
+.mini { position: absolute; left: 8px; bottom: 40px; width: 284px; }
+.mini .g { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.mini .g > div { height: 24px; margin-top: 2px; line-height: 24px; }
+.mini .band { background: var(--selected); } .mini .band.a { border-radius: 6px 0 0 6px; } .mini .band.z { border-radius: 0 6px 6px 0; }
+.mini .td { display: block; width: 28px; margin: 0 auto; border-radius: 6px; background: var(--fg); color: var(--sheet); font-weight: 600; }
+
+/* Event panel: icons 16 in, text 44 in, all ends 16 before the edge */
+.panel { position: absolute; left: 0; right: 0; top: 62px; padding: 0 16px; }
+.pr { display: flex; gap: 12px; min-height: 28px; padding: 4px 0; margin-bottom: 4px; }
+.pr > .k { width: 16px; height: 20px; display: grid; place-items: center; color: var(--fg3); flex: none; }
+.pr > .v { flex: 1; min-width: 0; line-height: 20px; }
+.end { display: flex; gap: 2px; margin-right: -4px; height: 20px; align-items: center; }
+.pt { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.15px; }
+
+/* Controls */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 8px; font-weight: 500; white-space: nowrap; background: var(--buttonRaised); box-shadow: 0 0 0 .5px var(--edge); }
+.btn.wide { display: flex; height: 32px; }
+.btn.pri { background: linear-gradient(var(--keyTop), var(--keyBottom)); color: var(--onKey); font-weight: 600; box-shadow: inset 0 0 0 1px var(--keyEdge), 0 1px 1px rgba(0,0,0,.1); }
+.desk:not(.paper) .btn.pri { box-shadow: inset 0 -1px 0 var(--keyEdge), 0 1px 1px rgba(0,0,0,.1); }
+.btn.del { background: #C9372C; color: #fff; font-weight: 600; box-shadow: none; }
+.btn.gho { background: none; box-shadow: none; color: var(--fg2); }
+.cap { min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 4px; background: var(--selected); color: var(--fg3); font-size: 11px; font-weight: 400; text-align: center; letter-spacing: 0; flex: none; }
+.pri .cap { background: var(--keyCap); color: inherit; }
+.sw { width: 26px; height: 16px; border-radius: 8px; background: var(--switchOff); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.sw.on { background: var(--fg); } .sw.on::after { left: 12px; background: var(--sheet); }
+
+/* What floats: menus, dialogs, toast, notifications */
+.fl { position: absolute; background: var(--raised); border-radius: 12px; box-shadow: 0 0 0 .5px var(--hairStrong), var(--shadow); }
+.menu { padding: 4px; }
+.mi { min-height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 8px; white-space: nowrap; }
+.mi.on { background: var(--hoverRaised); }
+.mh { height: 28px; line-height: 28px; padding: 0 8px; font-weight: 500; color: var(--fg2); }
+.ms { height: 1px; background: var(--hair); margin: 4px; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.dialog { padding: 16px 24px 24px; }
+.dt { font-size: 15px; line-height: 28px; font-weight: 600; letter-spacing: -.15px; }
+.btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.gl { padding: 0 12px; margin: 16px 0 8px; font-weight: 500; color: var(--fg2); }
+.grp { background: var(--group); border-radius: 8px; padding: 4px 0; }
+.sr { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 4px 12px; }
+.sr.c { min-height: 34px; }
+.sr .n { flex: 1; line-height: 16px; } .sr .n .s { display: block; color: var(--fg3); margin-top: 2px; }
+</style>
+</head>
+<body>
+<div id="picker">
+  <h1>Horion: the app now</h1>
+  <p>One mockup of the app as it is now. Compared with the app's own pictures on 23 Dec 2026. Start every design round here.</p>
+  <div id="scenes"></div>
+  <div class="tg"><a href="#" data-theme="dark">Dark</a><a href="#" data-theme="paper">Light</a></div>
+  <p>Static: nothing here is clickable. The demo week is the app's <code>--demo</code> week (Sun 4 Oct 2026, 15:10).</p>
+</div>
+<div id="frame"><div class="desk" id="desk"></div></div>
+
+<script>
+'use strict';
+// ================================================================ the demo week (the app's DemoDataV4)
+// FixtureV4Tests counts the rows of RAW and RAW_AD: keep their format.
+const CALS0 = {
+  personal: { name: 'Personal', hex: '#5B8DEF', acct: 'g1' },
+  family: { name: 'Family', hex: '#F2884B', acct: 'g1' },
+  tasks: { name: 'Tasks', hex: '#B9B9B9', acct: 'g1', task: true },
+  club: { name: 'Running club', hex: '#F2C94C', acct: 'g1' },
+  work: { name: 'Work', hex: '#5DADE2', acct: 'g2' },
+  side: { name: 'Side project', hex: '#E9B949', acct: 'g3' },
+};
+// invented person; every address uses a reserved example domain
+const ACCTS0 = [
+  { id: 'g1', email: 'sam.rivera@example.com', kind: 'Google' },
+  { id: 'g2', email: 'sam@northwind.example', kind: 'Google Workspace' },
+  { id: 'g3', email: 'sam@sideproject.example', kind: 'Google' },
+];
+const GREEN = '#5FB97E';
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DN = [28, 29, 30, 1, 2, 3, 4];
+const TODAY = 6, NOW = 15 * 60 + 10, H = 46;
+const m = t => { const [h, mi] = t.split(':').map(Number); return h * 60 + mi; };
+const fmt = x => `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+const dur = x => x >= 60 ? `${Math.floor(x / 60)} h${x % 60 ? ` ${x % 60} min` : ''}` : `${x} min`;
+const PEOPLE = {
+  me: { name: 'Sam Rivera', email: 'sam.rivera@example.com' },
+  icloud: { email: 'sam@example.net' },
+  mara: { name: 'Mara Hoffmann', email: 'mara.hoffmann@example.com' },
+  jonas: { name: 'Jonas Weber', email: 'jonas.weber@example.org' },
+  theo: { name: 'Theo Park', email: 'theo.park@example.com' },
+  lea: { name: 'Lea Brandt', email: 'lea.brandt@example.org' },
+  dion: { email: 'dion.k@example.com' },
+  ines: { name: 'Ines Duarte', email: 'ines.d@example.com' },
+  tom: { email: 'tom.richter@example.net' },
+  sven: { name: 'Sven Krüger', email: 'sven@client.example' },
+  nina: { name: 'Nina Hale', email: 'nina.hale@example.com' },
+  nils: { email: 'n.bauer@club.example' },
+  ida: { email: 'ida.sommer@example.org' },
+};
+const RAW = [
+  ['a1', 0, '08:00', '09:45', 'Deep work', 'work'], ['a2', 0, '12:00', '13:40', 'Team lunch', 'work'], ['a3', 0, '14:00', '16:00', 'Design review', 'work'],
+  ['a4', 0, '14:10', '14:10', 'Call the landlord', 'tasks'], ['a5', 0, '21:30', '22:15', 'Evening walk', 'personal'],
+  ['b1', 1, '08:00', '09:45', 'Deep work', 'work'], ['b2', 1, '10:00', '10:30', 'Standup', 'work'], ['b3', 1, '12:00', '13:40', 'Team lunch', 'work'],
+  ['b4', 1, '14:35', '16:10', 'Research interviews', 'work'], ['b5', 1, '16:00', '16:00', '[P2] Fill in the insurance form', 'tasks'], ['b6', 1, '16:30', '18:30', 'Focus block', 'work'],
+  ['b7', 1, '18:15', '18:15', '[P1] Take vitamins', 'tasks'], ['b8', 1, '19:30', '20:30', 'Flat meeting', 'personal'], ['b9', 1, '19:40', '19:40', '📦 Pick up the parcel', 'tasks'], ['b10', 1, '23:15', '23:45', 'Journal', 'personal'],
+  ['c1', 2, '09:00', '09:00', 'Wish Nina a happy birthday', 'tasks'], ['c2', 2, '12:00', '13:15', 'Reading', 'personal'], ['c3', 2, '14:00', '16:00', 'Lunch with Theo', 'personal'],
+  ['c4', 2, '14:10', '14:10', 'Call the landlord', 'tasks'], ['c5', 2, '18:15', '18:15', '[P1] Take vitamins', 'tasks'], ['c6', 2, '21:30', '22:15', 'Evening walk', 'personal'],
+  ['d1', 3, '08:00', '09:30', 'Deep work', 'work'], ['d2', 3, '11:00', '12:00', 'Club committee', 'club'], ['d3', 3, '13:00', '14:00', 'Lunch', 'family'],
+  ['d4', 3, '17:00', '18:00', 'Office hours', 'side'], ['d5', 3, '17:30', '18:30', 'Client call', 'work'], ['d6', 3, '21:30', '22:15', 'Evening walk', 'personal'],
+  ['e1', 4, '08:00', '09:45', 'Deep work', 'work'], ['e2', 4, '10:00', '11:30', 'Usability test', 'work'], ['e3', 4, '15:00', '16:30', 'Pitch rehearsal', 'side'], ['e4', 4, '19:00', '22:00', 'Cinema', 'family'],
+  ['f1', 5, '11:00', '12:30', 'Brunch', 'family'], ['f2', 5, '15:00', '17:00', 'Prepare the talk', 'personal'], ['f3', 5, '20:00', '23:00', 'Nina\'s birthday party', 'family'],
+  ['g1', 6, '09:45', '11:30', 'Long run', 'club'], ['g2', 6, '09:40', '09:40', '[P1] Reply to Ines', 'tasks'], ['g3', 6, '14:45', '15:45', 'Test', 'personal'],
+  ['g4', 6, '17:00', '17:30', '[P0] Weekly review', 'tasks'], ['g5', 6, '18:15', '18:15', '[P1] Take vitamins', 'tasks'], ['wg', 6, '19:00', '20:00', 'Flat dinner', 'personal'],
+  ['w1', 2, '17:00', '18:30', 'Founder meetup', 'side'], ['w2', 2, '17:15', '18:45', 'Idea session', 'personal'], ['w3', 2, '18:00', '19:00', 'Flat cleaning', 'personal'],
+  ['w4', 2, '19:00', '20:00', 'Dinner break', 'personal'], ['w5', 2, '19:00', '20:00', 'Club board meeting', 'club'], ['w6', 2, '20:00', '21:30', 'Project sync', 'club'], ['w7', 2, '20:15', '20:45', 'Practice quiz', 'personal'],
+  ['w8', 0, '19:00', '20:30', 'Family dinner', 'family'], ['w9', 5, '13:00', '14:30', 'Flea market', 'family'],
+  ['g6', 6, '19:00', '19:00', 'Groceries', 'tasks'], ['g7', 6, '21:30', '22:15', 'Evening walk', 'personal'], ['g8', 6, '22:49', '22:49', 'Evening reading', 'tasks'], ['g9', 6, '23:10', '23:10', 'Bedtime', 'personal'],
+];
+const RAW_AD = [
+  [0, 1, '[P1] Send the invoices', 'tasks'], [2, 1, 'Quarterly check-in', 'personal'], [3, 1, '[P2] Study for the quiz', 'tasks'],
+  [4, 3, 'Trip (maybe)', 'personal'], [4, 3, 'Alex away', 'personal'], [4, 1, '[P2] File the tax form', 'tasks'], [4, 1, '[P3] Cancel the subscription', 'tasks'],
+  [5, 1, 'Nina\'s birthday', 'personal'], [5, 1, '[P1] Talk prep with Ines', 'tasks'], [5, 1, '[P2] Practise the pitch', 'tasks'], [5, 1, '[P3] Follow up on the contract', 'tasks'], [5, 1, '[P3] Book the dentist', 'tasks'],
+  [6, 1, '[P1] Check the claim', 'tasks'], [6, 1, '[P2] Call Kim', 'tasks'],
+];
+function seedEvents() {
+  const base = () => ({ color: null, allDay: false, span: 1, guests: [], call: null, location: '', notes: '', reminders: [10], repeat: null, organizer: true });
+  const evs = RAW.map(([id, d, s, e, t, cal]) => ({ ...base(), id, d, s: m(s), e: m(e), t, cal }));
+  RAW_AD.forEach(([d, span, t, cal], i) => evs.push({ ...base(), id: 'ad' + i, d, span, s: 0, e: 0, t, cal, allDay: true, reminders: [] }));
+  const g = id => evs.find(e => e.id === id);
+  Object.assign(g('wg'), { color: GREEN, repeat: 'Every week on Sun', guests: [{ id: 'me', resp: 'yes', org: true }, { id: 'mara', resp: 'yes' }, { id: 'jonas', resp: 'maybe' }, { id: 'dion', resp: 'no' }, { id: 'icloud', resp: 'none' }],
+    call: { kind: 'meet', code: 'cmv-hjhb-qgb' }, location: 'Kitchen, 12 Harbour Street', notes: 'Everyone brings something to eat.\nPlan the cleaning rota for October.' });
+  Object.assign(g('d4'), { organizer: false, repeat: 'Every week on Thu', guests: [{ id: 'jonas', resp: 'yes', org: true }, { id: 'me', resp: 'yes' }, { id: 'mara', resp: 'none' }, { id: 'theo', resp: 'no' }], call: { kind: 'meet', code: 'qpe-tnwa-kdz' }, notes: 'Put your questions in the doc first.' });
+  Object.assign(g('d5'), { guests: [{ id: 'me', resp: 'yes', org: true }, { id: 'sven', resp: 'yes' }], call: { kind: 'zoom', url: 'zoom.us/j/88123456789' } });
+  Object.assign(g('c3'), { guests: [{ id: 'me', resp: 'yes', org: true }, { id: 'theo', resp: 'yes' }], location: 'Market Hall, 42 Station Road' });
+  Object.assign(g('g1'), { color: GREEN, repeat: 'Every week on Sun', location: 'Riverside Park, River Road' });
+  const inv = (id, org, resp, more = []) => Object.assign(g(id), { organizer: false, guests: [{ id: org, resp: 'yes', org: true }, { id: 'me', resp }, ...more] });
+  inv('w2', 'lea', 'maybe', [{ id: 'dion', resp: 'yes' }]); inv('w3', 'mara', 'no', [{ id: 'jonas', resp: 'yes' }]); inv('w5', 'nils', 'none', [{ id: 'ida', resp: 'yes' }, { id: 'tom', resp: 'none' }]);
+  inv('w8', 'nina', 'none'); inv('w9', 'mara', 'maybe', [{ id: 'lea', resp: 'maybe' }]); inv('w1', 'ines', 'yes', [{ id: 'sven', resp: 'yes' }]);
+  Object.assign(g('w5'), { call: { kind: 'meet', code: 'oet-mzpa-wdr' }, location: 'St. Mary\'s Hall, 8 Church Square', repeat: 'Every week on Wed' });
+  Object.assign(g('e3'), { guests: [{ id: 'me', resp: 'yes', org: true }, { id: 'ines', resp: 'yes' }, { id: 'lea', resp: 'none' }], call: { kind: 'meet', code: 'ksd-pqra-mzx' } });
+  return evs;
+}
+const EVS = seedEvents();
+
+// The weeks after it (DemoDataAround). HABITS: weekday, start, title, calendar, every n weeks, from week, green. SINGLE and ALLDAY: days after Mon 28 Sep.
+const HABITS = [[0, "08:00", "Deep work", "work", 1, 0], [0, "14:00", "Team planning", "work", 1, 0], [0, "19:00", "Family dinner", "family", 2, 0], [1, "10:00", "Standup", "work", 1, 0], [1, "14:30", "Design review", "work", 2, 1], [1, "18:30", "Interval training", "club", 1, 0], [2, "09:00", "Focus block", "work", 1, 0], [2, "12:30", "Lunch with Theo", "personal", 3, 1], [2, "19:00", "Club board meeting", "club", 4, 2], [3, "10:00", "Standup", "work", 1, 0], [3, "17:00", "Office hours", "side", 1, 0], [4, "08:00", "Deep work", "work", 1, 0], [4, "15:00", "Demo and drinks", "work", 2, 0], [5, "11:00", "Brunch", "family", 3, 2], [5, "10:00", "Market", "personal", 2, 1], [6, "09:45", "Long run", "club", 1, 0, 1], [6, "19:00", "Flat dinner", "personal", 1, 0, 1]];
+const SINGLE = [[7, "11:00", "Client call", "work"], [8, "12:30", "Lunch with Ines", "personal"], [9, "15:30", "Dentist", "personal"], [10, "19:30", "Concert", "family"], [11, "12:00", "Hiring call", "work"], [12, "15:00", "Repair the bike", "personal"], [14, "11:00", "Research interviews", "work"], [15, "20:00", "Book club", "personal"], [16, "14:00", "Contract review", "side"], [17, "19:00", "Cook with Mara", "personal"], [21, "16:30", "Parents' evening", "family"], [22, "12:00", "Lunch with Sven", "work"], [23, "15:00", "Pitch rehearsal", "side"], [24, "20:00", "Theatre", "family"], [25, "11:00", "Release check", "work"], [28, "11:00", "Client call", "work"], [29, "20:00", "Quiz night", "personal"], [30, "15:00", "Eye test", "personal"], [31, "12:00", "Team lunch", "work"], [32, "18:00", "Pumpkin carving", "family"], [36, "13:00", "Usability test", "work"], [37, "18:00", "Pottery class", "personal"], [39, "19:30", "Dinner at Nina's", "family"]];
+const ALLDAY = [[8, 1, "Pay the insurance", "tasks"], [11, 3, "Theo in town", "personal"], [15, 1, "Jonas's birthday", "personal"], [18, 3, "Trip to Hamburg", "family"], [22, 2, "Team offsite", "work"], [26, 1, "Half marathon", "club"], [28, 1, "Send the invoices", "tasks"], [33, 1, "Mara's birthday", "personal"], [37, 2, "Design conference", "work"]];
+
+// ================================================================ event colours: EventPalette and ColorMath (Theme.swift)
+const lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+const gam = v => { v = Math.max(0, Math.min(1, v)); return v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055; };
+function oklch(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), k = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), q = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * k + .4505937099 * q, B = .0259040371 * l + .7827717662 * k - .808675766 * q;
+  return [Math.hypot(A, B), Math.atan2(B, A)];
+}
+function fromOklch(L, C, H) {
+  const at = c => { const A = c * Math.cos(H), B = c * Math.sin(H);
+    const l = (L + .3963377774 * A + .2158037573 * B) ** 3, k = (L - .1055613458 * A - .0638541728 * B) ** 3, q = (L - .0894841775 * A - 1.291485548 * B) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * k + .2309699292 * q, -1.2684380046 * l + 2.6097574011 * k - .3413193965 * q, -.0041960863 * l - .7034186147 * k + 1.707614701 * q]; };
+  let c = C, v = at(c);
+  while (c > 0 && v.some(x => x < -1e-4 || x > 1.0001)) { c -= .002; v = at(c); }
+  return '#' + v.map(x => Math.round(gam(x) * 255).toString(16).padStart(2, '0')).join('');
+}
+let THEME = 'dark';
+const cache = {};
+function pal(hex) {
+  const dark = THEME === 'dark', key = hex + THEME;
+  if (cache[key]) return cache[key];
+  const [c0, h] = oklch(hex), k = c0 < .03 ? .12 : 1, at = (l, c) => fromOklch(l, c * k, h);
+  return cache[key] = dark
+    ? { fill: at(.38, .085), hatch: at(.44, .095), title: '#F2F2F2', time: '#D2D2D2', solid: at(.74, .13), mark: at(.74, .13), onSolid: '#111111', past: at(.31, .045), pastTitle: '#C2C2C2', pastTime: '#A6A6A6', edge: at(.38, .085) }
+    : { fill: at(.925, .05), hatch: at(.88, .07), title: '#1A1A1A', time: '#4A4A4A', solid: at(.50, .15), mark: at(.60, .16), onSolid: '#FFFFFF', past: at(.955, .014), pastTitle: '#505050', pastTime: '#666666', edge: at(.80, .06) };
+}
+const hexOf = e => e.color || CALS0[e.cal].hex, mark = e => pal(hexOf(e)).mark;
+const dot = c => `<span class="dot" style="background:${c}"></span>`;
+const myResp = e => { if (e.organizer) return 'yes'; const me = e.guests.find(g => g.id === 'me'); return me ? me.resp : 'yes'; };
+const isPast = e => e.d < TODAY && (!e.allDay || e.d + e.span - 1 < TODAY) || (e.d === TODAY && !e.allDay && Math.max(e.e, e.s + 15) <= NOW);
+/** Background, title and time colour of a block in its state (EventStyle.colors). */
+function look(e, sel) {
+  const p = pal(hexOf(e)), past = isPast(e), r = myResp(e);
+  if (sel) return { css: `background:${p.solid}`, t: p.onSolid, m: p.onSolid };
+  if (r === 'none') return { css: `background:var(--sheet);box-shadow:inset 0 0 0 1px ${past ? p.edge : p.solid}`, t: past ? p.pastTitle : 'var(--fg)', m: past ? p.pastTime : 'var(--fg2)' };
+  if (r === 'no') return { css: `background:var(--sheet);box-shadow:inset 0 0 0 1px ${p.edge}`, t: 'var(--fg3)', m: 'var(--fg3)', strike: true };
+  if (past) return { css: `background:${p.past}`, t: p.pastTitle, m: p.pastTime };
+  return { css: r === 'maybe' ? `background:repeating-linear-gradient(135deg,${p.hatch} 0 5px,${p.fill} 5px 10px)` : `background:${p.fill}`, t: p.title, m: p.time };
+}
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// ================================================================ overlap layout (OverlapV11, the rule of mockup-v18)
+const TITLE = 22, STEP = 12, GAPR = 4, BAR = 4, SHORT = 22;
+function layoutDay(evs, W) {
+  const MINW = Math.min(56, W / 2), TW = Math.min(60, W / 2 - GAPR);   // OverlapV11.minWidth(W), titleWidth(W)
+  const items = evs.map(e => ({ e, s: e.s, en: e.e - e.s <= 15 ? e.s + SHORT : Math.max(e.e, e.s + 15) }))
+    .sort((a, b) => a.s - b.s || (b.en - b.s) - (a.en - a.s));
+  const clusters = []; let end = -1;
+  for (const x of items) { if (!clusters.length || x.s >= end) { clusters.push([]); end = -1; } clusters[clusters.length - 1].push(x); end = Math.max(end, x.en); }
+  const out = [];
+  for (const c of clusters) {
+    const key = new Map(); let t0 = -1e9;
+    [...c].sort((a, b) => a.s - b.s).forEach(x => { if (x.s - t0 >= TITLE) t0 = x.s; key.set(x, t0); });
+    c.sort((a, b) => key.get(a) - key.get(b) || (b.en - b.s) - (a.en - a.s) || a.s - b.s);
+    const done = [], len = x => x.en - x.s;
+    const meets = (p, q) => p.en > q.s && p.s < q.en;
+    const clashes = (p, q) => meets(p, q) && Math.abs(p.s - q.s) < TITLE;
+    const box = o => [o.a, o.a + Math.min(o.b - o.a - GAPR, TW) + GAPR];
+    const free = (lo, hi, obs) => { let iv = [[lo, hi]];
+      for (const [p, q] of obs) iv = iv.flatMap(([u, v]) => q <= u || p >= v ? [[u, v]] : [[u, p], [q, v]].filter(([s, e]) => e - s > 0));
+      return iv; };
+    for (const x of c) {
+      const under = done.filter(o => meets(o, x));
+      const host = [...under].reverse().find(o => o.s <= x.s && !clashes(o, x));
+      const ha = host ? host.a : 0, hb = host ? host.b : W;
+      const step = host ? Math.max(BAR, Math.min(STEP, hb - ha - MINW)) : 0;
+      const a = ha + step, b = hb;
+      const near = under.filter(o => clashes(o, x) && o.a < b && o.b > a);
+      const put = (p, q) => { x.a = p; x.b = q; x.grp = { m: [x], host: !!host }; done.push(x); };
+      if (!near.length) { put(a, b); continue; }
+      const spot = () => free(a, b, near.map(box)).filter(([u, v]) => v - u >= MINW - 1e-6).pop();
+      const take = f => put(Math.max(f[0], f[1] - Math.max(MINW, (hb - ha) / 2)), f[1]);
+      const peers = near.filter(o => 2 * len(x) > len(o));
+      let f = !peers.length && spot();
+      if (f) { take(f); continue; }
+      let ok = false;
+      for (const w of (peers.length ? [peers, near] : [near])) {
+        const g = [...new Set([...w.flatMap(o => o.grp.m.filter(mm => meets(mm, x))), x])], prev = g.filter(o => o !== x);
+        const lo0 = Math.min(...prev.map(o => o.a)), hi = Math.max(...prev.map(o => o.b));
+        const obs = done.filter(o => !g.includes(o) && g.some(mm => clashes(o, mm))).map(o =>
+          g.some(mm => mm !== x && done.indexOf(o) > done.indexOf(mm) && clashes(o, mm)) ? [o.a, o.b] : box(o));
+        const hosted = !!host || prev.some(o => o.grp.host);
+        const fr = free(hosted ? BAR : 0, hi, obs).find(([u, v]) => u <= lo0 + 1e-6 && v >= hi - 1e-6);
+        const lo = fr ? Math.max(fr[0], Math.min(lo0, hi - MINW * g.length)) : lo0;
+        if ((hi - lo) / g.length < MINW - 1e-6) continue;
+        g.sort((p, q) => len(q) - len(p) || p.s - q.s);
+        const grp = { m: g, host: hosted }, wd = (hi - lo) / g.length;
+        g.forEach((o, k) => { o.a = lo + k * wd; o.b = lo + (k + 1) * wd; o.grp = grp; });
+        done.push(x); ok = true; break;
+      }
+      if (ok) continue;
+      if ((f = spot())) { take(f); continue; }
+      const o = [...near].sort((p, q) => p.s - q.s || len(p) - len(q))[0];
+      put(o.a + (o.s < x.s ? 0 : STEP), o.b);
+    }
+    c.forEach((x, k) => { x.cut = k > 0; out.push(x); });
+  }
+  return out;
+}
+
+// ================================================================ icons (PanelIcon: 16 units, 1.4 stroke) and logos
+const P = {
+  clock: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.4"/>',
+  repeats: '<path d="M2.6 7.4a5.4 5.4 0 0 1 9.6-2.6M13.4 8.6a5.4 5.4 0 0 1-9.6 2.6M12.4 2v3h-3M3.6 14v-3h3"/>',
+  pin: '<path d="M8 14s4.4-3.9 4.4-7.4a4.4 4.4 0 0 0-8.8 0C3.6 10.1 8 14 8 14z"/><circle cx="8" cy="6.6" r="1.5"/>',
+  users: '<circle cx="6" cy="5.6" r="2.4"/><path d="M1.8 13c.3-2.3 2-3.6 4.2-3.6s3.9 1.3 4.2 3.6M10.6 3.4a2.4 2.4 0 0 1 0 4.4M12.2 9.8c1.2.5 1.9 1.6 2.1 3.2"/>',
+  video: '<rect x="1.6" y="4" width="9" height="8" rx="1.8"/><path d="m10.6 7 3.8-2v6l-3.8-2"/>',
+  help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.2a1.9 1.9 0 0 1 3.7.5c0 1.3-1.9 1.6-1.9 2.9M8 11.6h.01"/>',
+  calendar: '<rect x="2" y="3" width="12" height="11" rx="2.2"/><path d="M2 6.6h12M5.2 1.8v2.4M10.8 1.8v2.4"/>',
+  notes: '<path d="M2.6 4h10.8M2.6 8h10.8M2.6 12h6.4"/>',
+  trash: '<path d="M2.8 4.4h10.4M6.4 4.4V3a.8.8 0 0 1 .8-.8h1.6a.8.8 0 0 1 .8.8v1.4M4.2 4.4l.6 8a1.2 1.2 0 0 0 1.2 1.1h4a1.2 1.2 0 0 0 1.2-1.1l.6-8"/>',
+  x: '<path d="m4 4 8 8M12 4l-8 8"/>',
+  plus: '<path d="M8 3.2v9.6M3.2 8h9.6"/>',
+  lock: '<rect x="3.4" y="7" width="9.2" height="6.6" rx="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7"/>',
+  down: '<path d="M4 6.2 8 10l4-3.8"/>',
+  bell: '<path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8ZM6.5 14a1.6 1.6 0 0 0 3 0"/>',
+  reply: '<circle cx="6.5" cy="5.3" r="2.6"/><path d="M1.8 13.6c.5-2.6 2.3-4.1 4.7-4.1 1 0 1.9.2 2.7.7"/><path d="M10.2 12.3l1.6 1.6 3-3.3"/>',
+  more: '<circle cx="3.5" cy="8" r="0.45"/><circle cx="8" cy="8" r="0.45"/><circle cx="12.5" cy="8" r="0.45"/>',
+  copy: '<rect x="5" y="5" width="8.5" height="8.5" rx="1.8"/><path d="M11 5V3.8A1.3 1.3 0 0 0 9.7 2.5H3.8a1.3 1.3 0 0 0-1.3 1.3v5.9A1.3 1.3 0 0 0 3.8 11H5"/>',
+  history: '<path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2 2.5v3h3M8 5v3.2l2 1.3"/>',
+  check: '<path d="m3.5 8.3 3 3 6-6.6"/>',
+  link: '<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2L8 3.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l1-1"/>',
+  contacts: '<rect x="3" y="1.8" width="10" height="12.4" rx="1.8"/><circle cx="8" cy="6.5" r="2"/><path d="M5 11.5c.5-1.5 1.6-2.3 3-2.3s2.5.8 3 2.3"/>',
+  google: '<path d="M13.6 8.2c0-.5 0-.9-.1-1.3H8v2.5h3.2a2.8 2.8 0 0 1-1.2 1.8v1.5h2c1-1 1.6-2.6 1.6-4.5Z"/><path d="M8 14c1.6 0 3-.5 4-1.4l-2-1.5c-.5.4-1.2.6-2 .6a3.5 3.5 0 0 1-3.3-2.4H2.7v1.6A6 6 0 0 0 8 14Z"/><path d="M4.7 9.3a3.6 3.6 0 0 1 0-2.6V5.1h-2a6 6 0 0 0 0 5.8Z"/><path d="M8 4.4c.9 0 1.7.3 2.3.9l1.7-1.7A6 6 0 0 0 2.7 5.1l2 1.6A3.5 3.5 0 0 1 8 4.4Z"/>',
+  globe: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 2 2.5 4 2.5 6S9.8 12 8 14c-1.8-2-2.5-4-2.5-6S6.2 4 8 2Z"/>',
+  left: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
+  right: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+  sideRight: '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/>',
+  moon: '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/>',
+  search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
+  undo: '<path d="M13 3v4a2 2 0 0 1-2 2H3.4M6 6.2 3.2 9 6 11.8"/>',
+  gear: '<circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.15 1.15M11.25 11.25l1.15 1.15M12.4 3.6l-1.15 1.15M4.75 11.25 3.6 12.4"/>',
+  keys: '<rect x="1.6" y="4" width="12.8" height="8" rx="2"/><path d="M4.4 6.8h.01M7 6.8h.01M9.6 6.8h.01M11.8 6.8h.01M5 9.4h6"/>',
+  warn: '<path d="M8 2.4 14.2 13.2H1.8ZM8 6.4v3.2M8 11.4h.01"/>',
+  open: '<path d="M6.6 3.4H4.4A1.4 1.4 0 0 0 3 4.8v6.8A1.4 1.4 0 0 0 4.4 13h6.8a1.4 1.4 0 0 0 1.4-1.4V9.4M9.4 3H13v3.6M13 3 7.8 8.2"/>',
+};
+const ic = (n, s = 14) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const ib = (n, small) => `<span class="ib${small ? ' sm' : ''}">${ic(n, small ? 14 : 16)}</span>`;
+const cap = k => `<span class="cap">${k}</span>`;
+const meetLogo = (s = 16) => `<svg class="ic" width="${s}" height="${s * 18 / 22}" viewBox="0 0 22 18"><path fill="#00832d" d="M12.4 9 14.5 11.4 17.4 13.2 17.9 9 17.4 4.9 14.6 6.5z"/><path fill="#0066da" d="M0 12.8v3.6C0 17.3.7 18 1.6 18h3.6l.7-2.6-.7-2.6-2.5-.7z"/><path fill="#e94235" d="M5.2 0 0 5.2l2.6.7 2.6-.7.8-2.4z"/><path fill="#2684fc" d="M5.2 5.2H0v7.6h5.2z"/><path fill="#00ac47" d="M20.9 2.2 17.4 4.9v8.3l3.5 2.7c.5.4 1.3 0 1.3-.7V2.9c0-.7-.8-1.1-1.3-.7zM12.4 9v3.8H5.2V18h10.6c.9 0 1.6-.7 1.6-1.6v-3.2z"/><path fill="#ffba00" d="M15.8 0H5.2v5.2h7.2V9l5-4.1V1.6C17.4.7 16.7 0 15.8 0z"/></svg>`;
+const zoomLogo = `<svg class="ic" width="16" height="16" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="#2D8CFF"/><path fill="#fff" d="M3.5 5.5h5.2c.7 0 1.3.6 1.3 1.3v3.7H4.8c-.7 0-1.3-.6-1.3-1.3zM10.5 7.2l2-1.5v4.6l-2-1.5z"/></svg>`;
+const googleLogo = `<svg class="ic" width="16" height="16" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>`;
+
+// ================================================================ geometry (Dim, GridGeometry), inside the sheet: 1128 x 888
+const GUT = 52, COLW = (1128 - GUT) / 7, INNER = COLW - 1 - Math.min(20, Math.max(10, (COLW - 1) * .1)), GRID_TOP = 163, SCROLL = 7.5 * H;
+const colX = d => GUT + d * COLW;
+
+// ================================================================ header
+function header(view) {
+  const segs = ['Day', 'Week', 'Month'].map(v => `<div class="${v.toLowerCase() === view ? 'on' : ''}">${v}</div>`).join('');
+  return `<div class="tl" style="left:14px;background:#ec6765"></div><div class="tl" style="left:37px;background:#f2ca44"></div><div class="tl" style="left:60px;background:#65c466"></div>
+    <div class="title">October <span>2026</span></div>
+    <div class="head"><div class="seg">${segs}</div>
+      <div class="period"><span style="width:22px">${ic('left')}</span><span class="m5" style="padding:0 8px">Today</span><span style="width:22px">${ic('right')}</span></div>
+      ${ib('sideRight')}</div>`;
+}
+
+// ================================================================ week
+const pen = document.createElement('canvas').getContext('2d');
+/** Lines a title takes in `w`, at most `most`. */
+function lines(t, w, most) {
+  pen.font = '500 12px Geist';
+  let n = 1, x = 0;
+  for (const word of t.split(' ')) { const k = pen.measureText(word).width - .048 * word.length; if (x && x + 3 + k > w) { n++; x = k; } else x += (x ? 3 : 0) + k; if (x > w && t.includes(' ')) n++; }
+  return Math.min(n, most);
+}
+function eventHTML(x, d, sel, all) {
+  const e = x.e, c = look(e, sel === e.id), top = 10 + x.s / 60 * H + 1, ht = Math.max((x.en - x.s) / 60 * H - 2, 16), w = x.b - x.a - 4;
+  // the part of the block its text may use (EventPainter.textRect): left of a block beside its title, above the first one over it
+  let tw = w, th = ht;
+  if (sel !== e.id) for (const o of all.slice(all.indexOf(x) + 1)) {
+    if (o.s >= x.en || o.en <= x.s || o.a >= x.b || o.b <= x.a) continue;
+    if (o.s - x.s < TITLE) { if (o.a > x.a) tw = Math.min(tw, o.a - x.a - 1); } else th = Math.min(th, (o.s - x.s) / 60 * H);
+  }
+  // BlockText.plan
+  const px = tw < 30 ? 2 : tw < 66 ? 5 : 8, one = th < 34 || tw < 44, short = e.e - e.s <= 15, st = c.strike ? 'text-decoration:line-through;' : '';
+  let body;
+  if (one) {
+    const mid = th < 23.5;
+    body = `<div class="one" style="padding:${mid ? (th - 15.5) / 2 : 4}px ${px}px 0;color:${c.t};${st}"><b>${esc(e.t)}</b>${tw >= 120 ? `<span class="s" style="line-height:15.5px;color:${c.m}">${fmt(e.s)}</span>` : ''}</div>`;
+  } else {
+    // a title that needs one more line than fits above the time gets it: the time goes
+    const fit = room => Math.max(1, Math.min(tw < 84 ? 3 : 2, Math.floor(room / 15.5))), most = fit(th - 4), need = lines(e.t, tw - 2 * px, most), timed = need <= fit(th - 18), n = timed ? fit(th - 18) : most;
+    body = `<div style="padding:4px ${px}px 0;${st}"><div class="t" style="-webkit-line-clamp:${n};color:${c.t}">${esc(e.t)}</div>${timed ? `<div class="s cut" style="color:${c.m}">${tw < 84 || short ? fmt(e.s) : `${fmt(e.s)}–${fmt(e.e)}`}</div>` : ''}</div>`;
+  }
+  return `<div class="ev ${x.cut && sel !== e.id ? 'over' : ''}" style="left:${colX(d) + 3 + x.a}px;top:${top}px;width:${w}px;height:${ht}px;${c.css}${x.cut && c.css.includes('inset') ? ',0 0 0 1.5px var(--sheet)' : ''}${sel === e.id ? ';z-index:2' : ''}"><div class="bx" style="width:${tw}px;height:${th}px">${body}</div></div>`;
+}
+function week(o = {}) {
+  let h = `<div class="sheet"><div class="abs" style="left:${colX(TODAY)}px;top:48px;width:${COLW}px;bottom:0;background:var(--today)"></div>${header('week')}`;
+  for (let d = 0; d < 7; d++) h += `<div class="dayh" style="left:${colX(d) + 11}px">${d === TODAY ? `<b>${WD[d]}</b><span class="tn">${DN[d]}</span>` : d === 3 ? `${WD[d]} <span><b class="m6">Oct</b> <b>1</b></span>` : `${WD[d]} <span>${DN[d]}</span>`}</div>`;
+  h += `<div class="abs s fg3" style="right:${1128 - 44}px;top:91px">all day</div><div class="abs" style="left:26px;top:110px;width:22px;height:22px;display:grid;place-items:center;color:var(--fg2)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.2 8 3.2l3 3M5 9.8l3 3 3-3"/></svg></div>`;
+  const rows = [new Array(7).fill(null), new Array(7).fill(null)], hidden = new Array(7).fill(0);
+  for (const e of EVS.filter(e => e.allDay).sort((a, b) => b.span - a.span || a.d - b.d)) {
+    const r = rows.findIndex(row => row.slice(e.d, e.d + e.span).every(x => !x));
+    if (r < 0) { for (let d = e.d; d < e.d + e.span; d++) hidden[d]++; continue; }
+    for (let d = e.d; d < e.d + e.span; d++) rows[r][d] = e;
+    const c = look(e);
+    h += `<div class="chip" style="left:${colX(e.d) + 3}px;top:${87 + r * 24}px;width:${(e.span - 1) * COLW + INNER - 4}px;${c.css};color:${c.t}">${esc(e.t)}</div>`;
+  }
+  hidden.forEach((n, d) => { if (n) h += `<div class="abs s fg3" style="left:${colX(d) + 11}px;top:139px">+${n} more</div>`; });
+  h += `<div class="gridwrap"><div class="abs" style="left:0;right:0;top:${-SCROLL}px;height:1124px">`;
+  for (let k = 1; k < 24; k++) h += `<div class="line" style="left:${GUT}px;right:0;top:${10 + k * H}px"></div>${Math.abs(k * 60 - NOW) > 20 ? `<div class="hl s" style="top:${3 + k * H}px">${String(k).padStart(2, '0')}:00</div>` : ''}`;
+  for (let d = 0; d < 7; d++) { const all = layoutDay(EVS.filter(e => e.d === d && !e.allDay), INNER); for (const x of all) h += eventHTML(x, d, o.sel, all); }
+  if (o.draft) h += `<div class="ev" style="left:${colX(o.draft.d) + 3}px;top:${11 + o.draft.s / 60 * H}px;width:${INNER - 4}px;height:44px;background:color-mix(in srgb,var(--fg) 9%,transparent);border:1.5px dashed var(--fg);padding:3px 6.5px"><div class="t m5">New event</div><div class="s fg2">${fmt(o.draft.s)}–${fmt(o.draft.s + 60)}</div></div>`;
+  const ny = 10 + NOW / 60 * H;
+  h += `<div class="abs" style="left:${colX(TODAY)}px;right:0;top:${ny - 1}px;height:2px;background:var(--live);z-index:3"></div><div class="abs" style="left:${colX(TODAY)}px;top:${ny - 4}px;width:8px;height:8px;border-radius:50%;background:var(--live);z-index:3"></div><div class="pill" style="top:${ny - 8}px">${fmt(NOW)}</div>`;
+  h += `</div></div><div class="abs" style="left:${Math.round(colX(3))}px;top:48px;bottom:0;width:1px;background:color-mix(in srgb,var(--fg3) 60%,transparent)"></div>`;
+  return h + (o.toast || '') + '</div>';
+}
+
+// ================================================================ month: six weeks, lines as high as fill the day (MonthLayout)
+function monthEvents() {
+  const evs = EVS.map(e => ({ ...e, day: e.d }));
+  const add = (day, s, t, cal, more = {}) => evs.push({ day, d: 9, s, e: s + 60, t, cal, color: null, allDay: false, span: 1, guests: [], organizer: true, ...more });
+  for (let w = 1; w < 6; w++) for (const [d, s, t, cal, every, from, green] of HABITS) if ((w - from) % every === 0) add(w * 7 + d, m(s), t, cal, { color: green ? GREEN : null });
+  for (const [d, s, t, cal] of SINGLE) add(d, m(s), t, cal);
+  for (const [d, n, t, cal] of ALLDAY) add(d, 0, t, cal, { allDay: true, span: n });
+  return evs;
+}
+function month() {
+  const CW = 1128 / 7, TOP = 84, RH = (888 - TOP) / 6, LINE = 20, FIT = Math.floor((RH - 32) / LINE), evs = monthEvents(), strong = 'color-mix(in srgb,var(--fg3) 60%,transparent)';
+  let h = `<div class="sheet">${header('month')}`;
+  WD.forEach((w, i) => { h += `<div class="abs m5 fg2" style="left:${i * CW + 11}px;top:57px">${w}</div>`; });
+  for (let r = 0; r < 6; r++) {
+    const y0 = TOP + r * RH;
+    h += `<div class="line" style="left:0;right:0;top:${y0}px"></div>`;
+    const used = Array.from({ length: 7 }, () => []), all = evs.filter(e => e.allDay && Math.floor(e.day / 7) === r).sort((a, b) => a.day - b.day || b.span - a.span);
+    const timed = Array.from({ length: 7 }, (_, c) => evs.filter(e => !e.allDay && e.day === r * 7 + c).sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s)));
+    for (const e of all) { let s = 0; const c = e.day % 7; while ([...Array(e.span).keys()].some(k => used[c + k].includes(s))) s++; e.lane = s; for (let k = 0; k < e.span; k++) used[c + k].push(s); }
+    const lanes = used.map(u => u.length ? Math.max(...u) + 1 : 0), room = lanes.map((n, c) => n + timed[c].length > FIT ? FIT - 1 : FIT), hidden = new Array(7).fill(0);
+    const at = s => y0 + 30 + s * LINE;
+    for (const e of all) {
+      const c = e.day % 7, days = [...Array(e.span).keys()];
+      if (e.lane >= Math.min(...days.map(k => room[c + k]))) { days.forEach(k => hidden[c + k]++); continue; }
+      const l = look(e);
+      h += `<div class="chip" style="left:${c * CW + 4}px;top:${at(e.lane)}px;width:${e.span * CW - 8}px;height:18px;line-height:18px;padding:0 7px;${l.css};color:${l.t}">${esc(e.t)}</div>`;
+    }
+    for (let c = 0; c < 7; c++) {
+      const i = r * 7 + c, n = i < 3 ? 28 + i : i - 2 <= 31 ? i - 2 : i - 33, first = n === 1, label = first ? (i === 3 ? 'October 1' : 'November 1') : n;
+      h += `<div class="abs ${first || i === 6 ? 'm6' : 'm5'}" style="left:${c * CW + 4}px;top:${y0 + 6}px;height:21px;line-height:21px;padding:0 7px;border-radius:6px;${i === 6 ? 'background:var(--fg);color:var(--sheet)' : i < 6 && !first ? 'color:var(--fg2)' : ''}">${label}</div>`;
+      let row = lanes[c];
+      for (const e of timed[c]) {
+        if (row >= room[c]) { hidden[c]++; continue; }
+        const past = isPast(e), dim = past || myResp(e) === 'no';
+        h += `<div class="mrow" style="left:${c * CW + 4}px;top:${at(row)}px;width:${CW - 8}px;height:18px"><span class="dot" style="background:${mark(e)};opacity:${past ? .5 : 1}"></span><span class="cut" style="flex:1;${dim ? 'color:var(--fg3)' : ''}">${esc(e.t)}</span><span class="s fg3">${fmt(e.s)}</span></div>`;
+        row++;
+      }
+      if (hidden[c]) h += `<div class="abs s fg3" style="left:${c * CW + 11}px;top:${at(room[c]) + 2}px">+${hidden[c]} more</div>`;
+      if (first) h += `<div class="abs" style="left:0;width:${c * CW + 1}px;top:${y0 + RH}px;height:1px;background:${strong};z-index:1"></div><div class="abs" style="left:${c * CW}px;right:0;top:${y0}px;height:1px;background:${strong}"></div><div class="abs" style="left:${Math.round(c * CW)}px;top:${y0}px;height:${RH}px;width:1px;background:${strong}"></div>`;
+    }
+  }
+  return h + '</div>';
+}
+
+// ================================================================ the column: agenda, search, small month
+const agendaRow = (tm, color, t, more = '', on = false, call = false) => `<div class="row" style="${on ? 'background:var(--selected)' : ''}"><span class="s tm">${tm}</span>${dot(color)}<span class="cut" style="flex:1">${t}</span>${call ? `<span class="fg3">${ic('video')}</span>` : ''}${more}</div>`;
+function agenda() {
+  const evs = EVS.filter(e => e.d === TODAY && !e.allDay && e.e > NOW || (e.d === TODAY && !e.allDay && e.s > NOW)).sort((a, b) => a.s - b.s || (a.e - a.s) - (b.e - b.s));
+  const now = evs.find(e => e.s <= NOW), next = evs.find(e => e.s > NOW), rest = evs.filter(e => e !== now && e !== next), row = e => agendaRow(fmt(e.s), mark(e), esc(e.t), '', false, !!e.call);
+  const work = pal(CALS0.work.hex).mark;
+  const ad = EVS.filter(e => e.allDay && e.d <= TODAY && e.d + e.span > TODAY && myResp(e) !== 'no').sort((a, b) => a.span - b.span || (a.t < b.t ? -1 : 1));
+  const top = ad.length ? agendaRow('all day', mark(ad[0]), esc(ad[0].t), ad.length > 1 ? `<span class="fg2 m5" style="padding:0 4px">+${ad.length - 1}</span>` : '') + '<div style="height:12px"></div>' : '';
+  return `<div style="padding-top:4px">${top}<div class="lab">Now</div><div class="card"><div style="display:flex;gap:8px"><span class="dot" style="background:${mark(now)};margin-top:5px"></span><div><div class="m5">${esc(now.t)}</div><div class="s fg2">${fmt(now.s)}–${fmt(now.e)} <span style="color:var(--live);margin-left:3px">${now.e - NOW} min left</span></div></div></div></div>
+    <div class="sec"><div class="lab">Next <span class="s fg3" style="line-height:24px">in ${dur(next.s - NOW)}</span></div>${row(next)}</div>
+    <div class="sec"><div class="lab">Later</div>${rest.map(row).join('')}</div>
+    <div class="sec"><div class="lab">Tomorrow</div>${agendaRow('08:00', work, 'Deep work')}${agendaRow('11:00', work, 'Client call')}${agendaRow('14:00', work, 'Team planning')}</div></div>`;
+}
+function results() {
+  const c = pal(CALS0.personal.hex).mark, t = 'Evening <b class="m6">walk</b>';
+  return `<div style="padding-top:4px">${['Mon 28 Sep', 'Wed 30 Sep', 'Thu 1 Oct', 'Today'].map((d, i) => `<div class="${i ? 'sec' : ''}"><div class="lab">${d}</div>${agendaRow('21:30', c, t, '', i === 3)}</div>`).join('')}</div>`;
+}
+function mini(view, open) {
+  let h = `<div class="mini"><div class="r" style="height:28px;gap:2px;padding-left:8px"><span style="flex:1"><b class="m5">October</b> <span class="fg3">2026</span></span>${ib('left', 1)}${ib('right', 1)}</div><div class="g s fg3" style="height:18px;line-height:18px">${[...'MTWTFSS'].map(c => `<span>${c}</span>`).join('')}</div><div class="g s">`;
+  for (let i = 0; i < 42; i++) {
+    const n = i < 3 ? 28 + i : i - 2 <= 31 ? i - 2 : i - 33, band = view !== 'month' && i < 7;
+    h += `<div class="${band ? `band${i === 0 ? ' a' : i === 6 ? ' z' : ''}` : ''} ${i < 3 || i > 33 ? (band ? '' : 'fg3') : ''}">${i === 6 ? `<span class="td">${n}</span>` : n}</div>`;
+  }
+  const colors = ['personal', 'family', 'tasks', 'club'].map((k, i) => `<span class="dot" style="width:12px;height:12px;border:1px solid var(--window);background:${pal(CALS0[k].hex).mark};margin-left:${i ? -5 : 0}px"></span>`).join('');
+  return h + `</div></div><div class="row abs" style="left:0;right:0;bottom:8px;${open ? 'background:var(--hoverWindow)' : ''}"><span class="r" style="gap:0">${colors}</span><span style="flex:1">Calendars</span><span class="fg3" style="transform:rotate(180deg)">${ic('down')}</span></div>`;
+}
+
+// ================================================================ the column: an open or a new event
+const pr = (k, v) => `<div class="pr"><span class="k">${k}</span><div class="v">${v}</div></div>`;
+const when = (e, s, en) => `<span style="display:inline-block;margin-right:14px">${WD[e.d]} ${DN[e.d]} ${e.d < 3 ? 'Sep' : 'Oct'}</span><span style="font-feature-settings:'tnum'"> ${fmt(s)} <span class="fg3" style="margin:0 5px">–</span> ${fmt(en)}</span><span class="s fg3" style="margin-left:16px">${dur(en - s)}</span>`;
+function panel(e, o = {}) {
+  const who = id => PEOPLE[id].name || PEOPLE[id].email, s = o.s ?? e.s, en = o.e ?? e.e;
+  let h = `<div class="panel"><div class="pr"><span class="k">${dot(mark(e))}</span><div class="v pt">${esc(e.t)}</div><div class="end" style="margin-right:-6px">${ib('more')}${ib('x')}</div></div>${pr(ic('clock', 16), when(e, s, en))}`;
+  if (e.call) h += pr(ic('video', 16), `<div class="r" style="height:20px"><span style="flex:1">meet.google.com/${e.call.code}</span><span class="end">${ib('x', 1)}${ib('copy', 1)}</span></div><div class="btn pri wide" style="margin-top:8px">${meetLogo()}Join Google Meet ${cap('⌘J')}</div>`);
+  if (e.location) h += pr(ic('pin', 16), `<div class="r" style="height:20px"><span style="flex:1">${esc(e.location)}</span><span class="end">${ib('open', 1)}</span></div>`);
+  if (e.guests.length) {
+    const c = k => e.guests.filter(g => g.resp === k).length, k = { yes: ['check', '--ok'], maybe: ['help', '--warn'], no: ['x', '--danger'], none: ['clock', '--fg3'] };
+    h += pr(ic('users', 16), `<div class="r" style="height:20px;margin-bottom:4px"><span class="m5">${e.guests.length} people</span><span class="s fg2" style="flex:1">${[['yes', 'yes'], ['maybe', 'maybe'], ['no', 'no'], ['none', 'open']].filter(x => c(x[0])).map(x => `${c(x[0])} ${x[1]}`).join(', ')}</span><span class="end">${ib('plus', 1)}</span></div>${e.guests.map(g => `<div class="r" style="height:24px"><span style="flex:1">${esc(who(g.id))}</span><span style="color:var(${k[g.resp][1]})">${ic(k[g.resp][0])}</span></div>`).join('')}`);
+  }
+  if (o.repeat || e.repeat) h += pr(ic('repeats', 16), o.repeat || e.repeat);
+  if (e.notes) h += pr(ic('notes', 16), esc(e.notes).replace('\n', '<br>'));
+  const add = [[!e.guests.length, 'users'], [!e.call, 'video'], [!e.location, 'pin'], [!(o.repeat || e.repeat), 'repeats'], [!e.notes, 'notes']].filter(x => x[0]);
+  if (add.length) h += `<div class="r" style="gap:4px;margin:4px 0 0 -6px">${add.map(x => ib(x[1])).join('')}</div>`;
+  return h + '</div>';
+}
+function newEvent() {
+  const e = { d: 3, s: 720, e: 780, cal: 'personal' };
+  const q = (i, t) => pr(ic(i, 16), `<span class="fg3">${t}</span>`);
+  return `<div class="panel"><div class="pr"><span class="k">${dot(mark(e))}</span><div class="v pt fg3" style="position:relative"><span class="abs" style="left:-8px;right:-4px;top:-3px;height:26px;border-radius:8px;border:2px solid var(--focus);background:var(--raised)"></span><span style="position:relative">New event</span></div><div class="end" style="margin-right:-6px">${ib('more')}${ib('x')}</div></div>
+    ${pr(ic('clock', 16), when(e, e.s, e.e))}${pr(dot(mark(e)), 'Personal')}${q('video', 'Video call')}${q('pin', 'Place')}${q('users', 'Guests')}${q('repeats', 'Repeat')}${q('notes', 'Notes')}</div>
+    <div class="abs r" style="left:16px;right:16px;bottom:12px"><span class="btn gho" style="margin-left:-12px">Discard ${cap('esc')}</span><span class="sp"></span><span class="btn pri">Save ${cap('↩')}</span></div>`;
+}
+
+// ================================================================ the window
+function windowHTML(o = {}) {
+  const ev = o.sel && EVS.find(e => e.id === o.sel), search = o.search;
+  return `<div class="win">${o.view === 'month' ? month() : week(o)}
+    <div class="col"><div style="padding:14px 8px 8px"><div class="field">${ic('search')}<span style="flex:1;${search ? 'color:var(--fg)' : ''}">${search || 'Search'}</span>${search ? ib('x', 1) : cap('/')}</div></div>
+      ${ev ? panel(ev, o.panel) : o.draft ? newEvent() : search ? results() : agenda() + mini(o.view, o.calsOpen)}</div>${o.over || ''}</div>`;
+}
+
+// ================================================================ menus, left of the panel or over the row they came from
+const accounts = () => ACCTS0.map(a => [a.email, Object.values(CALS0).filter(c => c.acct === a.id)]);
+function calendarMenu() {
+  return `<div class="fl menu" style="left:908px;top:56px;width:224px">${accounts().map(([a, cs]) => `<div class="mh cut" style="padding-left:30px">${a}</div>${cs.map(c => `<div class="mi"><span style="width:14px">${c.name === 'Personal' ? ic('check') : ''}</span>${dot(pal(c.hex).mark)}${c.name}</div>`).join('')}`).join('')}</div>`;
+}
+function moreMenu() {
+  const k = (t, key, on) => `<div class="mi ${on ? 'on' : ''}"><span style="flex:1">${t}</span>${key ? cap(key) : ''}</div>`, v = (t, x) => `<div class="mi"><span style="flex:1">${t}</span><span class="s fg3">${x}</span><span class="fg3">${ic('right')}</span></div>`;
+  return `<div class="fl menu" style="left:900px;top:56px;width:232px">${k('Duplicate', '⌘D', 1)}${k('Copy', '⌘C')}${k('Email guests')}<div class="ms"></div>${v('Show as', 'Busy')}${v('Visibility', 'Default')}${v('Reminder', '10 min before')}${v('Colour', 'Sage')}<div class="ms"></div><div class="mi" style="color:var(--danger)"><span style="flex:1">Delete event</span>${cap('⌫')}</div></div>`;
+}
+function calendarsPopover() {
+  return `<div class="fl menu" style="left:1148px;bottom:40px;width:284px">${accounts().map(([a, cs], i) => `<div class="mh cut" style="${i ? 'margin-top:4px' : ''}">${a}</div>${cs.map(c => `<div class="mi"><span class="dot" style="width:14px;height:14px;background:${pal(c.hex).mark};color:var(--raised);display:grid;place-items:center">${ic('check', 10)}</span>${c.name}</div>`).join('')}`).join('')}<div class="ms"></div><div class="mi"><span style="flex:1">Settings</span>${cap('⌘,')}</div></div>`;
+}
+function commandMenu() {
+  const it = (i, t, k, on) => `<div class="mi ${on ? 'on' : ''}" style="height:32px;padding:0 12px;gap:12px"><span class="fg3">${ic(i, 16)}</span><span style="flex:1">${t}</span>${cap(k)}</div>`, l = (t, first) => `<div class="m5 fg2" style="padding:${first ? 3 : 8}px 12px 3px">${t}</div>`;
+  const hint = (ks, t) => `<span class="r" style="gap:6px">${ks.map(cap).join('')}<span class="s fg3">${t}</span></span>`;
+  return `<div class="scrim"></div><div class="fl" style="left:410px;top:102px;width:620px;height:478px;overflow:hidden"><div class="r" style="height:50px;padding:0 16px;gap:12px;border-bottom:1px solid var(--hair)"><span class="fg3">${ic('search', 16)}</span><span class="fg3">Search, go to a date, or run a command</span></div>
+    <div style="height:391px;overflow:hidden;padding:4px;mask-image:linear-gradient(#000 383px,transparent)">${l('Create', 1)}${it('plus', 'New event', 'C', 1)}${l('Go to')}${it('calendar', 'Go to today', 'T')}${it('calendar', 'Go to date…', '.')}${it('right', 'Next day, week or month', 'J')}${it('left', 'Previous day, week or month', 'K')}${l('View')}${it('calendar', 'Day view', 'D')}${it('calendar', 'Week view', 'W')}${it('calendar', 'Month view', 'M')}${it('calendar', 'Show 3 days', '3')}${it('calendar', 'Show or hide weekends', '⇧W')}</div>
+    <div class="r" style="height:36px;padding:0 16px;gap:16px;border-top:1px solid var(--hair)">${hint(['↩'], 'Run')}${hint(['↑', '↓'], 'Move')}<span class="sp"></span>${hint(['esc'], 'Close')}</div></div>`;
+}
+
+// ================================================================ dialogs
+function recurringDialog(kind) {
+  const del = kind === 'delete';
+  return `<div class="scrim"></div><div class="fl dialog" style="left:480px;top:50%;transform:translateY(-50%);width:480px"><div class="dt">${del ? 'Delete' : 'Edit'} recurring event “Club committee”</div>
+    <div class="fg2" style="margin-top:12px">This event repeats. Which events should ${del ? 'be deleted' : 'change'}?</div>
+    ${del ? '' : '<div style="display:flex;gap:12px;margin-top:12px"><span class="fg3">Time</span><span>12:00–13:00<br><s class="fg3">11:00–12:00</s></span></div>'}
+    <div class="btns"><span class="btn">Cancel</span><span class="btn">All events</span><span class="btn">This and following</span><span class="btn ${del ? 'del' : 'pri'}">This event</span></div></div>`;
+}
+function settings(page) {
+  const seg = (opts, on) => `<div class="seg">${opts.map(x => `<div class="${x === on ? 'on' : ''}">${x}</div>`).join('')}</div>`, sw = on => `<div class="sw ${on ? 'on' : ''}"></div>`;
+  const row = (t, ctl, sub) => `<div class="sr"><div class="n">${t}${sub ? `<span class="s">${sub}</span>` : ''}</div>${ctl}</div>`, grp = (t, rows) => `${t ? `<div class="gl">${t}</div>` : ''}<div class="grp" ${t ? '' : 'style="margin-top:16px"'}>${rows}</div>`;
+  const cals = id => Object.values(CALS0).filter(c => c.acct === id).map(c => `<div class="sr c">${dot(pal(c.hex).mark)}<div class="n">${c.name}</div>${sw(1)}</div>`).join('');
+  const key = k => `<span class="btn" style="width:112px">${cap(k)}</span>${sw(1)}`;
+  const body = {
+    General: grp('', row('Look', seg(['Follow the system', 'Dark', 'Light'], THEME === 'dark' ? 'Dark' : 'Light')) + row('In the menu bar', seg(['Title and time', 'Time', 'Icon'], 'Title and time')) + row('Open at login', sw(1)))
+      + grp('Calendar', row('Week starts on', seg(['Follow the system', 'Monday', 'Sunday'], 'Follow the system')) + row('New events go to', `<span class="btn" style="gap:6px">Personal ${ic('down')}</span>`) + row('New events last', seg(['30 min', '45 min', '1 hour'], '1 hour')) + row('Hide weekends', sw(0)) + row('Show week numbers', sw(0)) + row('Second time zone', '<span class="btn">Choose…</span>', 'Beside the hours of the day.') + row('Show declined events', sw(1)))
+      + grp('Notifications', row('Remind me of', seg(['All events', 'Calls only', 'Nothing'], 'All events'), 'macOS does it for its own calendars.') + row('Once more 1 minute before a call', sw(1)) + row('New invitations', sw(1), 'Each one once, with Yes, Maybe and No.')),
+    Calendars: grp('', row('sam.rivera@example.com', '<span class="btn">Remove</span>', '4 calendars') + cals('g1')) + grp('', row('Another Google account', '<span class="btn">Add</span>')) + grp('', row('Calendars of this Mac', sw(1), 'Without sam.rivera@example.com: Google brings those already.'))
+      + grp('sam@northwind.example', cals('g2')) + grp('sam@sideproject.example', cals('g3')) + grp('', row('Names from Contacts', '<span class="btn">Allow…</span>', 'Finds guests by name.')),
+    Shortcuts: grp('From any app', row('Open the menu bar menu', key('⌃⌘E')) + row('Show or hide Horion', key('⌃⌘R')) + row('Join a call', key('⌃⌘J'), 'While its notification shows.')) + grp('', row('All other shortcuts', '<span class="btn">Show</span>')),
+  }[page];
+  return `<div class="scrim"></div><div class="fl" style="left:420px;top:90px;width:600px;max-height:720px;overflow:hidden;padding-bottom:24px"><div style="position:relative;height:60px"><div class="abs dt" style="left:24px;top:16px">Settings</div><div class="abs" style="left:50%;top:16px;transform:translateX(-50%)">${seg(['General', 'Calendars', 'Shortcuts'], page)}</div><div class="abs" style="right:16px;top:16px">${ib('x')}</div></div>
+    <div style="padding:4px 24px 0;margin-top:-16px">${body}</div></div>`;
+}
+function onboarding() {
+  const ev = [[0, 2, 1.5], [1, 5.5, 1], [2, 1, 1], [5, 3, 2], [6, 6.5, 1]];
+  let lines = ''; for (let y = 84; y < 888; y += 60) lines += `<div class="line" style="left:52px;right:0;top:${y}px"></div>`;
+  const W = (1428 - 52) / 7;
+  return `<div class="win"><div class="sheet" style="width:1428px">${lines}${ev.map(([d, a, n]) => `<div class="ev" style="background:var(--selected);left:${52 + d * W}px;top:${84 + a * 60 + 1}px;width:${W - 4}px;height:${n * 60 - 2}px"></div>`).join('')}</div>
+    <div class="fl" style="left:540px;top:50%;transform:translateY(-50%);width:360px;padding:24px;text-align:center"><img src="../icon/icon.svg" width="56" height="56" alt="" style="display:block;margin:0 auto 16px"><div class="dt" style="line-height:19px">Welcome to Horion</div>
+      <div class="btn pri wide" style="margin-top:24px">${googleLogo}Continue with Google</div><div class="btn gho wide" style="margin-top:8px;height:28px">Look for accounts on this Mac</div>
+      <div class="s fg3" style="margin-top:24px;line-height:16px">Horion needs a Google account. You can add iCloud and other calendars of this Mac later in Settings.</div></div></div>`;
+}
+const toast = () => `<div class="fl r" style="left:50%;bottom:16px;transform:translateX(-50%);height:40px;padding:0 6px 0 16px;gap:4px;z-index:5"><span style="margin-right:8px">Moved to Thu 1 Oct, 12:00</span><span class="btn">Undo ${cap('⌘Z')}</span>${ib('x')}</div>`;
+
+// ================================================================ outside the window
+function menubarMenu() {
+  // The NSMenu at its real size: the system's font and colours, our rows.
+  const dim = 'rgba(255,255,255,.55)';
+  const row = (tm, e, extra = '', hov) => `<div class="mi" style="min-height:22px;height:22px;padding:0 9px;gap:8px;border-radius:8px;${hov ? 'background:#0A66E0' : ''}">${dot(hov ? '#fff' : mark(e))}<span style="width:39px;color:${hov ? '#fff' : dim}">${tm}</span><span style="flex:1">${esc(e.t)}</span>${extra}<span style="color:${hov ? '#fff' : dim}">${ic('right', 12)}</span></div>`;
+  const hd = t => `<div style="padding:0 9px;height:22px;line-height:22px;color:${dim}">${t}</div>`, sep = '<div style="height:1px;background:rgba(255,255,255,.14);margin:5px 9px"></div>', it = (t, k = '') => `<div class="r" style="height:22px;padding:0 9px"><span style="flex:1">${t}</span><span style="color:${dim}">${k}</span></div>`;
+  const later = EVS.filter(e => e.d === TODAY && !e.allDay && e.s > NOW).sort((a, b) => a.s - b.s || (a.e - a.s) - (b.e - b.s)).slice(0, 6);
+  const theme = THEME; THEME = 'dark';     // the menu follows the system, which is dark here
+  const h = `<div class="abs" style="left:1057px;top:33px;width:243px;padding:5px;border-radius:12px;background:rgba(38,38,42,.96);color:#fff;font:13px/16px -apple-system,system-ui,sans-serif;letter-spacing:0;font-feature-settings:'tnum';box-shadow:0 0 0 .5px rgba(255,255,255,.18),0 12px 30px rgba(0,0,0,.45)">
+    ${hd('Now&nbsp; 35 min left')}${row('14:45', EVS.find(e => e.id === 'g3'), '', true)}${sep}${hd('Today')}${['Alex away', 'Trip (maybe)', '[P1] Check the claim', '[P2] Call Kim'].map(t => row('all day', EVS.find(e => e.t === t))).join('')}
+    ${later.map(e => row(fmt(e.s), e, e.call ? `<span class="r" style="gap:4px;background:#fff;color:#111;border-radius:6px;padding:0 7px;height:18px;font-size:12px;font-weight:600">${meetLogo(13)}Join</span>` : '')).join('')}
+    <div class="r" style="height:22px;padding:0 9px 0 25px;color:${dim}"><span style="flex:1">4 more</span>${ic('right', 12)}</div><div class="r" style="height:22px;padding:0 9px 0 25px"><span style="flex:1">Tue 6 Oct</span><span style="color:${dim};font-size:12px">5 events</span><span style="color:${dim}">${ic('right', 12)}</span></div>
+    ${sep}${it('Open Horion')}${it('Settings…', '⌘,')}${sep}${it('Quit Horion', '⌘Q')}</div>`;
+  THEME = theme;
+  return h;
+}
+function meetingAlert() {
+  const card = (hex, title, soon, tail, join) => `<div class="fl r" style="position:relative;width:340px;height:56px;margin-bottom:8px;padding:12px"><span class="dot" style="background:${pal(hex).mark};align-self:flex-start;margin-top:5px"></span><div style="flex:1;min-width:0"><div class="m6 cut">${title}</div><div class="s cut fg2">${soon ? `<span class="m5" style="color:var(--live)">${soon}</span>` : ''}${tail}</div></div>${ib('x')}${join || ''}</div>`;
+  const join = (logo, key) => `<span class="btn pri">${logo}Join ${key ? cap('⌃⌘J') : ''}</span>`;
+  return `<div class="abs" style="right:12px;top:8px">${card(CALS0.family.hex, 'Design review with the platform team', 'started 4 min ago', ' · 15:06', join(zoomLogo, 1))}${card(CALS0.personal.hex, 'Weekly sync', 'in 1 min', ' · 15:10', join(meetLogo()))}${card(CALS0.tasks.hex, 'Quarterly planning', '', 'in 15 min · 15:25–15:55 · Teams')}</div>`;
+}
+
+// ================================================================ scenes
+const SCENES = {
+  week: ['Week', () => windowHTML()],
+  month: ['Month', () => windowHTML({ view: 'month' })],
+  event: ['An open event', () => windowHTML({ sel: 'wg' })],
+  'new-event': ['A new event', () => windowHTML({ draft: { d: 3, s: 720 } })],
+  calendar: ['Menu: calendar of an event', () => windowHTML({ sel: 'wg', over: calendarMenu() })],
+  more: ['Menu: more', () => windowHTML({ sel: 'wg', over: moreMenu() })],
+  search: ['Search', () => windowHTML({ search: 'walk' })],
+  command: ['Command menu', () => windowHTML({ over: commandMenu() })],
+  calendars: ['Calendars', () => windowHTML({ calsOpen: true, over: calendarsPopover() })],
+  'delete-recurring': ['Delete a recurring event', () => windowHTML({ over: recurringDialog('delete') })],
+  'edit-recurring': ['Edit a recurring event', () => windowHTML({ sel: 'd2', panel: { s: 720, e: 780, repeat: 'Repeats' }, over: recurringDialog('edit') })],
+  toast: ['Toast', () => windowHTML({ toast: toast() })],
+  settings: ['Settings: General', () => windowHTML({ over: settings('General') })],
+  'settings-calendars': ['Settings: Calendars', () => windowHTML({ over: settings('Calendars') })],
+  'settings-shortcuts': ['Settings: Shortcuts', () => windowHTML({ over: settings('Shortcuts') })],
+  onboarding: ['First launch', onboarding],
+  menubar: ['Menu bar menu', () => `<div class="abs" style="left:81px;top:65px;width:1440px;height:900px;transform:scale(.797);transform-origin:0 0;border-radius:16px;overflow:hidden;filter:brightness(.5)">${windowHTML().replace('class="win"', 'class="win" style="top:0"')}</div><div class="abs" style="left:0;top:28px;width:1440px;height:900px">${MENUBAR(30)}${menubarMenu()}</div>`],
+  'meeting-alert': ['Meeting notification', () => windowHTML() + `<div class="abs" style="left:0;top:28px;width:1440px;height:900px;pointer-events:none">${meetingAlert()}</div>`],
+};
+const MENUBAR = h => `<div class="mb" style="height:${h}px"><b></b><b>Horion</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><span class="sp"></span>
+  <span class="r" style="padding:4px 8px;border-radius:6px;background:${h > 28 ? 'rgba(255,255,255,.2)' : 'none'}">${dot('#83A6FF')}Test · 35 min left</span><span>Sun 4 Oct&nbsp; 15:10</span></div>`;
+function parse() {
+  const [scene, ...kv] = location.hash.slice(1).split('&');
+  const o = Object.fromEntries(kv.map(x => x.split('=')));
+  return { scene: SCENES[scene] ? scene : 'week', theme: o.theme === 'paper' ? 'paper' : 'dark' };
+}
+function render() {
+  const { scene, theme } = parse(), q = theme === 'paper' ? '&theme=paper' : '';
+  THEME = theme;
+  const desk = document.getElementById('desk');
+  desk.className = 'desk ' + theme;
+  desk.innerHTML = MENUBAR(28) + SCENES[scene][1]();
+  document.getElementById('scenes').innerHTML = Object.entries(SCENES).map(([k, [n]]) => `<a href="#${k}${q}" class="${k === scene ? 'on' : ''}">${n}</a>`).join('');
+  document.querySelectorAll('[data-theme]').forEach(a => { a.href = `#${scene}${a.dataset.theme === 'paper' ? '&theme=paper' : ''}`; a.style.background = a.dataset.theme === theme ? '#34343a' : ''; });
+}
+window.fit = () => {
+  const f = document.getElementById('frame'), s = Math.min((innerWidth - 248 - 24) / 1440, (innerHeight - 24) / 928);
+  f.style.transform = `translate(12px, 12px) scale(${s})`;
+};
+addEventListener('hashchange', render);
+addEventListener('resize', () => window.fit());
+render(); window.fit();
+document.fonts.load("500 12px Geist").then(render);     // titles are measured
+</script>
+</body>
+</html>

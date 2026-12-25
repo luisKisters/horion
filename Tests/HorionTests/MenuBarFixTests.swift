@@ -28,8 +28,9 @@ struct MenuBarItemFixTests {
         let m = makeModel()
         guard var r = m.menuBarMenu.rows.first else { Issue.record("no rows"); return }
         r.event.title = long
-        let w = MenuBarRowView.width(for: [.row(r)])
-        #expect(w <= MenuBarRowView.titleX + MenuBarRowView.maxTitle + 21 + MenuBarRowView.trailing + 1)
-        #expect(MenuBarRowView.timeWidth >= MenuBarRowView.width("all-day", MenuBarRowView.timeFont))
+        let w = MenuBarRowView.width(for: [.row(r)], use24h: true)
+        #expect(w <= MenuBarRowView.titleX(true) + MenuBarRowView.maxTitle + 21 + MenuBarRowView.trailing + 1)
+        #expect(MenuBarRowView.timeWidth(true) >= MenuBarRowView.width("all day", MenuBarRowView.timeFont))
+        #expect(MenuBarRowView.timeWidth(false) >= MenuBarRowView.width("12:30 PM", MenuBarRowView.timeFont))
     }
 }

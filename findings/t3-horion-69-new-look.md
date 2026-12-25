@@ -1,0 +1,11 @@
+- 2026-12-23 | review | medium | settings | Setting groups had the same fill as the dialog and disappeared | yes
+- 2026-12-23 | review | medium | month view | A selected timed event kept the old wash and ring while bars turned solid | yes
+- 2026-12-23 | review | low | month view | A maybe bar looked the same at rest and under the pointer | yes
+- 2026-12-23 | review | low | settings | The shortcut field faded on hover | yes
+- 2026-12-23 | review | low | panel menus | A menu opened by a key under a resting pointer could move the highlight, so Return would pick another row | yes
+- 2026-12-23 | review | low | all-day lane | 2 points too much height when the lane is open | yes
+- 2026-12-23 | review | low | colours | The green reply mark on a hovered guest row in Light was not in the contrast test (4.36:1; it is a mark, 3:1 is enough) | yes: the test has it
+- 2026-12-23 | review | low | code | Unused tokens, text kinds and fonts, old comments about bars and rings | yes
+- 2026-12-23 | review | low | code | Two names for some colours (bg and sheet, rail and window, bg2 and raised) | no: other threads use the old names tonight; they go in the Settings PR of HORION-69
+- 2026-12-23 | review | low | sidebar, right column | Unused `dark` and `scheme` parameters | no: HORION-70 deletes the sidebar and rewrites the column
+- 2026-12-23 | review | low | events | Past events in Dark were muddy: calendars could not be told apart in a week that is nearly over | yes: twice the colour

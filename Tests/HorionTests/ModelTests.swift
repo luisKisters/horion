@@ -4,6 +4,12 @@ import HorionKit
 import CoreText
 @testable import Horion
 
+/// The event with this title on a day of the visible week (0 = Monday).
+@MainActor
+func timed(_ m: AppModel, _ title: String, day: Int) -> CalendarEvent? {
+    m.layout.timed[day].first { $0.event.title == title }?.event
+}
+
 @MainActor
 func makeModel() -> AppModel {
     let o = LaunchOptions.parse(["Horion", "--demo", "--freeze-clock"])
@@ -50,7 +56,7 @@ struct ModelBehaviourTests {
         #expect(m.layout.timed[5].contains { $0.event.id == created!.id })
         // The draft cannot be dragged; the panel saves it first.
         m.updateSelected { $0.title = "Run" }
-        m.draftEventID = nil
+        m.settleDraft()
         // Move it to Thursday 14:30 (free).
         let id = created!.id
         m.gridMouseDown(CGPoint(x: 5.5 * g.dayWidth, y: g.yPos(17 * 60 + 50)))
@@ -73,7 +79,7 @@ struct ModelBehaviourTests {
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         // The fixture holds one week: give the series a second occurrence, the next Sunday.
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.select(eventID: ev.id)
         m.requestDeleteSelected()       // recurring: asks first
         #expect(m.overlay == .deleteRecurring(ev.id))
@@ -86,12 +92,12 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         // First occurrence: "This and following" would be "All events"; last: it would be "This event".
         #expect(!m.deleteOffersFollowing(ev))
         #expect(!m.deleteOffersFollowing(next))
         var third = ev; third.id = "v4.g1.third"; third.start = m.math.addDays(ev.start, 14); third.end = m.math.addDays(ev.end, 14)
-        try! m.store.create(third)
+        try! m.store.create(third, notify: false)
         #expect(m.deleteOffersFollowing(next))
         m.delete(next, span: .future)
         #expect(m.store.series(of: ev).map(\.id) == [ev.id])
@@ -100,7 +106,7 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.select(eventID: ev.id)
         m.requestDeleteSelected()
         #expect(m.spanChoice == .this)
@@ -120,7 +126,7 @@ struct ModelBehaviourTests {
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var prev = ev; prev.id = "v4.g1.prev"; prev.start = m.math.addDays(ev.start, -7); prev.end = m.math.addDays(ev.end, -7)
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(prev); try! m.store.create(next)
+        try! m.store.create(prev, notify: false); try! m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: ev.id)
         m.nudgeSelected(dx: 0, dy: 4)                       // an hour later: held, the dialog asks
@@ -128,20 +134,20 @@ struct ModelBehaviourTests {
         #expect(m.event(id: ev.id)?.start == ev.start.addingTimeInterval(3600))
         #expect(m.store.series(of: ev).first { $0.id == ev.id }?.start == ev.start)
         #expect(m.spanChoices(ev.id) == [.cancel, .all, .future, .this])
-        m.closeOverlay()                                    // Esc: back where it was
-        #expect(m.recurringEdit == nil && m.event(id: ev.id)?.start == ev.start)
+        m.overlay = nil                                    // Esc: back where it was
+        #expect(m.edits.recurringEdit == nil && m.event(id: ev.id)?.start == ev.start)
         m.nudgeSelected(dx: 0, dy: 4)
         m.chooseEdit(ev.id, .future)
         let starts = Dictionary(uniqueKeysWithValues: m.store.series(of: ev).map { ($0.id, $0.start) })
         #expect(starts[prev.id] == prev.start)
         #expect(starts[ev.id] == ev.start.addingTimeInterval(3600) && starts[next.id] == next.start.addingTimeInterval(3600))
-        #expect(m.overlay == nil && m.recurringEdit == nil)
+        #expect(m.overlay == nil && m.edits.recurringEdit == nil)
     }
     @Test func movingOneOccurrenceKeepsUndo() {
         let m = makeModel()
         let ev = m.layout.timed[6].first { $0.event.title == "Long run" }!.event
         var next = ev; next.id = "v4.g1.next"; next.start = m.math.addDays(ev.start, 7); next.end = m.math.addDays(ev.end, 7)
-        try! m.store.create(next)
+        try! m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: ev.id)
         m.nudgeSelected(dx: 0, dy: 4)
@@ -167,7 +173,7 @@ struct ModelBehaviourTests {
     @Test func searchFindsAcrossWeeksAndNavigates() {
         let m = makeModel()
         m.next(); m.next()
-        m.searchText = "Evening walk"
+        m.setColumnQuery("Evening walk")
         #expect(!m.searchGroups.isEmpty)
         let hit = m.searchGroups.flatMap(\.events).first { $0.start > m.now }!
         #expect(!m.visibleDays.contains { m.math.isSameDay($0, hit.start) })
@@ -186,9 +192,9 @@ struct ModelBehaviourTests {
     @Test func escapeUnwindsLayers() {
         let m = makeModel()
         m.handle(.commandMenu); #expect(m.overlay == .command)
-        m.handle(.escape); #expect(m.overlay == nil)
+        m.press(.escape); #expect(m.overlay == nil)
         m.select(eventID: m.layout.timed[1][0].event.id)
-        m.handle(.escape); #expect(m.selectedEventID == nil)
+        m.press(.escape); #expect(m.selectedEventID == nil)
     }
     @Test func calendarsHiddenAtLaunchStartHidden() {
         let store = TweakedCalendarStore(DemoDataV4.club) { $0.isVisibleByDefault = false }
@@ -219,10 +225,10 @@ struct ModelBehaviourTests {
         let m = makeModel()
         let club = m.layout.timed[3].first { $0.event.title == "Club committee" }!.event
         var later = club; later.end = club.end.addingTimeInterval(1800)
-        m.commit(later, span: .this, old: club)
+        m.commit(later, base: club, span: .this, old: club)
         #expect(m.toast?.undo == true && m.toast?.text.hasPrefix("Ends") == true)
         var moved = later; moved.start = club.start.addingTimeInterval(3600); moved.end = later.end.addingTimeInterval(3600)
-        m.commit(moved, span: .this, old: later)
+        m.commit(moved, base: later, span: .this, old: later)
         #expect(m.toast?.text.hasPrefix("Moved to") == true)          // the newer action's pill, at once
         m.handle(.undo)                                               // Cmd-Z: the pill that offered it goes
         #expect(m.toast == nil && m.event(id: club.id)?.start == club.start)
@@ -269,7 +275,7 @@ struct WritePathTests {
         let start = m.math.date(on: day0, minutes: 22 * 60), end = m.math.date(on: m.visibleDays[1], minutes: 2 * 60)
         let ev = m.createEvent(start: start, end: end)!
         m.updateSelected { $0.title = "Night shift" }
-        m.draftEventID = nil
+        m.settleDraft()
         let g = m.gridGeometry
         let x = 1.5 * g.dayWidth
         m.gridMouseDown(CGPoint(x: x, y: g.yPos(30)))
@@ -315,5 +321,24 @@ struct TypefaceTests {
         let s = try JSONDecoder().decode(AppSettings.self, from: Data(old.utf8))
         #expect(s.appearance == .light && s.defaultDurationMinutes == 45)
         #expect(!s.showWeekNumbers && s.menuBarDisplay == .titleAndCountdown && s.hourHeight == nil)
+    }
+
+    /// HORION-44: a value of another type resets that setting only. Before, it reset all of them, and the next change saved that.
+    @Test func oneUnreadableSettingResetsOnlyItself() throws {
+        var mine = AppSettings()
+        mine.appearance = .light; mine.defaultDurationMinutes = 45; mine.showDeclined = false; mine.defaultCalendarID = "work"; mine.showWeekNumbers = true
+        mine.firstWeekday = 1; mine.hideWeekends = true; mine.secondTimeZone = "Asia/Tokyo"; mine.menuBarDisplay = .icon; mine.hourHeight = 60; mine.remindsOf = .calls
+        mine.notifyOneMinuteBefore = false; mine.showsInvitations = false; mine.calendarShown = ["family": false]; mine.macCalendars = true
+        mine.menuShortcut.on = false; mine.appShortcut.on = false; mine.joinShortcut.on = false
+        func object(_ s: AppSettings) throws -> [String: AnyHashable] { try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as? [String: AnyHashable]) }
+        let saved = try object(mine), standard = try object(AppSettings())
+        #expect(saved.count == 18)
+        for key in saved.keys {
+            var broken = saved
+            broken[key] = ["of another": "type"] as [String: String]
+            let got = try object(JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: broken)))
+            #expect(got[key] == standard[key], "\(key) is back to its default")
+            #expect(got.filter { $0.key != key } == saved.filter { $0.key != key }, "\(key) takes no other with it")
+        }
     }
 }

@@ -3,40 +3,26 @@ import Foundation
 // MARK: - Block placement
 
 public struct Placement: Equatable, Sendable {
-    /// A single full-width column (a block with no overlap layout).
-    public init(id: String, column: Int, columns: Int, span: Int = 1, over: Bool = false) {
-        self.id = id; self.column = column; self.columns = columns; self.span = span; self.over = over
-        left = Double(column) / Double(columns); width = Double(span) / Double(columns); order = column
-    }
-    /// A v4 placement (`OverlapV5`), `order` is its place in the day's drawing order.
-    public init(v5 p: V5Placement, order: Int) {
-        id = p.id; column = 0; columns = 1; span = 1; over = p.cut
-        left = p.left; width = p.width; indent = p.indent; level = p.level; self.order = order; drawEndMinute = p.endMinute
-    }
     public var id: String
-    public var column: Int
-    public var columns: Int
-    /// Columns this event reaches across, starting at `column`.
-    public var span: Int
-    /// Cut: laid against or over another block, drawn with a window-coloured ring so it reads as cut out.
-    public var over: Bool
     /// 0...1 of the day column width.
     public var left: Double
     public var width: Double
-    /// Extra points from the left (the v5 cascade).
-    public var indent: Double = 0
-    /// v5 level: 0 for the base, +1 per cascade step, 8 unaccepted, 9 short items.
-    public var level: Int = 0
-    public var order: Int = 0
+    /// Laid against or over another block: drawn with a window-coloured ring so it reads as cut out.
+    public var over: Bool
+    /// Its place in the day's drawing order: later ones are on top.
+    public var order = 0
     /// Where the block is drawn to when that differs from the event end (a short item spans 22 minutes).
     public var drawEndMinute: Int?
-    /// A later block starts on it within `RangeLayoutBuilder.coverMinutes` of its start (mockup-v11 `cut`).
-    public var covered = false
     /// Minutes from the start that show: up to the first later block drawn over it (mockup-v14). The text is planned on this part,
     /// so a tall block covered low down still wraps its title and shows its time, and nothing peeks out half hidden. Nil: uncovered.
     public var visibleMinutes: Int?
-    /// Paint order: the mockup's `z-index: 1 + min(level, 4)`, then the layout order.
-    public var z: Int { min(level, 4) * 1000 + order }
+    /// Where the first block beside the title starts (0...1 of the day column): the text ends before it. Nil: nothing beside it.
+    public var textRight: Double?
+
+    /// Without values: the full width of the day.
+    public init(id: String = "", left: Double = 0, width: Double = 1, over: Bool = false, drawEndMinute: Int? = nil) {
+        self.id = id; self.left = left; self.width = width; self.over = over; self.drawEndMinute = drawEndMinute
+    }
 }
 
 // MARK: - All-day lanes
@@ -68,6 +54,18 @@ public struct AllDayLayout: Equatable, Sendable {
     public var dayCount: Int
     public static let empty = AllDayLayout(placements: [], laneCount: 0, dayCount: 0)
 
+    public var lanes: [String: Int] { Dictionary(placements.map { ($0.id, $0.lane) }, uniquingKeysWith: { a, _ in a }) }
+
+    /// The part over `count` days from `first` on, in the same lanes.
+    public func slice(_ first: Int, count: Int) -> AllDayLayout {
+        let part = placements.compactMap { p -> AllDayPlacement? in
+            guard p.lastDay >= first, p.firstDay < first + count else { return nil }
+            return AllDayPlacement(id: p.id, lane: p.lane, firstDay: max(0, p.firstDay - first), lastDay: min(count - 1, p.lastDay - first),
+                                   clippedLeft: p.clippedLeft || p.firstDay < first, clippedRight: p.clippedRight || p.lastDay > first + count - 1)
+        }
+        return AllDayLayout(placements: part, laneCount: (part.map(\.lane).max() ?? -1) + 1, dayCount: count)
+    }
+
     /// Items visible with at most `maxLanes` lanes, and the number hidden per day.
     public func collapsed(maxLanes: Int) -> (visible: [AllDayPlacement], hiddenPerDay: [Int]) {
         var hidden = [Int](repeating: 0, count: dayCount)
@@ -82,8 +80,9 @@ public struct AllDayLayout: Equatable, Sendable {
 }
 
 public enum AllDayPacker {
-    /// First-fit packing: longer spans first within the same start day, no gaps between lanes.
-    public static func pack(_ items: [AllDayItem], dayCount: Int) -> AllDayLayout {
+    /// First-fit packing: longer spans first within the same start day, no gaps between lanes. An item with an entry in `lanes` keeps
+    /// that lane; the others take the first one with room.
+    public static func pack(_ items: [AllDayItem], dayCount: Int, lanes held: [String: Int] = [:]) -> AllDayLayout {
         guard dayCount > 0 else { return .empty }
         let clipped: [(idx: Int, id: String, a: Int, b: Int, cl: Bool, cr: Bool)] = items.enumerated().compactMap { i, it in
             guard it.lastDay >= 0, it.firstDay < dayCount else { return nil }
@@ -94,14 +93,16 @@ public enum AllDayPacker {
             if l0 != l1 { return l0 > l1 }
             return $0.idx < $1.idx
         }
-        var laneEnds: [Int] = []   // last occupied day per lane
+        var taken: [[ClosedRange<Int>]] = []   // occupied days per lane
         var out: [AllDayPlacement] = []
-        for c in clipped {
-            var lane = laneEnds.firstIndex { $0 < c.a } ?? -1
-            if lane < 0 { laneEnds.append(c.b); lane = laneEnds.count - 1 } else { laneEnds[lane] = c.b }
+        for c in clipped.filter({ held[$0.id] != nil }) + clipped.filter({ held[$0.id] == nil }) {
+            func free(_ l: Int) -> Bool { l >= taken.count || !taken[l].contains { $0.overlaps(c.a...c.b) } }
+            let lane = held[c.id].flatMap { free($0) ? $0 : nil } ?? (0...taken.count).first(where: free)!
+            while taken.count <= lane { taken.append([]) }
+            taken[lane].append(c.a...c.b)
             out.append(AllDayPlacement(id: c.id, lane: lane, firstDay: c.a, lastDay: c.b, clippedLeft: c.cl, clippedRight: c.cr))
         }
-        return AllDayLayout(placements: out, laneCount: laneEnds.count, dayCount: dayCount)
+        return AllDayLayout(placements: out, laneCount: taken.count, dayCount: dayCount)
     }
 }
 
@@ -130,6 +131,9 @@ public struct RangeLayout: Sendable {
     public var allDayEvents: [String: CalendarEvent]
     /// Hour height on screen. The v5 layout is in minutes, so it does not depend on it.
     public var pointsPerHour: Double = 56
+    public init(days: [Date], timed: [[PlacedEvent]], allDay: AllDayLayout, allDayEvents: [String: CalendarEvent], pointsPerHour: Double = 56) {
+        self.days = days; self.timed = timed; self.allDay = allDay; self.allDayEvents = allDayEvents; self.pointsPerHour = pointsPerHour
+    }
     public static let empty = RangeLayout(days: [], timed: [], allDay: .empty, allDayEvents: [:])
 
     public var timedCount: Int { timed.reduce(0) { $0 + $1.count } }
@@ -155,7 +159,7 @@ public enum RangeLayoutBuilder {
     public static func item(_ p: PlacedEvent, id: String) -> V5Item {
         let e = p.event
         let short = !e.isAllDay && e.end.timeIntervalSince(e.start) <= Double(OverlapV5.shortLimit) * 60
-        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short, isUnaccepted: e.isUnaccepted)
+        return V5Item(id: id, startMinute: p.startMinute, endMinute: p.endMinute, isShort: short)
     }
 
     /// Lays out one day with `OverlapV11` (the v11 cascade; crowded spots side by side) and sorts it into paint order.
@@ -164,21 +168,18 @@ public enum RangeLayoutBuilder {
     public static func packDay(_ day: [PlacedEvent], width: Double = OverlapV11.defaultWidth) -> [PlacedEvent] {
         var placed = day
         let placements = OverlapV11.layout(placed.indices.map { item(placed[$0], id: String($0)) }, width: width)
-        for (k, p) in placements.enumerated() { if let i = Int(p.id) { placed[i].placement = Placement(v5: p, order: k) } }
+        for (k, p) in placements.enumerated() { if let i = Int(p.id) { placed[i].placement = p; placed[i].placement.order = k } }
         markCovered(&placed, width: width)
         // Sort small integer keys, not the (large) PlacedEvent values.
-        let keys = placed.map { $0.placement.z }
+        let keys = placed.map { $0.placement.order }
         let order = (0..<placed.count).sorted { keys[$0] != keys[$1] ? keys[$0] < keys[$1] : $0 < $1 }
         return order.map { placed[$0] }
     }
 
-    /// A block covered by a later one within this many minutes of its start keeps one line (mockup-v11 `cascade`: `c.s - it.s < 40`).
-    public static let coverMinutes = 40
-
-    /// Sets `placement.covered` and `visibleMinutes` on the visible blocks: in start order (the longer first), the first later block
+    /// Sets `placement.visibleMinutes` and `textRight` on the visible blocks: in start order (the longer first), the first later block
     /// that starts before this one ends and is drawn over it (their columns overlap) covers it from its start (mockup-v11 app.js
     /// `cascade`, the `cut` pass; mockup-v14 adds the column check, so a block beside it does not count).
-    /// Only a block over its title counts: one tucked in on the right of it (`OverlapV11` rule 3) leaves the title and time readable.
+    /// One that starts in the title line but right of the title (`OverlapV11` rule 3) does not cover it: the text ends before it.
     static func markCovered(_ placed: inout [PlacedEvent], width: Double = OverlapV11.defaultWidth) {
         let title = (OverlapV11.titleWidth(max(width, 1)) + OverlapV11.gap) / max(width, 1)
         let vis = Array(placed.indices)
@@ -189,17 +190,23 @@ public enum RangeLayoutBuilder {
             if end($0) - a.startMinute != end($1) - b.startMinute { return end($0) - a.startMinute > end($1) - b.startMinute }
             return $0 < $1
         }
-        func across(_ a: Int, _ b: Int) -> Bool {
+        func across(_ a: Int, _ b: Int, _ width: Double) -> Bool {
             let pa = placed[a].placement, pb = placed[b].placement
-            return pb.left < pa.left + min(pa.width, title) - 0.001 && pa.left < pb.left + pb.width - 0.001
+            return pb.left < pa.left + min(pa.width, width) - 0.001 && pa.left < pb.left + pb.width - 0.001
+        }
+        /// `j` is painted on `i` and reaches into the first `width` of it.
+        func over(_ i: Int, _ j: Int, _ width: Double) -> Bool {
+            placed[j].placement.order > placed[i].placement.order && placed[j].startMinute < end(i) && end(j) > placed[i].startMinute && across(i, j, width)
+        }
+        /// Painted on `i` right of its title, in its title line. It may have started a little earlier.
+        func beside(_ i: Int, _ j: Int) -> Bool {
+            placed[j].startMinute < placed[i].startMinute + OverlapV11.titleMinutes && over(i, j, 1) && !over(i, j, title)
         }
         for (k, i) in order.enumerated() {
-            placed[i].placement.covered = false
             placed[i].placement.visibleMinutes = nil
-            if let j = order[(k + 1)...].first(where: { placed[$0].startMinute < end(i) && across(i, $0) }) {
-                let shown = placed[j].startMinute - placed[i].startMinute
-                placed[i].placement.covered = shown < coverMinutes
-                placed[i].placement.visibleMinutes = shown
+            placed[i].placement.textRight = order.filter { beside(i, $0) }.map { placed[$0].placement.left }.min()
+            if let j = order[(k + 1)...].first(where: { over(i, $0, 1) && !beside(i, $0) }) {
+                placed[i].placement.visibleMinutes = placed[j].startMinute - placed[i].startMinute
             }
         }
     }
@@ -264,7 +271,7 @@ public enum RangeLayoutBuilder {
         for d in 0..<dayCount {
             let placed = perDaySpans[d].map { sp in
                 PlacedEvent(id: "\(sp.event.id)|\(d)", event: sp.event, dayIndex: d, startMinute: sp.s, endMinute: sp.e,
-                            placement: Placement(id: "", column: 0, columns: 1), continuesFromPrevious: sp.from, continuesToNext: sp.to)
+                            placement: Placement(), continuesFromPrevious: sp.from, continuesToNext: sp.to)
             }
             timed.append(packDay(placed, width: columnWidth))
         }

@@ -2,19 +2,22 @@ import Foundation
 import AppKit
 import HorionKit
 
-/// One row of the command menu: a command, a date to go to, an event, or a person to overlay.
+/// One row of the command menu: a command, a date to go to, an event, a person to overlay, or a calendar to show or hide.
 struct PaletteRow: Identifiable, Equatable {
     enum Kind: Equatable {
         case command(Command)
         case date(Date)
         case event(CalendarEvent)
         case mate(Teammate)
+        case calendar(CalendarInfo)
+        /// A second time zone by its identifier; nil: none.
+        case zone(String?)
     }
     var kind: Kind
     var title: String
     var section: String
     /// The leading icon in its 16 pt column.
-    var icon: ChromeIcon.Name
+    var icon: PanelIcon.Name
     var colorHex: String?
     var sub: String?
     var keys: [String] = []
@@ -27,6 +30,8 @@ struct PaletteRow: Identifiable, Equatable {
         case .date(let d): "d:\(d.timeIntervalSince1970)|\(title)"
         case .event(let e): "e:\(e.id)"
         case .mate(let t): "m:\(t.email)"
+        case .calendar(let c): "cal:\(c.id)"
+        case .zone(let z): "z:\(z ?? "")"
         }
     }
     var more: Bool { if case .command(let c) = kind { return c.more }; return false }
@@ -36,6 +41,8 @@ struct PaletteRow: Identifiable, Equatable {
         case .event: "Open"
         case .date: "Go"
         case .mate: shown ? "Hide" : "Overlay"
+        case .calendar: "Run"
+        case .zone: "Choose"
         case .command(let c): c.more ? "Continue" : "Run"
         }
     }
@@ -43,21 +50,22 @@ struct PaletteRow: Identifiable, Equatable {
 
 extension CommandID {
     /// The mockup's `COMMANDS[].i`.
-    var icon: ChromeIcon.Name {
+    var icon: PanelIcon.Name {
         switch self {
         case .newEvent: .plus
-        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth: .cal
+        case .today, .goToDate, .viewDay, .viewWeek, .viewMonth, .toggleWeekends,
+             .days2, .days3, .days4, .days5, .days6, .days7, .days8, .days9: .calendar
         case .nextPeriod: .right
         case .previousPeriod: .left
-        case .toggleSidebar: .side
         case .toggleRightColumn: .sideRight
         case .switchAppearance: .moon
         case .searchEvents: .search
         case .meetWith: .users
-        case .undo: .ret
+        case .undo: .undo
+        case .duplicate, .copy, .cut, .paste: .calendar
         case .deleteSelected: .trash
         case .settings: .gear
-        case .fitWeek: .clock
+        case .fitWeek, .copyFreeTimes, .secondTimeZone: .clock
         case .shortcuts: .keys
         }
     }
@@ -71,19 +79,25 @@ extension AppModel {
         chromeState.paletteMode = mode
         chromeState.paletteQuery = ""
         chromeState.paletteIndex = 0
-        searchText = ""
-        if mode == .meet && store.teammates.isEmpty { loadTeammates() }
+        searchChanged()
+        if overlay != .command { expectKeys(has: false, named: true) }
         overlay = .command
     }
 
     /// The field's text. Events are searched through `searchText`, which loads the corpus (off the main thread for EventKit).
     func setPaletteQuery(_ q: String) {
         chromeState.paletteQuery = q
-        let t = q.trimmingCharacters(in: .whitespaces)
-        switch chromeState.paletteMode {
-        case .search: searchText = t
-        case .all: searchText = t.count > 1 ? t : ""
-        case .goTo, .meet: searchText = ""
+        searchChanged()
+    }
+
+    /// What events are looked for: the words of the command menu while it is open, else those of the column.
+    var searchText: String {
+        guard overlay == .command else { return chromeState.columnQuery.trimmingCharacters(in: .whitespaces) }
+        let t = chromeState.paletteQuery.trimmingCharacters(in: .whitespaces)
+        return switch chromeState.paletteMode {
+        case .search: t
+        case .all: t.count > 1 ? t : ""
+        case .goTo, .meet, .zone: ""
         }
     }
 
@@ -109,7 +123,7 @@ extension AppModel {
     var paletteRows: [PaletteRow] {
         let key = PaletteCache.Key(mode: chromeState.paletteMode, query: chromeState.paletteQuery, hasSelection: selectedEventID != nil,
                                    layoutGeneration: layoutGeneration, searchText: searchText, searchHits: searchGroups.reduce(0) { $0 + $1.events.count },
-                                   teammates: store.teammates.map(\.email), shown: shownTeammates.map(\.email), now: now)
+                                   teammates: store.teammates.map(\.email), shown: shownTeammates.map(\.email), zone: settings.secondTimeZone, now: now)
         return chromeState.paletteCache.rows(for: key, build: buildPaletteRows)
     }
 
@@ -128,20 +142,23 @@ extension AppModel {
             }
         case .search:
             out += eventRows(q, limit: 9)
+        case .zone: out = zoneRows(q)
         case .meet:
             out += store.teammates.compactMap { t in (q.isEmpty ? 1 : FuzzyMatcher.rank(q, in: t.name)).map { (t, $0) } }
                 .enumerated().sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
                 .map { _, x in
-                    PaletteRow(kind: .mate(x.0), title: x.0.name, section: "People", icon: .users, colorHex: mateColorHex(x.0), sub: x.0.email,
+                    PaletteRow(kind: .mate(x.0), title: x.0.name, section: "People", icon: .users, colorHex: teammateColor(x.0.email), sub: x.0.email,
                                shown: shownTeammates.contains(x.0))
                 }
         case .all:
             let cmds = CommandRegistry.matching(q, hasSelection: selectedEventID != nil).filter { $0.id != .meetWith || store.canOverlayTeammates }
             if q.isEmpty {
-                out = cmds.map { commandRow($0, section: $0.group) }
+                out = cmds.map { commandRow($0, section: $0.group) } + calendarRows
             } else {
                 if let d = GoToDateParser.parse(q, now: now, math: math) { out.append(dateRow(d)) }
                 out += cmds.prefix(6).map { commandRow($0, section: "Commands") }
+                out += calendarRows.compactMap { r in FuzzyMatcher.rank(q, in: r.title + " calendar").map { (r, $0) } }
+                    .sorted { $0.1 > $1.1 }.prefix(6).map(\.0)
                 if q.count > 1 { out += eventRows(q, limit: 5) }
             }
         }
@@ -155,14 +172,23 @@ extension AppModel {
         PaletteRow(kind: .command(c), title: c.title, section: section, icon: c.id.icon, keys: c.keys)
     }
 
+    /// "Hide Family" or "Show Family" for each calendar, with its account when two calendars have the same name.
+    private var calendarRows: [PaletteRow] {
+        let all = store.accounts.flatMap { a in a.calendars.map { (cal: $0, account: a.name) } }
+        return all.map { c, account in
+            PaletteRow(kind: .calendar(c), title: "\(hiddenCalendars.contains(c.id) ? "Show" : "Hide") \(c.title)", section: "Calendars", icon: .calendar,
+                       colorHex: c.colorHex, sub: all.filter { $0.cal.title == c.title }.count > 1 ? account : nil)
+        }
+    }
+
     private func dateRow(_ d: Date) -> PaletteRow {
-        PaletteRow(kind: .date(d), title: chromeDay(d, long: true, year: true), section: "Go to", icon: .cal,
-                   sub: math.isSameDay(d, now) ? "today" : "W\(isoWeek(d))")
+        PaletteRow(kind: .date(d), title: chromeDay(d, long: true, year: true), section: "Go to", icon: .calendar,
+                   sub: math.isSameDay(d, now) ? "today" : "W\(math.weekNumber(d))")
     }
 
     private func eventRows(_ q: String, limit: Int) -> [PaletteRow] {
         EventSearch.nearest(searchGroups.flatMap(\.events), query: q, today: now, math: math, limit: limit).map { e in
-            PaletteRow(kind: .event(e), title: e.title.isEmpty ? "(No title)" : e.title, section: "Events", icon: .cal, colorHex: hexColor(of: e),
+            PaletteRow(kind: .event(e), title: e.title.isEmpty ? "(No title)" : e.title, section: "Events", icon: .calendar, colorHex: hexColor(of: e),
                        sub: chromeDay(e.start) + (e.isAllDay ? "" : " \u{00B7} " + fmt.time(e.start)), past: e.end <= now)
         }
     }
@@ -176,39 +202,25 @@ extension AppModel {
             overlay = nil
             toggleMate(t)
             if viewMode == .month { setMode(.week) }
+        case .calendar(let c): overlay = nil; toggleCalendar(c.id)
+        case .zone(let z): overlay = nil; settings.secondTimeZone = z
         }
     }
 
     func run(_ id: CommandID) {
+        // These replace the menu; the search keeps its field. Everything else closes it first.
+        if ![.goToDate, .searchEvents, .meetWith, .settings, .shortcuts, .secondTimeZone].contains(id) { overlay = nil }
         switch id {
-        case .goToDate: openPalette(.goTo); return
-        case .searchEvents: focusColumnSearch(); return
-        case .meetWith: openPalette(.meet); return
-        case .settings: overlay = .settings; return
-        case .shortcuts: overlay = .shortcuts; return
-        default: break
-        }
-        overlay = nil
-        switch id {
-        case .newEvent: createAtNextFreeSlot()
-        case .today: goToToday(); deselect()
-        case .nextPeriod: next()
-        case .previousPeriod: previous()
-        case .viewDay: setMode(.day)
-        case .viewWeek: setMode(.week)
-        case .viewMonth: setMode(.month)
-        case .toggleSidebar: toggleSidebar()
-        case .toggleRightColumn: toggleRightColumn()
         case .switchAppearance: settings.appearance = isPaper ? .dark : .light
-        case .undo: undo()
-        case .deleteSelected: requestDeleteSelected()
+        case .toggleWeekends: settings.hideWeekends.toggle()
         case .fitWeek: fitHourScale()
-        case .goToDate, .searchEvents, .meetWith, .settings, .shortcuts: break
+        case .secondTimeZone: openPalette(.zone)
+        default: if let a = id.action { handle(a) }
         }
     }
 
-    /// Ink (dark) or Paper (light).
-    var isPaper: Bool { settings.appearance == .light }
+    /// The Light look is on: chosen, or macOS is light and Horion follows it.
+    var isPaper: Bool { settings.appearance == .auto ? systemIsLight : settings.appearance == .light }
 
     // MARK: Keys
 
@@ -216,7 +228,6 @@ extension AppModel {
     @discardableResult
     func handle(_ action: ShortcutAction) -> Bool {
         switch action {
-        case .escape: return escapeOneLayer()
         case .commandMenu: overlay == .command ? (overlay = nil) : openPalette(.all)
         case .goToDate: openPalette(.goTo)
         case .searchEvents: focusColumnSearch()
@@ -230,37 +241,22 @@ extension AppModel {
         case .viewDay: setMode(.day)
         case .viewWeek: setMode(.week)
         case .viewMonth: setMode(.month)
-        case .toggleSidebar: toggleSidebar()
+        case .viewDays(let n): showDays(n)
         case .toggleRightColumn: toggleRightColumn()
         case .menuBarCalendar: if !MenuBarControl.open() { showToast("Menu bar calendar: click the menu bar item") }
         case .mainWindow: NSApp.activate(ignoringOtherApps: true)
         case .undo: undo()
         case .refresh: store.refresh(); showToast("Refreshed")
+        case .duplicate: return duplicateEvent()
+        case .copy: return copyEvent()
+        case .cut: return cutEvent()
+        case .paste: return pasteEvent()
         case .joinCall: return joinLeadCall()
+        case .copyFreeTimes: copyFreeTimes()
         case .deleteSelection: requestDeleteSelected()
-        case .arrow(let dx, let dy): return arrowKey(dx: dx, dy: dy)
-        case .nudge(let dx, let dy): return nudgeSelected(dx: dx, dy: dy)
-        case .selectNext: selectByTab(1)
-        case .selectPrevious: selectByTab(-1)
-        case .editTitle: return editSelectedTitle()
         }
         return true
     }
-
-    /// Esc peels one layer: command menu or sheet, then the event being created, then the selection, then the toast.
-    func escapeOneLayer() -> Bool {
-        if gridCancelDrag() {}
-        else if panelMenus.open != nil { cancelPanelMenu() }
-        else if overlay != nil { overlay = nil }
-        else if draftEventID != nil { discardDraft() }
-        else if selectedEventID != nil || selectedSlot != nil { deselect() }
-        else if !chromeState.columnQuery.isEmpty { clearColumnSearch() }
-        else if toast != nil { toast = nil }
-        else { return false }
-        return true
-    }
-
-    // discardDraft() lives in PanelState.swift (the panel owns the draft's lifecycle).
 
     // MARK: Teammates
 
@@ -270,18 +266,13 @@ extension AppModel {
         reload()
     }
 
-    func mateColorHex(_ t: Teammate) -> String { teammateColor(t.email) }
-
-    private func loadTeammates() {
-        // EventKit derives teammates from attendees; load them off the main thread.
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            _ = await self.store.loadSearchCorpus(around: self.now)
-            self.chromeState.paletteIndex = 0
-        }
-    }
-
     // MARK: Header
+
+    /// A day of the month most days of the period are in, for the title and the mini month; a tie goes to the later month.
+    var periodMonth: Date {
+        guard viewMode != .month, let a = visibleDays.first, let b = visibleDays.last else { return visibleStart }
+        return visibleDays.filter { !math.isSameMonth($0, b) }.count > visibleDays.count / 2 ? a : b
+    }
 
     /// The month for a week (the one most of its days fall in, as the mockup's "October 2026" for Mon 28 Sep - Sun 4 Oct),
     /// "Tuesday, 29 September" for a day, the month for a month; the year of that month.
@@ -290,20 +281,10 @@ extension AppModel {
         case .month: return (fmt.monthLong(visibleStart), String(math.year(visibleStart)))
         case .day: return ("\(fmt.weekdayLong(visibleStart)), \(math.day(visibleStart)) \(fmt.monthLong(visibleStart))", String(math.year(visibleStart)))
         default:
-            let days = visibleDays.isEmpty ? [visibleStart] : visibleDays
-            let b = days.last!
-            // ties (an even number of custom days) go to the later month
-            let m = days.filter { !math.isSameMonth($0, b) }.count > days.count / 2 ? days[0] : b
+            let m = periodMonth
             return (fmt.monthLong(m), String(math.year(m)))
         }
     }
-
-    /// Today is already on screen: the Today button goes quiet.
-    var chromeShowsToday: Bool {
-        viewMode == .month ? math.isSameMonth(visibleStart, now) : isCurrentPeriodToday
-    }
-
-    func isoWeek(_ d: Date) -> Int { math.weekNumber(d) }
 
     /// "Tue 29 Sep", or "Tuesday 29 September 2026".
     func chromeDay(_ d: Date, long: Bool = false, year: Bool = false) -> String {
@@ -311,15 +292,18 @@ extension AppModel {
         return year ? "\(s) \(math.year(d))" : s
     }
 
-    /// Undo toast after a move or resize: "Moved to Thu 1 Oct, 13:00" or "Ends 14:00".
+    /// Undo toast after a move or resize: "Moved to Thu 1 Oct, 13:00", "Ends 14:00", "Ends Fri 2 Oct" or "Starts Wed 30 Sep".
     func undoToastText(old: CalendarEvent, new: CalendarEvent) -> String {
-        if old.start == new.start && old.end != new.end { return "Ends \(fmt.time(new.end))" }
-        return "Moved to \(chromeDay(new.start))" + (new.isAllDay ? "" : ", \(fmt.time(new.start))")
+        let days = new.isAllDay || RangeLayoutBuilder.isMultiDay(new, math: math)
+        if old.isAllDay == new.isAllDay {
+            if old.start == new.start && old.end != new.end { return "Ends \(days ? chromeDay(new.end.addingTimeInterval(-1)) : fmt.time(new.end))" }
+            if old.end == new.end && old.start != new.start && days { return "Starts \(chromeDay(new.start))" }
+        }
+        return "Moved to \(chromeDay(new.start))" + (new.isAllDay ? old.isAllDay ? "" : ", all day" : ", \(fmt.time(new.start))")
     }
 
     /// Opens the week of a mini-month week number.
     func openWeek(_ d: Date) {
-        go(to: d)
-        setMode(.week)
+        setMode(.week, day: d)
     }
 }

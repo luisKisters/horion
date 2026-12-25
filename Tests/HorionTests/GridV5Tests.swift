@@ -14,12 +14,12 @@ struct GridV5Tests {
     }
 
     @Test func expandedHeightIsAtMostFourAndAHalfLanes() {
-        // v11 lanes: 19 pt chips + 3 pt (22 pt), 3 pt above the first, 8 pt below the last (the mockup's 52 pt lane for two rows).
-        let three: CGFloat = 75, many: CGFloat = 108, content: CGFloat = 74   // 3 × 22 + 9, 4.5 × 22 + 9, 3 + 3 × 19 + 2 × 3 + 8
+        // Lanes of 22 pt chips + 2 pt, 3 pt above the first, 6 pt below the last.
+        let three: CGFloat = 79, many: CGFloat = 115, content: CGFloat = 79   // 3 × 24 + 7, 4.5 × 24 + 7, 3 + 3 × 22 + 2 × 2 + 6
         #expect(AllDayView.expandedHeight(lanes: 3) == three)
         #expect(AllDayView.expandedHeight(lanes: 7) == many)
         #expect(AllDayView.contentHeight(rows: 3) == content)
-        #expect(AllDayView.contentHeight(rows: 2) == 52)
+        #expect(AllDayView.contentHeight(rows: 2) == 55)
     }
 
     // Review fixes
@@ -42,17 +42,17 @@ struct GridV5Tests {
         let a = CGPoint(x: 0.3 * g.dayWidth, y: g.yPos(21 * 60) + 2), b = CGPoint(x: 0.3 * g.dayWidth, y: g.yPos(22 * 60))
         m.gridMouseDown(a)
         m.gridMouseDragged(b)
-        let r = m.gridPreviewLayout()
+        let r = m.gridDay(m.visibleDays[0])
         let walkID = m.layout.timed[0].first { $0.event.title == "Evening walk" }!.id
         let previewWalk = r.events.first { $0.id == walkID }!.placement
-        let ghost = r.preview!.placement
+        let ghost = r.ghost!.placement
         // 60 minutes, not a zero-length short item: the walk 30 minutes later cascades over it (a short ghost would sit beside it).
         #expect(ghost.drawEndMinute == 22 * 60 && ghost.width == 1
                 && abs(previewWalk.left * g.blockWidth - OverlapV11.indentStep) < 1e-9)
         m.gridMouseUp(b)
         let saved = m.layout.timed[0].first { $0.event.id == m.draftEventID }!.placement
         let walk = m.layout.timed[0].first { $0.id == walkID }!.placement
-        #expect(saved.left == ghost.left && saved.width == ghost.width && saved.level == ghost.level && saved.indent == ghost.indent)
+        #expect(saved.left == ghost.left && saved.width == ghost.width)
         #expect(walk.left == previewWalk.left && walk.width == previewWalk.width)
     }
 

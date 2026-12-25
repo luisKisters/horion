@@ -62,7 +62,7 @@ struct ChromeTests {
         let e = m.layout.timed[3].first { $0.event.title == "Lunch" }!.event
         var moved = e
         moved.start = e.start.addingTimeInterval(3600); moved.end = e.end.addingTimeInterval(3600)
-        m.commit(moved, span: .this, old: e)
+        m.commit(moved, base: e, span: .this, old: e)
         #expect(m.toast?.undo == true && m.toast?.text == "Moved to Thu 1 Oct, 14:00")
     }
 }

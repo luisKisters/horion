@@ -23,27 +23,12 @@ struct GooglePeopleAPI: Sendable {
         return try JSONDecoder().decode(T.self, from: d)
     }
 
-    func connections() async throws -> [GPeoplePerson] {
-        var out: [GPeoplePerson] = []
-        var page: String?
+    /// Every page of a list of people. `fields`: the name of the parameter that says what to send.
+    private func all(_ path: String, fields: String) async throws -> [GPeoplePerson] {
+        var out: [GPeoplePerson] = [], page: String?
         repeat {
-            var q = [("personFields", "names,emailAddresses"), ("pageSize", "1000")]
-            if let p = page { q.append(("pageToken", p)) }
-            let r: GConnectionsPage = try await get("people/me/connections", q)
-            out += r.connections ?? []
-            page = r.nextPageToken
-        } while page != nil && out.count < 20000
-        return out
-    }
-
-    func otherContacts() async throws -> [GPeoplePerson] {
-        var out: [GPeoplePerson] = []
-        var page: String?
-        repeat {
-            var q = [("readMask", "names,emailAddresses"), ("pageSize", "1000")]
-            if let p = page { q.append(("pageToken", p)) }
-            let r: GOtherContactsPage = try await get("otherContacts", q)
-            out += r.otherContacts ?? []
+            let r: GPeoplePage = try await get(path, [(fields, "names,emailAddresses"), ("pageSize", "1000")] + (page.map { [("pageToken", $0)] } ?? []))
+            out += r.people
             page = r.nextPageToken
         } while page != nil && out.count < 20000
         return out
@@ -51,8 +36,8 @@ struct GooglePeopleAPI: Sendable {
 
     /// Contacts first, then other contacts, merged by address. "Other contacts" may be refused (the scope is optional): then contacts only.
     func people() async throws -> [Teammate] {
-        let c = PeopleMapping.people(try await connections())
-        let o = (try? await otherContacts()).map(PeopleMapping.people) ?? []
+        let c = PeopleMapping.people(try await all("people/me/connections", fields: "personFields"))
+        let o = (try? await all("otherContacts", fields: "readMask")).map(PeopleMapping.people) ?? []
         return PeopleMapping.merge([c, o])
     }
 }

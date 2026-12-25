@@ -1,21 +1,6 @@
 import SwiftUI
 import HorionKit
 
-/// The month layout of the period on screen, rebuilt only when the events or the size change (not on hover or selection).
-final class MonthLayoutCache {
-    private var key: (generation: Int, size: CGSize)?
-    private(set) var layout: MonthLayout?
-
-    @MainActor
-    func layout(for m: AppModel, size: CGSize) -> MonthLayout {
-        if let k = key, let l = layout, k.generation == m.layoutGeneration, k.size == size { return l }
-        let l = MonthLayout(size: size, grid: m.monthGrid, cells: m.monthEvents, month: m.visibleStart, math: m.math, fmt: m.fmt)
-        key = (m.layoutGeneration, size)
-        layout = l
-        return l
-    }
-}
-
 extension AppModel {
     /// The row of the all-day lane that turns into "n more", or nil when every row shows (also when the selected or new event sits there).
     /// v4 "mix": two lanes, then "+N more", unless the section is expanded.
@@ -30,7 +15,6 @@ extension AppModel {
     /// The gutter button and "+N more": show every lane (scrolling past 4.5), or go back to two.
     func toggleAllDayExpanded() {
         gridState.allDayExpanded.toggle()
-        gridState.dayList = nil
     }
 
     /// "n more" of a month cell: the day's events in a list under it. Settles the draft and the selection first.
@@ -53,17 +37,10 @@ extension AppModel {
 
     /// Every event of `day`: all-day first, then by start.
     func dayListEvents(_ day: Date) -> [CalendarEvent] {
-        guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, day) }) else { return [] }
-        var list: [CalendarEvent] = []
-        if viewMode == .month {
-            if monthEvents.indices.contains(i) { list = monthEvents[i] }
-        } else {
-            list = layout.allDay.placements.filter { $0.firstDay <= i && $0.lastDay >= i }.compactMap { layout.allDayEvents[$0.id] }
-            if layout.timed.indices.contains(i) {
-                var seen = Set<String>()
-                list += layout.timed[i].map(\.event).filter { seen.insert($0.id).inserted }
-            }
-        }
+        let l = dayLayout(day)
+        var list = l.allDay
+        var seen = Set<String>()
+        list += l.timed.map(\.event).filter { seen.insert($0.id).inserted }
         return list.enumerated().sorted { a, b in
             if a.element.isAllDay != b.element.isAllDay { return a.element.isAllDay }
             if a.element.start != b.element.start { return a.element.start < b.element.start }
@@ -73,14 +50,9 @@ extension AppModel {
 
     /// Window frame of the "n more" the list hangs from.
     func dayListAnchor(_ l: GridDayList) -> CGRect? {
-        if viewMode == .month {
-            guard let it = gridState.monthCache.layout?.items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
-            return it.rect.offsetBy(dx: gridState.monthFrame.minX, dy: gridState.monthFrame.minY)
-        }
-        guard let i = visibleDays.firstIndex(where: { math.isSameDay($0, l.day) }), let fold = allDayFold else { return nil }
-        let f = gridState.allDayFrame
-        let dw = f.width / CGFloat(max(1, visibleDays.count))
-        return CGRect(x: f.minX + CGFloat(i) * dw + 2, y: f.minY + AllDayView.topPad + CGFloat(fold) * AllDayView.row, width: dw - 5, height: AllDayView.chip)
+        let f = gridState.monthFrame, size = MonthLayout.rowSize(in: f.size), at = stripColumn(of: l.day)
+        guard let it = monthLayout(stripStart(at), size: size).items.first(where: { $0.kind == .more && math.isSameDay($0.day, l.day) }) else { return nil }
+        return it.rect.offsetBy(dx: f.minX, dy: f.minY + (Double(at) - gridScroll.x) * size.height)
     }
 }
 
@@ -103,7 +75,7 @@ struct GridDayListHost: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .animation(Motion.slow, value: model.visibleDayList)
+            .animation(Motion.base, value: model.visibleDayList)
         }
     }
 
@@ -116,7 +88,7 @@ struct GridDayListHost: View {
     }
 }
 
-/// `.pl` of app.css with `.ag__r` rows: the long date and the count, then one row per event (time or "all day", bar, title).
+/// `.pl` of app.css with `.ag__r` rows: the long date and the count, then one row per event (time or "all day", dot, title).
 struct GridDayListPopover: View {
     @Environment(AppModel.self) private var model
     static let width: CGFloat = 286
@@ -142,14 +114,11 @@ struct GridDayListPopover: View {
                     ForEach(events, id: \.id) { GridDayListRow(event: $0) }
                 }
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(.never).softEnds()
         }
         .padding(Space.xs)
         .frame(width: Self.width, height: Self.height(rows: events.count), alignment: .top)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-        .environment(\.hoverWash, Theme.hoverPop)
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
-        .popShadow()
+        .surface()
     }
 }
 
@@ -165,16 +134,14 @@ private struct GridDayListRow: View {
         Button { model.pickFromDayList(e.id) } label: {
             HStack(spacing: 8) {
                 Text(e.isAllDay ? "all day" : model.fmt.time(e.start)).font(.smallTab).foregroundStyle(Theme.fg2)
-                    .frame(width: 40, alignment: .leading)
-                RoundedRectangle(cornerRadius: Radius.bar).fill(Theme.calendarBar(model.hexColor(of: e))).frame(width: 3, height: 14)
-                Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past ? Theme.fg3 : Theme.fg)
+                    .lineLimit(1).frame(width: model.fmt.timeColumn, alignment: .leading)
+                Circle().fill(Theme.calendarMark(model.hexColor(of: e))).frame(width: Dim.dot, height: Dim.dot)
+                Text(e.title.isEmpty ? "(No title)" : e.title).font(.text).foregroundStyle(past || e.myReply == .declined ? Theme.fg3 : Theme.fg)
+                    .strikethrough(e.myReply == .declined, color: Theme.fg3)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.s)
-            .frame(height: GridDayListPopover.rowHeight)
-            .background(RoundedRectangle(cornerRadius: Radius.row).fill(selected || hover ? Theme.hoverPop : .clear))
-            .contentShape(Rectangle())
+            .menuRow(selected || hover)
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

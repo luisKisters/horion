@@ -8,12 +8,18 @@ struct GridState: Equatable {
     var fit: HourFit?
     /// Height of the scrolling grid, published by the view; the fit fills it.
     var viewportHeight: Double = 0
+    /// Room for the day columns, published by the view (`setGridWidth`).
+    var width: Double = .infinity
+    var daysHome: DaysHome?
+    /// Moved so that the open event is not under the column of a narrow window (`fitRoom`): days, or points in month view.
+    var room: GridRoom?
+    var monthShift = 0.0
     /// The grid scrolls to `scrollTarget` whenever `scrollTick` changes.
     var scrollTarget: Double = 0
     var scrollTick = 0
-    /// The day list opened from "n more" (all-day lane or month cell).
+    /// The day list opened from "n more" of a month cell.
     var dayList: GridDayList?
-    /// Window frames of the all-day lane and the month grid, published by the views: the day list is anchored to their "n more".
+    /// Window frames of the all-day lane and the month grid, published by the views. The day list is anchored to the month's "n more".
     var allDayFrame = CGRect.zero
     var monthFrame = CGRect.zero
     /// When a double-click last made a draft: a third quick click belongs to that gesture and must not dismiss it.
@@ -22,17 +28,13 @@ struct GridState: Equatable {
     var zoom: GutterZoom?
     /// The all-day section shows every lane (it scrolls past 4.5 lanes) instead of two lanes and "+N more".
     var allDayExpanded = false
-    /// The expanded all-day section scrolls to `allDayScrollTarget` whenever `allDayScrollTick` changes.
-    var allDayScrollTarget: Double = 0
-    var allDayScrollTick = 0
     /// Pointer feedback lives in its own observable object, so hovering redraws only the views that show it.
     let pointer = GridPointer()
-    let monthCache = MonthLayoutCache()
 
     static func == (a: GridState, b: GridState) -> Bool {
-        a.fit == b.fit && a.viewportHeight == b.viewportHeight && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
+        a.fit == b.fit && a.viewportHeight == b.viewportHeight && a.width == b.width && a.daysHome == b.daysHome && a.room == b.room && a.monthShift == b.monthShift && a.scrollTarget == b.scrollTarget && a.scrollTick == b.scrollTick
             && a.dayList == b.dayList && a.allDayFrame == b.allDayFrame && a.monthFrame == b.monthFrame && a.draftMadeAt == b.draftMadeAt
-            && a.zoom == b.zoom && a.allDayExpanded == b.allDayExpanded && a.allDayScrollTarget == b.allDayScrollTarget && a.allDayScrollTick == b.allDayScrollTick && a.pointer === b.pointer && a.monthCache === b.monthCache
+            && a.zoom == b.zoom && a.allDayExpanded == b.allDayExpanded && a.pointer === b.pointer
     }
 }
 
@@ -43,7 +45,6 @@ struct GridDayList: Equatable {
 }
 
 struct HourFit: Equatable {
-    var key: String
     var mode: ViewMode
     /// First and last minute of the fitted range (whole hours).
     var lo: Int
@@ -67,9 +68,18 @@ struct GutterZoom: Equatable {
 final class GridPointer {
     /// Snapped minute shown in the gutter pill (hover over empty grid, or the edge being dragged).
     var minute: Int?
+    /// The day it is on.
+    var day: Date?
     var hoveredEventID: String?
-    /// The day whose all-day "+N more" is under the pointer.
+    /// The strip column whose all-day "+N more" is under the pointer.
     var hoveredAllDayMore: Int?
+    /// The pointer in grid coordinates while something is dragged: when the strip moves under it, the drag is worked out again.
+    @ObservationIgnored var dragPoint: CGPoint?
+    /// -1 or 1 while something is held at the left or right edge.
+    @ObservationIgnored var edge = 0
+    /// `AppModel.follow` will run in a moment.
+    @ObservationIgnored var followWaits = false
+    @ObservationIgnored var edgeClock = false
 }
 
 extension AppModel {
@@ -94,10 +104,9 @@ extension AppModel {
     }
 
     private func refitIfNeeded(_ l: RangeLayout) {
-        let key = periodID
         let viewport = gridState.viewportHeight
-        // A period keeps the fit it opened with; only the first real viewport height of a period refits it.
-        if let f = gridState.fit, f.key == key, f.viewport > 0 || viewport == 0 { return }
+        // A view keeps the fit it opened with, however far it scrolls sideways; only its first real viewport height refits it.
+        if let f = gridState.fit, f.mode == viewMode, f.viewport > 0 || viewport == 0 { return }
         let old = gridState.fit
         var lo = 9 * 60, hi = 18 * 60
         for day in l.timed { for p in day where p.event.id != draftEventID { lo = min(lo, p.startMinute); hi = max(hi, p.endMinute) } }
@@ -107,10 +116,9 @@ extension AppModel {
         }
         lo = max(0, lo / 60 * 60); hi = min(1440, (hi + 59) / 60 * 60)
         let per = max(38, (viewport - GridGeometry.pad * 2) / (Double(hi - lo) / 60))
-        gridState.fit = HourFit(key: key, mode: viewMode, lo: lo, hi: hi, perHour: per, viewport: viewport)
-        // A fitted grid opens every period at the top of its fit; a hand-set height keeps the scroll position, except in a new view.
+        gridState.fit = HourFit(mode: viewMode, lo: lo, hi: hi, perHour: per, viewport: viewport)
         let hand = gridHandHeight
-        if hand == nil || old == nil || old?.mode != viewMode { scrollGridToFit(perHour: hand ?? per) }
+        if hand == nil || old?.mode != viewMode { scrollGridToFit(perHour: hand ?? per) }
     }
 
     private func scrollGridToFit(perHour: Double) {
@@ -181,9 +189,7 @@ extension AppModel {
             if list.period == periodID { return true }
         }
         guard press?.dragging == true else { return false }
-        press = nil
-        dragPreview = nil
-        gridState.pointer.minute = nil
+        endDrag()
         return true
     }
 }

@@ -32,8 +32,15 @@ public struct Fmt: Sendable {
         return "\(h12):\(pad(mm)) \(h < 12 ? "AM" : "PM")"
     }
 
-    /// "05:00" style hour label for the grid gutter.
-    public func hourLabel(_ hour: Int) -> String { time(minutes: hour * 60) }
+    /// Times in the hour gutter, which has room for five figures. 12-hour clock: "5 PM" on an hour, else "5:15" (the hours around it say AM or PM).
+    public func gutter(minutes m: Int) -> String {
+        if use24h { return time(minutes: m) }
+        let t = time(minutes: m)
+        return m % 60 == 0 ? t.replacingOccurrences(of: ":00", with: "") : String(t.prefix { $0 != " " })
+    }
+
+    /// The second time zone beside the hours: "5 PM", but "5:30 PM", because every hour of a half-hour zone is written so.
+    public func secondGutter(minutes m: Int) -> String { use24h || m % 60 == 0 ? gutter(minutes: m) : time(minutes: m) }
 
     public func timeRange(_ s: Date, _ e: Date) -> String { "\(time(s))\u{2013}\(time(e))" }
 
@@ -46,25 +53,13 @@ public struct Fmt: Sendable {
     public func monthTitle(_ d: Date) -> String { "\(monthLong(d)) \(math.year(d))" }
     /// "Wed Sep 30"
     public func inspectorDate(_ d: Date) -> String { "\(weekdayShort(d)) \(monthShort(d)) \(math.day(d))" }
-    /// "Thu Oct 1"
-    public func sectionDate(_ d: Date) -> String { inspectorDate(d) }
     /// "Oct 12"
     public func monthDay(_ d: Date) -> String { "\(monthShort(d)) \(math.day(d))" }
-    /// "Mon, Oct 12, 2026"
-    public func fullDate(_ d: Date) -> String { "\(weekdayShort(d)), \(monthShort(d)) \(math.day(d)), \(math.year(d))" }
-
 }
 
-public struct RecurrenceText: Equatable, Sendable {
-    /// Bright part, e.g. "Every week".
-    public var lead: String
-    /// Dim part, e.g. "on Wed until Dec 18".
-    public var rest: String
-    public var full: String { rest.isEmpty ? lead : "\(lead) \(rest)" }
-}
-
+/// "Every week on Wed until Dec 18"
 public enum RecurrenceDescriber {
-    public static func describe(_ r: Recurrence, start: Date, fmt: Fmt) -> RecurrenceText {
+    public static func describe(_ r: Recurrence, start: Date, fmt: Fmt) -> String {
         let unit: String
         switch r.frequency {
         case .daily: unit = "day"
@@ -91,7 +86,7 @@ public enum RecurrenceDescriber {
         if let u = r.until {
             rest.append("until \(fmt.monthDay(u))")
         }
-        return RecurrenceText(lead: lead, rest: rest.joined(separator: " "))
+        return ([lead] + rest).joined(separator: " ")
     }
 }
 

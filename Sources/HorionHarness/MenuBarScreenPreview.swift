@@ -1,0 +1,320 @@
+import SwiftUI
+import AppKit
+import HorionKit
+@testable import Horion
+
+// The menu bar menu, drawn for `--snapshot`: a real NSMenu cannot be drawn offscreen.
+
+/// The colours and metrics of a native dark macOS menu. Not Theme tokens: this imitates the system.
+private enum NativeMenu {
+    static let font = Font.system(size: 13)
+    static let small = Font.system(size: 12)
+    static let highlight = Color(hex: "#0A66E0")
+    static let surface = Color(red: 38 / 255, green: 37 / 255, blue: 44 / 255).opacity(0.94)
+    static let dim = Color.white.opacity(0.6)
+    static let time = Color.white.opacity(0.62)
+    static let separator = Color.white.opacity(0.11)
+    static let soon = Color(hex: "#FF6B61")
+    static let rowHeight: CGFloat = 22
+    static let separatorHeight: CGFloat = 11
+    static let padding: CGFloat = 5
+    /// The system menu's corners: 12 for the menu, 8 for a highlighted row and a button. Fixed; not the app's `Radius` scale.
+    static let radius: CGFloat = 12
+    static let rowRadius: CGFloat = 8
+}
+
+/// The menu drawn from the same model and layout as the NSMenu (`MenuBarMenu.lines`), on the 900 pt preview screen.
+struct MenuBarMenuPreview: View {
+    let menu: MenuBarMenuModel
+    var use24h = true
+    /// Highlighted row (index into `menu.rows`).
+    var highlight: Int?
+    /// Half the 900 pt preview screen, as the real menu uses half of its screen.
+    static let maxHeight: CGFloat = 450
+
+    var lines: [MenuBarLine] { MenuBarMenu.lines(menu, maxHeight: Self.maxHeight) }
+
+    static func height(_ l: MenuBarLine) -> CGFloat { l == .separator ? NativeMenu.separatorHeight : NativeMenu.rowHeight }
+
+    /// Top of row `i` (index into `menu.rows`) inside the menu surface; the fold row that holds it when it did not fit.
+    static func rowTop(_ i: Int, in m: MenuBarMenuModel) -> CGFloat {
+        let id = m.rows.indices.contains(i) ? m.rows[i].id : nil
+        var y = NativeMenu.padding
+        for l in MenuBarMenu.lines(m, maxHeight: maxHeight) {
+            if case .row(let r) = l, r.id == id { return y }
+            if case .fold(_, _, let s) = l, s.contains(where: { $0.rows.contains { $0.id == id } }) { return y }
+            y += height(l)
+        }
+        return y
+    }
+
+    var body: some View {
+        let hlID = highlight.flatMap { menu.rows.indices.contains($0) ? menu.rows[$0].id : nil }
+        let lines = lines
+        let width = MenuBarRowView.width(for: lines, use24h: use24h)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(lines.indices, id: \.self) { i in
+                switch lines[i] {
+                case .header(let t): MenuHeaderLine(text: t, countdown: i == 0 ? menu.focus?.text : nil)
+                case .row(let r): MenuEventRow(row: r, highlighted: r.id == hlID, use24h: use24h)
+                case .fold(let t, let d, _): MenuFoldRow(title: t, detail: d)
+                case .separator: MenuSeparator()
+                }
+            }
+            MenuSeparator()
+            MenuCommandRow(title: "Open Horion", key: "")
+            MenuCommandRow(title: "Settings\u{2026}", key: "\u{2318},")
+            MenuSeparator()
+            MenuCommandRow(title: "Quit Horion", key: "\u{2318}Q")
+        }
+        .frame(width: width)
+        .padding(.vertical, NativeMenu.padding)
+        .menuSurface()
+    }
+}
+
+/// An event row's menu, drawn.
+struct MenuBarSubmenuPreview: View {
+    let items: [MenuBarSubItem]
+    static func height(_ items: [MenuBarSubItem]) -> CGFloat {
+        items.reduce(2 * NativeMenu.padding) { $0 + ($1 == .separator ? NativeMenu.separatorHeight : NativeMenu.rowHeight) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(items.indices, id: \.self) { i in
+                let it = items[i]
+                switch it {
+                case .separator: MenuSeparator()
+                case .header(let t): MenuHeaderLine(text: t, countdown: nil)
+                default:
+                    HStack(spacing: 8) {
+                        ZStack {
+                            if case .respond(_, true) = it { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)) }
+                        }.frame(width: 12).padding(.leading, -1)
+                        Text(it.title).font(NativeMenu.font)
+                        Spacer(minLength: 18)
+                        let k = MenuBarController.key(it)
+                        if !k.isEmpty { Text("\u{2318}" + k.uppercased()).font(NativeMenu.font).tracking(0.5).foregroundStyle(NativeMenu.dim) }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9).frame(height: NativeMenu.rowHeight)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(NativeMenu.padding)
+        .menuSurface()
+    }
+}
+
+private struct MenuHeaderLine: View {
+    let text: String
+    let countdown: String?
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text).font(NativeMenu.font).foregroundStyle(NativeMenu.dim)
+            if let countdown { Text(countdown).font(NativeMenu.font).monospacedDigit().foregroundStyle(NativeMenu.dim) }
+        }
+        .padding(.horizontal, 14).frame(height: NativeMenu.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct MenuSeparator: View {
+    var body: some View {
+        Rectangle().fill(NativeMenu.separator).frame(height: 1).padding(.horizontal, 14).padding(.vertical, 5)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// `MenuBarRowView` drawn in SwiftUI: dot, start, title cut at 220 pt, icon for a row with a menu, the submenu arrow. No end time.
+private struct MenuEventRow: View {
+    let row: MenuBarMenuModel.Row
+    let highlighted: Bool
+    let use24h: Bool
+    var body: some View {
+        let hl = highlighted
+        HStack(spacing: 0) {
+            Group {
+                let first = hl ? Color.white : Palettes.cc(row.colorHex, dark: true).color
+                if row.tentative { Circle().strokeBorder(first, lineWidth: 1.5) }
+                else {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(first)
+                        if let second = row.secondColorHex, !hl { Rectangle().fill(Palettes.cc(second, dark: true).color) }
+                    }
+                    .clipShape(Circle())
+                }
+            }
+            .frame(width: Dim.dot, height: Dim.dot)
+            .padding(.leading, MenuBarRowView.dotX)
+            Text(row.start).font(NativeMenu.font).monospacedDigit().foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim)
+                .fixedSize().frame(width: MenuBarRowView.timeWidth(use24h), alignment: .leading)
+                .padding(.leading, MenuBarRowView.timeX - MenuBarRowView.dotX - Dim.dot)
+            Text(row.title).font(NativeMenu.font).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: MenuBarRowView.maxTitle, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                .padding(.leading, 8)
+            if row.join, let call = row.call {
+                Spacer(minLength: 12)
+                HStack(spacing: 4) {
+                    CallLogo(kind: call.kind, size: MenuBarRowView.logoSize, glyphColor: .black)
+                    Text("Join").font(Font(MenuBarRowView.pillFont)).foregroundStyle(.black)
+                }
+                .padding(.leading, 7).padding(.trailing, 8).frame(height: MenuBarRowView.pillHeight)
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(Color.white.opacity(hl ? 1 : 0.92)))
+            } else {
+                if let hint = row.hint {
+                    Image(systemName: hint == .call ? "video" : "person.2").font(.system(size: 10))
+                        .foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim).padding(.leading, 6)
+                }
+                Spacer(minLength: 0)
+            }
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(hl ? .white.opacity(0.86) : NativeMenu.dim)
+                .padding(.leading, MenuBarRowView.chevronGap).padding(.trailing, MenuBarRowView.trailing)
+        }
+        .foregroundStyle(.white)
+        .frame(height: NativeMenu.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: NativeMenu.rowRadius).fill(hl ? NativeMenu.highlight : .clear).padding(.horizontal, MenuBarRowView.inset))
+    }
+}
+
+/// The day after ("Mon 23 Nov  13 events ›") or what did not fit ("7 more tomorrow ›").
+private struct MenuFoldRow: View {
+    let title: String
+    let detail: String?
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(NativeMenu.font).foregroundStyle(detail == nil ? NativeMenu.dim : .white)
+            Spacer(minLength: 18)
+            if let detail { Text(detail).font(NativeMenu.small).monospacedDigit().foregroundStyle(NativeMenu.dim) }
+            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(NativeMenu.dim)
+        }
+        .padding(.leading, MenuBarRowView.timeX).padding(.trailing, MenuBarRowView.trailing)
+        .frame(height: NativeMenu.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct MenuCommandRow: View {
+    let title: String
+    let key: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(NativeMenu.font).foregroundStyle(.white)
+            Spacer(minLength: 18)
+            Text(key).font(NativeMenu.font).tracking(0.5).foregroundStyle(NativeMenu.dim)
+        }
+        .padding(.horizontal, 14).frame(height: NativeMenu.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private extension View {
+    func menuSurface() -> some View {
+        background(RoundedRectangle(cornerRadius: NativeMenu.radius).fill(NativeMenu.surface))
+            .overlay(RoundedRectangle(cornerRadius: NativeMenu.radius).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: NativeMenu.radius).inset(by: -1).strokeBorder(Color.black.opacity(0.5), lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 25, y: 18)
+    }
+}
+
+/// The menu bar item as the status item draws it, for the composite.
+struct MenuBarItemPreview: View {
+    let menu: MenuBarMenuModel
+    let display: MenuBarDisplay
+    var body: some View {
+        HStack(spacing: 6) {
+            if let f = menu.focus, display != .icon {
+                Circle().fill(Palettes.cc(menu.head?.colorHex ?? InkRGB.neutralHex, dark: true).color).frame(width: Dim.dot, height: Dim.dot)
+                if display == .titleAndCountdown, let t = menu.itemTitle {
+                    Text(t)
+                    Text("\u{00B7}").opacity(0.45)
+                    Text(f.text).monospacedDigit().opacity(0.72)
+                } else {
+                    Text(f.text).monospacedDigit()
+                }
+            } else {
+                Circle().strokeBorder(.white, lineWidth: 1.6).frame(width: 15, height: 15)
+                    .overlay(alignment: .topTrailing) {
+                        Circle().fill(menu.focus?.soon == true ? NativeMenu.soon : .white).frame(width: 5, height: 5).offset(x: 1, y: -1)
+                    }
+            }
+        }
+        .font(.system(size: 13, weight: .medium))
+    }
+}
+
+/// A 1440 x 900 screen with the menu bar and the open menu under the item.
+struct MenuBarScreenPreview: View {
+    let menu: MenuBarMenuModel
+    let display: MenuBarDisplay
+    let clock: String
+    var use24h = true
+    var highlight: Int?
+    /// Row (index into `menu.rows`) whose menu is open.
+    var submenu: [MenuBarSubItem]?
+
+    private static let size = CGSize(width: 1440, height: 900)
+    private static let menuTop: CGFloat = 32
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(hex: "#1D1A2B")
+            bar
+            menus
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .clipped()
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+    }
+
+    @State private var itemX: CGFloat = 0
+    @State private var menuWidth: CGFloat = 0
+    @State private var submenuWidth: CGFloat = 0
+
+    /// Under the item, right edges aligned when it would leave the screen; a row menu opens towards the side with room.
+    private var menus: some View {
+        let x = min(max(itemX, 8), Self.size.width - menuWidth - 8)
+        let right = x + menuWidth - 2
+        let subX = right + submenuWidth < Self.size.width - 8 ? right : x - submenuWidth + 2
+        return ZStack(alignment: .topLeading) {
+            MenuBarMenuPreview(menu: menu, use24h: use24h, highlight: highlight)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { menuWidth = $0 }
+                .offset(x: x, y: Self.menuTop)
+            if let submenu, let hl = highlight {
+                let h = MenuBarSubmenuPreview.height(submenu)
+                let top = min(max(Self.menuTop + MenuBarMenuPreview.rowTop(hl, in: menu) - 5, Self.menuTop), Self.size.height - h - 8)
+                MenuBarSubmenuPreview(items: submenu)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { submenuWidth = $0 }
+                    .offset(x: subX, y: top)
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "apple.logo").font(.system(size: 15)).padding(.horizontal, 9)
+            Text("Horion").fontWeight(.bold).padding(.horizontal, 9)
+            ForEach(["File", "Edit", "View", "Window", "Help"], id: \.self) { Text($0).padding(.horizontal, 9) }
+            Spacer(minLength: 0)
+            MenuBarItemPreview(menu: menu, display: display)
+                .padding(.horizontal, 9).frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: NativeMenu.rowRadius).fill(Color.white.opacity(0.2)))
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { itemX = $0 }
+            ForEach(["wifi", "battery.100percent", "switch.2"], id: \.self) {
+                Image(systemName: $0).font(.system(size: 14)).opacity(0.92).padding(.horizontal, 7)
+            }
+            Text(clock).monospacedDigit().padding(.horizontal, 9)
+        }
+        .font(.system(size: 13))
+        .padding(.leading, 16).padding(.trailing, 10)
+        .frame(width: Self.size.width, height: 30)
+        .background(Color(red: 20 / 255, green: 18 / 255, blue: 28 / 255).opacity(0.42))
+    }
+}

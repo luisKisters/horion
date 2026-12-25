@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// One-time move of a user's data from the app's former name (Calendr, bundle ID com.luiskisters.calendr) to Horion.
 /// The bundle ID change gives the app a fresh defaults domain, so without this settings, the Google account list,
@@ -13,17 +12,20 @@ enum LegacyMigration {
     /// Defaults keys whose name carried the old prefix.
     static let renamedKeys = ["calendr.settings.v2": AppSettings.key]
 
-    /// Runs once per user; later launches return straight away.
+    /// Runs until it worked once per user; later launches return straight away. A sign-in that was not saved is tried again at the next
+    /// launch. The cache folder is not: Horion has read the events anew by then.
     static func run(defaults: UserDefaults = .standard,
                     oldDomain: [String: Any]? = UserDefaults.standard.persistentDomain(forName: oldBundleID),
                     supportDir: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
                     tokens: TokenStore = KeychainTokenStore(),
-                    oldToken: (String) -> String? = readOldToken,
-                    removeOldToken: (String) -> Void = deleteOldToken) {
+                    oldToken: (String) -> String? = KeychainTokenStore(service: oldKeychainService).refreshToken,
+                    removeOldToken: (String) -> Void = KeychainTokenStore(service: oldKeychainService).deleteToken) {
         guard !defaults.bool(forKey: doneKey) else { return }
-        defer { defaults.set(true, forKey: doneKey) }
         var keys = 0, moved = 0, failed = 0, folder = false
-        defer { Log.notice(.migration, "calendr migration done", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder)) }
+        defer {
+            if failed == 0 { defaults.set(true, forKey: doneKey) }
+            Log.notice(.migration, failed == 0 ? "calendr migration done" : "calendr migration not complete", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder))
+        }
 
         // 1. defaults: copy what the new domain does not have yet
         for (k, v) in oldDomain ?? [:] {
@@ -32,7 +34,9 @@ enum LegacyMigration {
         }
 
         // 2. Keychain: re-save each account's refresh token under the new service (macOS may ask once to allow access)
-        for email in tokens.emails() where tokens.refreshToken(for: email) == nil {
+        for email in tokens.emails() {
+            // connected again meanwhile: the old one has no use
+            if tokens.refreshToken(for: email) != nil { removeOldToken(email); continue }
             guard let rt = oldToken(email) else { continue }
             guard tokens.save(refreshToken: rt, for: email) else { failed += 1; Log.error(.migration, "calendr token not saved", .id(email)); continue }
             removeOldToken(email); moved += 1
@@ -47,19 +51,4 @@ enum LegacyMigration {
             }
         }
     }
-
-    private static func oldQuery(_ email: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: oldKeychainService, kSecAttrAccount as String: email]
-    }
-
-    static func readOldToken(_ email: String) -> String? {
-        var q = oldQuery(email)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
-    }
-
-    static func deleteOldToken(_ email: String) { SecItemDelete(oldQuery(email) as CFDictionary) }
 }

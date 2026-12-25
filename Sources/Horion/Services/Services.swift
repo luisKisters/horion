@@ -15,8 +15,12 @@ final class Services {
     /// Google contacts as guest suggestions (Phase 8c).
     private(set) var googlePeople: [Teammate] = []
 
-    /// Settings sheet page (General, Accounts, Contacts).
+    let onboarding = Onboarding()
+    /// Series answered from the column whose other occurrences are still on the way back from Google.
+    var answeredSeries: Set<String> = []
+
     var settingsPage: SettingsPage = .general
+    let settingsFocus = SettingsFocus()
 
     init(contacts: ContactsBackend, google: GoogleAccounts? = nil) {
         self.contacts = ContactsResolver(backend: contacts)
@@ -49,9 +53,10 @@ final class Services {
         googleNamesVersion += 1
     }
 
-    /// The services for a run: the real ones for the app, fakes for `--demo`, snapshots, tours and tests.
+    /// The services for a run: the real ones for the app, fakes for `--demo`, snapshots and tests.
     static func make(_ o: LaunchOptions) -> Services {
         // Real Contacts only inside the app bundle (the usage description lives in its Info.plist): never in `swift test` or `swift run`.
+        if o.onboarding { return Services(contacts: FakeContacts([:], access: .notDetermined), google: DemoGoogleServer.accounts()) }
         if o.demo || !Bundle.main.bundlePath.hasSuffix(".app") { return demo() }
         return Services(contacts: SystemContacts(), google: GoogleAccounts(config: .load(), tokens: KeychainTokenStore(), http: URLSessionHTTPClient()))
     }
@@ -66,16 +71,6 @@ final class Services {
     }
 }
 
-enum SettingsPage: String, CaseIterable { case general, appearance, calendars, accounts, contacts, menuBar, shortcuts
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .calendars: "Calendars"
-        case .accounts: "Accounts"
-        case .contacts: "Contacts"
-        case .menuBar: "Menu bar"
-        case .shortcuts: "Shortcuts"
-        }
-    }
+enum SettingsPage: String, CaseIterable {
+    case general = "General", calendars = "Calendars", shortcuts = "Shortcuts"
 }

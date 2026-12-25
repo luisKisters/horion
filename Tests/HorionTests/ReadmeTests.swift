@@ -43,8 +43,7 @@ struct ReadmeTests {
     static let globals: [(GlobalShortcut, String)] = [(.menuDefault, "Open the menu bar menu"), (.appDefault, "Show or hide Horion"),
                                                       (.joinDefault, "Join a call")]
     /// "Not on the ? sheet": what each row's key must do.
-    static let extra: [String: ShortcutAction] = ["Search events": .searchEvents, "Show or hide the right column": .toggleRightColumn,
-                                                  "Join the call of the right column's lead card": .joinCall, "Refresh calendars": .refresh,
+    static let extra: [String: ShortcutAction] = ["Show or hide the column, second key": .toggleRightColumn,
                                                   "Bring Horion to the front": .mainWindow]
 
     @Test func everyShortcutOfTheSheetAndEveryGlobalKeyHasItsRow() throws {
@@ -62,7 +61,7 @@ struct ReadmeTests {
         let global = Set(Self.globals.map(\.0.display))
         for row in try Self.rows("## Shortcuts") {
             for cap in try Self.caps(row[0]) where !global.contains(cap) {
-                #expect(ShortcutResolver.resolve(Self.input(cap), textFocused: false) != nil, "README.md lists \(cap), which no shortcut takes")
+                #expect(ShortcutResolver.resolve(Self.input(cap), textFocused: false) != nil || StateKey(Self.input(cap)) != nil, "README.md lists \(cap), which no shortcut takes")
             }
         }
         let extra = try Self.rows("### Not on the ? sheet")

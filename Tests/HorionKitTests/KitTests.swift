@@ -8,6 +8,18 @@ let now = d(2026, 9, 29, 2, 32)  // Tuesday
 
 @Suite("Date math")
 struct DateMathTests {
+    /// HORION-77: after a trip an all-day event of this Mac keeps its id, and the id leads to its day in the new zone.
+    @Test func anAllDayEventsIdIsItsDay() throws {
+        let home = CalendarMath(timeZone: TimeZone(identifier: "Europe/Berlin")!), away = CalendarMath(timeZone: TimeZone(identifier: "America/New_York")!)
+        let day = home.date(year: 2026, month: 10, day: 5), there = away.date(year: 2026, month: 10, day: 5)
+        let id = EventKitMapping.id("a@b:1", start: day, isAllDay: true, math: home)
+        #expect(id == EventKitMapping.id("a@b:1", start: there, isAllDay: true, math: away))
+        let p = try #require(EventKitMapping.parts(id, math: away))
+        #expect(p.base == "a@b:1" && p.start == there)
+        let timed = EventKitMapping.id("a@b:1", start: day, isAllDay: false, math: home)
+        #expect(EventKitMapping.parts(timed, math: away)?.start == day && EventKitMapping.parts("none", math: home) == nil)
+    }
+
     @Test func weekStartsOnMonday() {
         #expect(berlin.startOfWeek(d(2026, 9, 29, 15)) == d(2026, 9, 28))
         #expect(berlin.startOfWeek(d(2026, 10, 4, 23, 59)) == d(2026, 9, 28))   // Sunday belongs to the week before
@@ -27,11 +39,6 @@ struct DateMathTests {
         // Europe/Berlin leaves DST on Oct 25 2026: that day has 25 hours.
         #expect(berlin.daysBetween(d(2026, 10, 24, 23), d(2026, 10, 26, 1)) == 2)
         #expect(berlin.addDays(d(2026, 10, 24, 10), 1) == d(2026, 10, 25, 10))
-    }
-    @Test func steps() {
-        #expect(berlin.step(mode: .week, anchor: d(2026, 9, 29), direction: 1) == d(2026, 10, 6))
-        #expect(berlin.step(mode: .month, anchor: d(2026, 12, 15), direction: 1) == d(2027, 1, 1))
-        #expect(berlin.step(mode: .custom(3), anchor: d(2026, 9, 29), direction: -1) == d(2026, 9, 26))
     }
     @Test func leftAlignedWeekStartsToday() {
         #expect(berlin.visibleStart(mode: .week, anchor: d(2026, 9, 29, 12), leftAligned: true) == d(2026, 9, 29))
@@ -156,54 +163,16 @@ struct CommandTests {
     @Test func noMatchIsEmpty() { #expect(CommandRegistry.matching("zzzq", hasSelection: false).isEmpty) }
 }
 
-@Suite("Upcoming")
-struct UpcomingTests {
-    let fmt = Fmt(math: berlin)
-    func ev(_ t: String, _ start: Date, mins: Int = 30, allDay: Bool = false, status: ResponseStatus = .confirmed) -> CalendarEvent {
-        CalendarEvent(calendarID: "c", title: t, start: start, end: start.addingTimeInterval(Double(mins) * 60), isAllDay: allDay, status: status)
-    }
-    @Test func nextEventIsLifted() {
-        let s = Upcoming.summarize(events: [
-            ev("Pack gym bag", d(2026, 9, 29, 7, 30)), ev("Meal Prep", d(2026, 9, 29, 7, 30)),
-            ev("Data Structures", d(2026, 9, 29, 8)), ev("Public Policy", d(2026, 9, 30, 10, 10)),
-        ], now: now, fmt: fmt)
-        #expect(s.next?.title == "Meal Prep")
-        #expect(s.sections.map(\.title) == ["Today", "Tomorrow"])
-        #expect(s.sections[0].events.map(\.title) == ["Pack gym bag", "Data Structures"])
-    }
-    @Test func skipsAllDayDeclinedAndPast() {
-        let s = Upcoming.summarize(events: [
-            ev("Holiday", d(2026, 9, 29), allDay: true), ev("Declined", d(2026, 9, 29, 9), status: .declined),
-            ev("Past", d(2026, 9, 28, 9)), ev("Real", d(2026, 9, 29, 9)),
-        ], now: now, fmt: fmt)
-        #expect(s.next?.title == "Real")
-        #expect(s.sections.isEmpty)
-    }
-    @Test func laterDaysUseWeekdayDate() {
-        let s = Upcoming.summarize(events: [ev("A", d(2026, 10, 1, 8)), ev("B", d(2026, 10, 1, 9))], now: now, fmt: fmt)
-        #expect(s.sections.map(\.title) == ["Thu Oct 1"])
-    }
-    @Test func noEvents() {
-        let s = Upcoming.summarize(events: [], now: now, fmt: fmt)
-        #expect(s.next == nil && s.sections.isEmpty)
-    }
-    @Test func ongoingEventIsNext() {
-        let s = Upcoming.summarize(events: [ev("Now", d(2026, 9, 29, 2, 0), mins: 60)], now: now, fmt: fmt)
-        #expect(s.next?.title == "Now" && s.sections.isEmpty)
-    }
-}
-
 @Suite("Text formatting")
 struct FormatTests {
     let fmt = Fmt(math: berlin)
     @Test func recurrenceText() {
         let start = d(2026, 9, 30, 10, 10)
         let t = RecurrenceDescriber.describe(Recurrence(frequency: .weekly, until: d(2026, 12, 18)), start: start, fmt: fmt)
-        #expect(t.lead == "Every week")
-        #expect(t.rest == "on Wed until Dec 18")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .daily), start: start, fmt: fmt).full == "Every day")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, interval: 2, weekdays: [4, 2]), start: start, fmt: fmt).full == "Every 2 weeks on Mon, Wed")
-        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6]), start: start, fmt: fmt).lead == "Every weekday")
+        #expect(t == "Every week on Wed until Dec 18")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .daily), start: start, fmt: fmt) == "Every day")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, interval: 2, weekdays: [4, 2]), start: start, fmt: fmt) == "Every 2 weeks on Mon, Wed")
+        #expect(RecurrenceDescriber.describe(Recurrence(frequency: .weekly, weekdays: [2, 3, 4, 5, 6]), start: start, fmt: fmt) == "Every weekday")
     }
     @Test func timeAndDates() {
         #expect(fmt.time(d(2026, 9, 29, 7, 5)) == "07:05")
@@ -234,7 +203,7 @@ struct SearchUndoTests {
     @Test func undoStackCapsAndPopsNewestFirst() {
         var u = UndoStack(limit: 2)
         let e = CalendarEvent(calendarID: "c", title: "x", start: now, end: now)
-        u.push(.created(e)); u.push(.deleted([e])); u.push(.updated(old: e, new: e))
+        u.push(.created(e)); u.push(.deleted(e)); u.push(.updated(old: e, new: e))
         #expect(u.changes.count == 2)
         if case .updated = u.pop()! {} else { Issue.record("expected updated first") }
     }
@@ -277,8 +246,7 @@ struct ShortcutTests {
     @Test func singleKeys() {
         #expect(r("t") == .today); #expect(r("j") == .nextPeriod); #expect(r("k") == .previousPeriod)
         #expect(r("c") == .createEvent); #expect(r("w") == .viewWeek); #expect(r(".") == .goToDate)
-        #expect(r("?", shift: true) == .showShortcuts); #expect(r("`") == .toggleSidebar); #expect(r("f") == .meetWith); #expect(r("/") == .searchEvents); #expect(r("p") == nil)
-        #expect(r("", code: 124) == .arrow(dx: 1, dy: 0)); #expect(r("", code: 123) == .arrow(dx: -1, dy: 0))
+        #expect(r("?", shift: true) == .showShortcuts); #expect(r("`") == .toggleRightColumn); #expect(r("f") == .meetWith); #expect(r("/") == .searchEvents); #expect(r("p") == nil)
     }
     @Test func bareKeysAreSwallowedByTextFields() {
         #expect(r("t", text: true) == nil)
@@ -288,16 +256,76 @@ struct ShortcutTests {
     @Test func commandKeysWorkWhileTyping() {
         #expect(r("k", cmd: true, text: true) == .commandMenu)
         #expect(r(",", cmd: true, text: true) == .settings)
-        #expect(r("", code: 53, text: true) == .escape)
     }
     @Test func modifiedVariants() {
         #expect(r("t", opt: true) == nil)
-        #expect(r("k", cmd: true, ctrl: true) == nil); #expect(r("b", cmd: true) == .toggleSidebar)
+        #expect(r("k", cmd: true, ctrl: true) == nil); #expect(r("b", cmd: true) == .toggleRightColumn)
         #expect(r(",", cmd: true) == .settings)
         #expect(r("1", cmd: true) == .mainWindow)
         #expect(r("z", cmd: true) == .undo)
         #expect(r("z", cmd: true, text: true) == nil)  // text field owns its own undo
         #expect(r("r", cmd: true) == .refresh)
+    }
+}
+
+/// The same keys on other keyboards. A line is a key: its code, what it types, with ⇧, with ⌘ (as Apple's layouts have it).
+@Suite("Shortcuts on other keyboards")
+struct KeyboardLayoutTests {
+    enum Layout: String, CaseIterable { case us, german, french, russian }
+    struct Key { var code: UInt16, plain: String, shift: String, command: String }
+    static let keys: [Layout: [Key]] = [
+        .us: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 6, plain: "z", shift: "Z", command: "z"),
+              Key(code: 13, plain: "w", shift: "W", command: "w"), Key(code: 46, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+              Key(code: 20, plain: "3", shift: "#", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: ",", shift: "<", command: ","),
+              Key(code: 44, plain: "/", shift: "?", command: "/"), Key(code: 47, plain: ".", shift: ">", command: "."), Key(code: 33, plain: "[", shift: "{", command: "["),
+              Key(code: 24, plain: "=", shift: "+", command: "="), Key(code: 27, plain: "-", shift: "_", command: "-")],
+        .german: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 16, plain: "z", shift: "Z", command: "z"),
+                  Key(code: 13, plain: "w", shift: "W", command: "w"), Key(code: 46, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+                  Key(code: 20, plain: "3", shift: "\u{A7}", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: ",", shift: ";", command: ","),
+                  Key(code: 26, plain: "7", shift: "/", command: "7"), Key(code: 27, plain: "\u{DF}", shift: "?", command: "\u{DF}"), Key(code: 47, plain: ".", shift: ":", command: "."),
+                  Key(code: 33, plain: "\u{FC}", shift: "\u{DC}", command: "\u{FC}"), Key(code: 30, plain: "+", shift: "*", command: "+"), Key(code: 44, plain: "-", shift: "_", command: "-"),
+                  Key(code: 6, plain: "y", shift: "Y", command: "y")],
+        .french: [Key(code: 17, plain: "t", shift: "T", command: "t"), Key(code: 40, plain: "k", shift: "K", command: "k"), Key(code: 13, plain: "z", shift: "Z", command: "z"),
+                  Key(code: 6, plain: "w", shift: "W", command: "w"), Key(code: 41, plain: "m", shift: "M", command: "m"), Key(code: 3, plain: "f", shift: "F", command: "f"),
+                  Key(code: 20, plain: "\"", shift: "3", command: "\""), Key(code: 18, plain: "&", shift: "1", command: "&"), Key(code: 46, plain: ",", shift: "?", command: ","),
+                  Key(code: 47, plain: ":", shift: "/", command: ":"), Key(code: 43, plain: ";", shift: ".", command: ";"), Key(code: 19, plain: "\u{E9}", shift: "2", command: "\u{E9}")],
+        .russian: [Key(code: 17, plain: "\u{435}", shift: "\u{415}", command: "t"), Key(code: 40, plain: "\u{43B}", shift: "\u{41B}", command: "k"), Key(code: 6, plain: "\u{44F}", shift: "\u{42F}", command: "z"),
+                   Key(code: 13, plain: "\u{446}", shift: "\u{426}", command: "w"), Key(code: 46, plain: "\u{44C}", shift: "\u{42C}", command: "m"), Key(code: 3, plain: "\u{430}", shift: "\u{410}", command: "f"),
+                   Key(code: 20, plain: "3", shift: "\u{2116}", command: "3"), Key(code: 18, plain: "1", shift: "!", command: "1"), Key(code: 43, plain: "\u{431}", shift: "\u{411}", command: ","),
+                   Key(code: 44, plain: "/", shift: "?", command: "/"), Key(code: 47, plain: "\u{44E}", shift: "\u{42E}", command: ".")],
+    ]
+    func press(_ l: Layout, _ code: UInt16, cmd: Bool = false, shift: Bool = false) -> ShortcutAction? {
+        let k = Self.keys[l]!.first { $0.code == code }!
+        return ShortcutResolver.resolve(KeyInput(characters: shift ? k.shift : k.plain, keyCode: code, command: cmd, shift: shift, withCommand: k.command), textFocused: false)
+    }
+
+    @Test(arguments: Layout.allCases) func lettersAndCommandKeysWorkEverywhere(_ l: Layout) {
+        #expect(press(l, 17) == .today && press(l, 40) == .previousPeriod && press(l, 3) == .meetWith)
+        #expect(press(l, l == .french ? 6 : 13) == .viewWeek && press(l, l == .french ? 41 : 46) == .viewMonth)
+        #expect(press(l, 40, cmd: true) == .commandMenu && press(l, 3, cmd: true) == .searchEvents)
+        let z: UInt16 = switch l { case .german: 16; case .french: 13; default: 6 }
+        #expect(press(l, z, cmd: true) == .undo && press(l, z, cmd: true, shift: true) == nil)
+        #expect(press(l, l == .french ? 46 : 43, cmd: true) == .settings)
+        #expect(press(l, 18, cmd: true, shift: l == .french) == .mainWindow)
+    }
+
+    @Test func signsAndDigitsAreWhereTheKeyboardHasThem() {
+        #expect(press(.us, 44) == .searchEvents && press(.us, 44, shift: true) == .showShortcuts)
+        #expect(press(.german, 26, shift: true) == .searchEvents, "/ is ⇧7")
+        #expect(press(.german, 27, shift: true) == .showShortcuts && press(.german, 26) == .viewDays(7))
+        #expect(press(.french, 47, shift: true) == .searchEvents && press(.french, 46, shift: true) == .showShortcuts)
+        #expect(press(.russian, 44) == .searchEvents && press(.russian, 44, shift: true) == .showShortcuts)
+        #expect(press(.us, 47) == .goToDate && press(.german, 47) == .goToDate && press(.french, 43, shift: true) == .goToDate && press(.russian, 47) == .goToDate)
+        #expect(press(.us, 20) == .viewDays(3) && press(.german, 20) == .viewDays(3) && press(.russian, 20) == .viewDays(3))
+        #expect(press(.french, 20, shift: true) == .viewDays(3) && press(.french, 19, shift: true) == .viewDays(2))
+        #expect(press(.us, 20, shift: true) == nil && press(.german, 20, shift: true) == nil)
+    }
+
+    /// Horion gives [ ] + - and a bare comma no meaning. The keys at their US places on other keyboards must not get one either.
+    @Test func otherSignsDoNothing() {
+        for (l, codes) in [(Layout.us, [33, 24, 27, 43]), (.german, [33, 30, 44, 43]), (.french, [46])] as [(Layout, [UInt16])] {
+            for c in codes { #expect(press(l, c) == nil, "\(l) \(c)") }
+        }
     }
 }
 

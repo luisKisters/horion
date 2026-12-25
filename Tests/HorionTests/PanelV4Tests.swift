@@ -77,7 +77,7 @@ struct PanelV4Tests {
         #expect(m.selectedEvent?.reminders == [0, 10, 30, 1440])
         m.updateSelected { $0.reminders = [30, 5, 30, 5] }
         #expect(m.selectedEvent?.reminders == [5, 30])
-        m.toggleReminder(5); m.removeReminder(30)
+        m.toggleReminder(5); m.toggleReminder(30)
         #expect(m.selectedEvent?.reminders.isEmpty == true)
     }
 
@@ -86,9 +86,8 @@ struct PanelV4Tests {
         let e = open(m, "wg")
         m.requestDeleteSelected()
         #expect(m.overlay == .deleteWithGuests(e.id) && stored(m, e.id) != nil)
-        m.openPanelMenu(.deleteSend)
-        m.deleteWithGuests(e.id, notify: false)
-        #expect(stored(m, e.id) == nil && m.overlay == nil && m.panelMenus.open == nil)
+        m.chooseGuests(m.panelState.guestChoice)
+        #expect(stored(m, e.id) == nil && m.overlay == nil)
         #expect(store(m).notices.last.map { $0.kind == "delete" && !$0.notify } == true)
     }
 
@@ -148,10 +147,10 @@ struct PanelV4Tests {
         let d = m.createEvent(start: s, end: s.addingTimeInterval(3600))!
         m.setSelectedTitle("Talk rehearsal")
         m.addMeet()
-        #expect(m.panelState.newMeet.contains(d.id) && m.selectedEvent?.conferencing.isEmpty == true)
+        #expect(m.edits.newMeet.contains(d.id) && m.selectedEvent?.conferencing.isEmpty == true)
         m.saveDraft()
         let saved = stored(m, d.id)!
-        #expect(CallLink.parse(saved)?.kind == .meet && m.panelState.newMeet.isEmpty)
+        #expect(CallLink.parse(saved)?.kind == .meet && m.edits.newMeet.isEmpty)
     }
 
     // MARK: Review fixes
@@ -185,7 +184,7 @@ struct PanelV4Tests {
         let r = k.gridGeometry.rect(for: p)
         let a = CGPoint(x: r.midX, y: r.minY + 10), b = CGPoint(x: r.midX, y: r.minY + 10 + k.gridGeometry.hourHeight)
         k.gridMouseDown(a); k.gridMouseDragged(CGPoint(x: a.x, y: a.y + 20)); k.gridMouseDragged(b); k.gridMouseUp(b)
-        #expect(k.panelState.unsent[w.id] != nil && stored(k, w.id)?.start == w.start && store(k).notices.isEmpty)
+        #expect(k.edits.unsent[w.id] != nil && stored(k, w.id)?.start == w.start && store(k).notices.isEmpty)
         #expect(k.event(id: w.id).map { k.fmt.time($0.start) } == "20:00")
     }
 
@@ -194,7 +193,7 @@ struct PanelV4Tests {
         let base = m.event(id: "v4.wg")!
         var next = base
         next.id = "v4.wg.next"; next.start = m.math.addDays(base.start, 7); next.end = m.math.addDays(base.end, 7)
-        _ = try? m.store.create(next)
+        _ = try? m.store.create(next, notify: false)
         m.storeChanged()
         m.select(eventID: base.id)
         m.requestDeleteSelected()
@@ -228,14 +227,14 @@ struct PanelV4Tests {
 
     @Test func editorStateDoesNotCarryOverToAnotherEvent() {
         let m = makeModelV4()
-        let wg = open(m, "wg")
-        m.panelMenus.expandedGuest = "\(wg.id)|guest:me"
+        _ = open(m, "wg")
+        m.panelMenus.allGuests = true
         m.panelMenus.guestQuery = "the"
         m.searchPlaces("Mark")
         m.openPanelMenu(.places)
         let other = open(m, "c2")
-        #expect(m.panelMenus.open == nil && m.panelMenus.expandedGuest == nil && m.panelMenus.guestQuery.isEmpty)
-        #expect(m.panelMenus.places.isEmpty && m.panelMenus.placeQuery.isEmpty && !m.panelMenus.pastingLink)
+        #expect(m.panelMenus.open == nil && !m.panelMenus.allGuests && m.panelMenus.guestQuery.isEmpty)
+        #expect(m.panelMenus.places.isEmpty && m.panelMenus.placeQuery.isEmpty && m.panelMenus.opened == nil)
         #expect(stored(m, other.id)?.location.isEmpty == true)
     }
 

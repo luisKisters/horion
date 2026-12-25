@@ -23,11 +23,26 @@ struct PanelPickerTests {
         m.panelFieldFocusChanged(f)
     }
 
+    /// A pick closes the list and the field keeps the keyboard: a click on that field opens it again.
+    @Test func aClickOnTheFieldOpensItsListAgain() {
+        let m = makeModelV4(), window = CGSize(width: 1000, height: 700)
+        _ = open(m)
+        focus(m, .date)
+        m.panelMenus.frames[.datePicker] = CGRect(x: 800, y: 100, width: 60, height: 20)
+        m.pickDate(m.math.addDays(m.now, 1))
+        #expect(m.panelMenus.open == nil)
+        PanelClickAway.pressed(at: CGPoint(x: 100, y: 590), in: window, model: m)
+        #expect(m.panelMenus.open == nil, "a click elsewhere does not")
+        PanelClickAway.pressed(at: CGPoint(x: 830, y: 590), in: window, model: m)
+        #expect(m.panelMenus.open == .datePicker)
+    }
+
     // MARK: Times
 
     @Test func timeSlots() {
         #expect(TimeSlots.starts.count == 96 && TimeSlots.starts.first == 0 && TimeSlots.starts.last == 1425)
         #expect(TimeSlots.ends(after: 570).first == 585 && TimeSlots.ends(after: 570).last == 1440)
+        #expect(TimeSlots.ends(after: 22 * 60).last == 34 * 60, "an evening: 12 hours on, into the morning")
         #expect(TimeSlots.ends(after: 575).first == 585, "an odd start: the end list starts at the next step")
         #expect(TimeSlots.slot(for: 622, in: TimeSlots.starts) == 615)
         #expect(TimeSlots.move(615, by: -1, in: TimeSlots.starts) == 600)
@@ -64,7 +79,7 @@ struct PanelPickerTests {
         #expect(m.panelMenus.open == .endTime)
         let start = m.math.minutesSinceMidnight(e.start)
         #expect(m.timeChoices(.endTime).first == (start / 15 + 1) * 15)
-        #expect(m.timeLength(start + 180) == "3 h" && m.timeLength(start + 195) == "3 h 15" && m.timeLength(start + 45) == "45 min")
+        #expect(m.timeLength(start + 180) == "3 h" && m.timeLength(start + 195) == "3 h 15 min" && m.timeLength(start + 45) == "45 min")
         m.fieldPickerTyped(.end, "2210")
         #expect(m.highlightedMinutes == 22 * 60 + 0)
         m.fieldPickerTyped(.end, "22:20")
@@ -155,9 +170,6 @@ struct PanelPickerTests {
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
         #expect(m.selectedEvent?.timeZoneID == "Asia/Tokyo" && m.panelMenus.open == nil && m.panelMenus.stop == .timeZone)
         #expect(m.selectedEvent?.start == e.start, "the moment stays; the zone says where it is kept")
-        #expect(m.zoneLabel(m.selectedEvent!) == ("GMT+9", "Tokyo"))
-        #expect(m.zoneLabel(e).city == TimeZoneList.city(e.timeZoneID), "the calendar's own zone shows too")
-        #expect(TimeZoneList.shortOffset(19800) == "GMT+5:30" && TimeZoneList.shortOffset(-14400) == "GMT-4" && TimeZoneList.shortOffset(0) == "GMT")
         // the mouse: the button opens the list, typing still searches it
         m.panelMenus.stop = nil
         m.openZonePicker()
@@ -206,8 +218,8 @@ struct PanelPickerTests {
     @Test func repeatMenuByKeyboardMakesASeries() throws {
         let m = makeModelV4()
         let e = open(m)
-        #expect(e.recurrence == nil && m.panelStops.contains(.repeats))
-        m.focusPanelStop(.repeats)
+        #expect(e.recurrence == nil && m.panelStops.contains(.add(.repeats)))
+        m.focusPanelStop(.add(.repeats))
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
         #expect(m.panelMenus.open == .repeats && m.panelMenus.highlight == "rep:none")
         #expect(key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown) && key(m, "", ShortcutResolver.keyDown))
@@ -231,7 +243,7 @@ struct PanelPickerTests {
         #expect(m.selectedEvent?.recurrence?.until != nil)
         #expect(m.store.series(of: m.selectedEvent!).count > 50, "the steps are held while the menu is open")
         // Return writes the steps (Esc would drop them: RepeatFollowUpTests)
-        #expect(key(m, "\r", ShortcutResolver.keyReturn) && m.panelMenus.open == nil && m.heldRule == nil)
+        #expect(key(m, "\r", ShortcutResolver.keyReturn) && m.panelMenus.open == nil && m.edits.heldRule == nil)
         let ended = m.store.series(of: m.selectedEvent!)
         #expect((4...5).contains(ended.count), "every 2 weeks for 2 months")
 
@@ -258,8 +270,8 @@ struct PanelPickerTests {
         m.openRepeatMenu()
         m.setSelectedRecurrence(RepeatRules.rule(.daily, start: wg.start, math: m.math))
         // v21 `scope: ask`: the new rule waits for All events or This and following
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.panelMenus.open == nil)
-        #expect(m.spanChoices(wg.id) == [.cancel, .all, .future] && m.spanChoice == .all)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.panelMenus.open == nil)
+        #expect(m.spanChoices(wg.id) == [.cancel, .future, .all] && m.spanChoice == .all)
         #expect(m.store.series(of: wg).allSatisfy { $0.recurrence == wg.recurrence }, "nothing is saved before the choice")
         m.chooseEdit(wg.id, .cancel)
         #expect(m.overlay == nil && m.event(id: wg.id)?.recurrence == wg.recurrence)
@@ -304,7 +316,7 @@ struct PanelPickerTests {
         let until = try #require(m.selectedEvent?.recurrence?.until)
         m.closePanelMenu()
         // one question for all the steps, then one write
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.heldRule == nil)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.edits.heldRule == nil)
         m.chooseEdit(wg.id, .all)
         #expect(demo.notices.count == notices + 1 && m.selectedEvent?.recurrence?.until == until)
     }
@@ -316,8 +328,8 @@ struct PanelPickerTests {
         m.stepCustomRepeat("rep:every", by: 1)
         m.pickRepeat(RepeatRules.rule(.daily, start: wg.start, math: m.math))
         // one question, about the daily rule (the base is the stored weekly one)
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.edited.recurrence?.frequency == .daily)
-        #expect(m.recurringEdit?.base.recurrence == wg.recurrence && m.heldRule == nil)
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.edited.recurrence?.frequency == .daily)
+        #expect(m.edits.recurringEdit?.base.recurrence == wg.recurrence && m.edits.heldRule == nil)
     }
 
     @Test func everyPanelMenuOpensLeftOfThePanel() {
@@ -325,16 +337,16 @@ struct PanelPickerTests {
         let field = CGRect(x: 1200, y: 300, width: 80, height: 20)
         for m in PanelMenu.allCases {
             let w = PanelMenuLayer.width(m)
-            let o = PanelMenuLayer.origin(m, anchor: field, size: CGSize(width: w, height: 200), in: win)
+            let o = PanelMenuLayer.origin(anchor: field, size: CGSize(width: w, height: 200), in: win)
             #expect(o.width == win.width - PanelMetrics.width - w - 8 && o.height == field.minY - 6, "\(m): over the grid, level with the field")
             // a field low in the window: the menu moves up, 8 pt inside
-            let low = PanelMenuLayer.origin(m, anchor: CGRect(x: 1200, y: 860, width: 80, height: 20), size: CGSize(width: w, height: 300), in: win)
+            let low = PanelMenuLayer.origin(anchor: CGRect(x: 1200, y: 860, width: 80, height: 20), size: CGSize(width: w, height: 300), in: win)
             #expect(low.height == win.height - 300 - 8)
         }
         // a narrow window: the menu stays 8 pt inside on the left
-        let narrow = PanelMenuLayer.origin(.timeZone, anchor: field, size: CGSize(width: 296, height: 200), in: CGSize(width: PanelMetrics.width + 100, height: 600))
+        let narrow = PanelMenuLayer.origin(anchor: field, size: CGSize(width: 296, height: 200), in: CGSize(width: PanelMetrics.width + 100, height: 600))
         #expect(narrow.width == 8)
-        #expect(PanelMenuLayer.width(.startTime) == 64 && PanelMenuLayer.width(.endTime) == 136, "the lists hug their rows")
+        #expect(PanelMenuLayer.width(.startTime) == 64 && PanelMenuLayer.width(.endTime) == 144, "the lists hug their rows")
     }
 
     @Test func storesWriteTheRule() {
@@ -406,6 +418,7 @@ struct PanelPickerTests {
     @Test func guestsByKeyboard() throws {
         let m = makeModelV4()
         let e = open(m)
+        m.addRow(.participants)
         #expect(m.panelStops.contains(.guest))
         focus(m, .guest)
         m.guestQueryChanged("")
@@ -429,13 +442,10 @@ struct PanelPickerTests {
         try #require(m.store is DemoStore)
         (m.store as! DemoStore).canEditParticipants = false
         _ = open(m)
-        #expect(!m.panelStops.contains(.guest), "no guest field to Tab to")
-        // the card's Open Accounts button is a stop where the field was, Option-P reaches it
-        let stops = m.panelStops
-        let i = try #require(stops.firstIndex(of: .guestsCard))
-        #expect(stops[i - 1] == .repeats && PanelTabOrder.jump("p", in: stops) == .guestsCard)
+        m.addRow(.participants)
+        #expect(!m.panelStops.contains(.guest) && m.panelStops.contains(.guestsCard), "the card in place of the field")
         m.focusPanelStop(.guestsCard)
         #expect(key(m, "\r", ShortcutResolver.keyReturn))
-        #expect(m.overlay == .settings && m.services.settingsPage == .accounts)
+        #expect(m.overlay == .settings && m.services.settingsPage == .calendars)
     }
 }

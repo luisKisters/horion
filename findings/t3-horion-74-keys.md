@@ -1,0 +1,8 @@
+- 2026-12-23 | review | high | keys | On a German keyboard / (⇧7) opened the shortcuts instead of the search | fixed: yes. Missed because every key test used a US keyboard; US, German, French and Russian are in the tests now
+- 2026-12-23 | review | medium | keys | On a French keyboard 2 to 9 did nothing; on a Russian, Greek or Hebrew one no letter and no ⌘ key worked | fixed: yes
+- 2026-12-23 | review | medium | keys | ⌘Q, ⌘H, ⌘W and ⌘M did nothing over Settings, the shortcuts or a question | fixed: yes
+- 2026-12-23 | review | medium | keys | After a search was left through the command menu the keyboard could be dead for up to 2 seconds | fixed: yes
+- 2026-12-23 | review | medium | keys | ⌥← and ⌥→ in day view dropped or saved a new event instead of moving it | fixed: yes
+- 2026-12-23 | review | low | keys | Esc did not end a new all-day event while it was still dragged | fixed: yes
+- 2026-12-23 | review | low | command menu | The menu and the keys had two lists of the same actions; Go to today closed the open event, T did not | fixed: yes, one list, the event stays open
+- 2026-12-23 | review | low | keys | The question mark of an Arabic keyboard opens the search, not the shortcuts | no: the keys on it work otherwise, and ⌘K finds the shortcuts

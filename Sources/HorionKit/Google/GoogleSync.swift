@@ -21,18 +21,18 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
     /// A full sync collects here and replaces `items` only when its last page arrived.
     private var pending: [String: GEvent]?
     private var pageToken: String?
-    /// The token the running round started with (incremental pages all send it).
-    private var roundToken: String?
+    /// How many full syncs began: what one brings cannot be told apart from what was there.
     public private(set) var fullSyncs = 0
+    /// When the last full sync ended. Nil: before Horion kept it.
+    public var fullAt: Date?
+    /// Read while only busy times were shared. Other access is no change to an event, so Google would not send the titles.
+    public var busyOnly: Bool?
 
     public init(syncToken: String? = nil) { self.syncToken = syncToken }
 
-    public var isRunning: Bool { pageToken != nil || pending != nil }
-
     /// The next `events.list` request: the next page of the running round, else a new round (full when there is no token).
     public mutating func nextRequest() -> Request {
-        if let p = pageToken { return Request(syncToken: roundToken, pageToken: p) }
-        roundToken = syncToken
+        if let p = pageToken { return Request(syncToken: syncToken, pageToken: p) }
         if syncToken == nil { pending = [:]; fullSyncs += 1 }
         return Request(syncToken: syncToken, pageToken: nil)
     }
@@ -56,15 +56,23 @@ public struct GoogleCalendarSync: Codable, Equatable, Sendable {
         return true
     }
 
-    /// 410 Gone: the sync token expired. Everything is dropped; the next request is a full sync.
-    public mutating func gone() {
-        syncToken = nil; roundToken = nil; pageToken = nil; pending = nil
-        items = [:]
+    /// The next request is a full sync (410 Gone: the sync token expired). What is kept stays until its last page arrived.
+    public mutating func restart() { syncToken = nil; pageToken = nil; pending = nil }
+
+    /// Our writes since the round began win over what it read. Nil: deleted.
+    public func applying(_ writes: [(gid: String, event: GEvent?)]) -> GoogleCalendarSync {
+        var s = self
+        for w in writes { if let g = w.event { s.upsert(g) } else { s.remove(w.gid) } }
+        // our insert of a series answered with its main event; now that the round brought its occurrences, they replace it
+        let expanded = Set(s.items.values.compactMap(\.recurringEventId))
+        for (gid, g) in s.items where g.recurrence != nil && g.recurringEventId == nil && expanded.contains(gid) { s.remove(gid) }
+        return s
     }
 
-    /// Our own write, applied at once (the next incremental round confirms it).
+    /// Our own write, applied at once (the next incremental round confirms it). A later version that a round read stays: someone changed
+    /// the event after us, and no later round would bring that again.
     public mutating func upsert(_ e: GEvent) {
-        guard let id = e.id else { return }
+        guard let id = e.id, !e.isOlder(than: items[id]) else { return }
         items[id] = e
         if pending != nil { pending?[id] = e }
     }

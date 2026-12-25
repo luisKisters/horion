@@ -26,6 +26,41 @@ struct RepeatFollowUpTests {
         return (demo, second)
     }
 
+    /// HORION-88: no calendar takes a single occurrence, so the series goes and Horion says so.
+    @Test func anotherCalendarTakesTheWholeSeries() throws {
+        let m = makeModelV4(), demo = try #require(m.store as? DemoStore)
+        var wg = try #require(m.event(id: "v4.wg"))
+        wg.attendees = []; wg.recurrence = Recurrence(frequency: .weekly)
+        try demo.update(wg, span: .all)
+        m.select(eventID: wg.id)
+        m.setSelectedCalendar(DemoDataV4.club)
+        #expect(demo.series(of: wg).count > 2 && demo.series(of: wg).allSatisfy { $0.calendarID == DemoDataV4.club })
+        #expect(m.toast?.text.hasPrefix("The whole series moved to ") == true)
+    }
+
+    /// HORION-82: the demo calendar does as Google and macOS do.
+    @Test(arguments: [EditSpan.all, .future]) func aMovedWeekdayMovesInTheRule(span: EditSpan) throws {
+        let m = makeModelV4(), demo = try #require(m.store as? DemoStore), cal = m.math.calendar
+        let wg = try #require(m.event(id: "v4.wg"))      // a Sunday
+        var both = wg
+        both.recurrence = Recurrence(frequency: .weekly, weekdays: [1, 3])
+        try demo.update(both, span: .all)
+        let days = { demo.series(of: wg).sorted { $0.start < $1.start }.prefix(6).map { cal.component(.weekday, from: $0.start) } }
+        try #require(days() == [1, 3, 1, 3, 1, 3])
+        var e = try #require(demo.series(of: wg).sorted { $0.start < $1.start }.dropFirst(2).first)
+        e.start = m.math.addDays(e.start, -1); e.end = m.math.addDays(e.end, -1)
+        try demo.update(e, span: span)
+        #expect(days() == (span == .all ? [7, 3, 7, 3, 7, 3] : [1, 3, 7, 3, 7, 3]))
+        #expect(demo.series(of: wg).max { $0.start < $1.start }?.recurrence?.weekdays == [3, 7])
+    }
+
+    /// The rules of macOS calendars, also those that the Repeat menu cannot show.
+    @Test(arguments: ["FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5", "FREQ=MONTHLY;BYDAY=2MO;INTERVAL=2", "FREQ=MONTHLY;BYDAY=-1FR", "FREQ=MONTHLY;BYMONTHDAY=13;UNTIL=20270101T100000Z", "FREQ=YEARLY;BYDAY=1MO;BYMONTH=11"])
+    func aRuleOfMacOSComesBackAsItWas(line: String) {
+        let r = EventKitStore.convert(EventKitStore.rule(line: "RRULE:" + line))
+        #expect(RRule.lines(r, zone: .current).first.map { Set($0.dropFirst(6).split(separator: ";")) } == Set(line.split(separator: ";")))
+    }
+
     /// G16: "Does not repeat" on the last occurrence asks first, as it changes the occurrences before it too.
     @Test func ruleChangeOnTheLastOccurrenceAsks() throws {
         let m = makeModelV4()
@@ -39,7 +74,7 @@ struct RepeatFollowUpTests {
         try #require(m.store.series(of: last).count == 2 && !m.deleteOffersFollowing(last))
         m.select(eventID: last.id)
         m.setSelectedRecurrence(nil)
-        #expect(m.overlay == .editRecurring(last.id) && m.recurringEdit?.rule == true, "asked, not saved")
+        #expect(m.overlay == .editRecurring(last.id) && m.edits.recurringEdit?.rule == true, "asked, not saved")
         #expect(m.store.series(of: last).count == 2)
     }
 
@@ -54,7 +89,7 @@ struct RepeatFollowUpTests {
         #expect(demo.notices.count == notices && m.overlay == nil, "nothing written, nobody mailed")
         #expect(m.selectedUnsent?.edited.recurrence?.frequency == .daily && m.selectedUnsent?.edited.title == "Flat dinner and games")
         m.sendUnsent(notify: true)
-        #expect(m.overlay == .editRecurring(wg.id) && m.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .all, .future])
+        #expect(m.overlay == .editRecurring(wg.id) && m.edits.recurringEdit?.rule == true && m.spanChoices(wg.id) == [.cancel, .future, .all])
         m.chooseEdit(wg.id, .all)
         #expect(demo.notices.count == notices + 1 && demo.notices.last.map { $0.kind == "update" && $0.notify } == true)
         let now = try #require(m.selectedEvent)
@@ -76,7 +111,7 @@ struct RepeatFollowUpTests {
         m.openRepeatMenu(byKeyboard: true)
         m.panelMenus.highlight = "rep:every"
         #expect(key(ShortcutResolver.keyRight) && m.selectedEvent?.recurrence?.interval == 2)
-        #expect(key(ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.heldRule == nil)
+        #expect(key(ShortcutResolver.keyEscape) && m.panelMenus.open == nil && m.edits.heldRule == nil)
         #expect(m.selectedEvent?.recurrence == rule && m.store.series(of: m.selectedEvent!).allSatisfy { $0.recurrence == rule })
         m.openRepeatMenu(byKeyboard: true)
         m.panelMenus.highlight = "rep:every"
@@ -118,7 +153,7 @@ struct RepeatFollowUpTests {
         var e = try flatDinner(m)
         e.id = "v4.wg.unread"; e.recurrence = nil
         #expect(m.ruleNotLoaded(e))
-        try demo.create(e)
+        try demo.create(e, notify: false)
         m.select(eventID: e.id)
         try #require(m.selectedEvent?.recurrence == nil && m.selectedEvent?.seriesID != nil)
         m.openRepeatMenu()
@@ -147,7 +182,7 @@ struct RepeatFollowUpTests {
         let demo = try #require(m.store as? DemoStore)
         var e = try flatDinner(m)
         e.id = "v4.wg.unread"; e.recurrence = nil
-        try demo.create(e)
+        try demo.create(e, notify: false)
         m.select(eventID: e.id)
         m.setSelectedTitle("Dinner")
         try #require(m.selectedUnsent?.base.recurrence == nil)
@@ -191,8 +226,8 @@ struct RepeatFollowUpTests {
         let second = try #require(m.store.series(of: made).sorted { $0.start < $1.start }.dropFirst().first)
         m.select(eventID: second.id)
         m.setSelectedRecurrence(nil)
-        try #require(m.recurringEdit?.rule == true)
-        let asked = try #require(m.recurringEdit?.edited), shown = try #require(m.selectedEvent)
+        try #require(m.edits.recurringEdit?.rule == true)
+        let asked = try #require(m.edits.recurringEdit?.edited), shown = try #require(m.selectedEvent)
         #expect(m.repeatText(asked) == nil && m.repeatText(shown) == nil)
         m.chooseEdit(second.id, .cancel)
         let (_, wg) = try flatDinnerSeries(m)
@@ -233,10 +268,10 @@ struct RepeatFollowUpTests {
     /// `patchIgnored`: a PATCH is answered but the server keeps its copy of the occurrences (so the next sync brings no change);
     /// a new rule for the main event is kept, as Google does.
     func google(rule: LockedRule, patchFails: Bool = false, patchIgnored: Bool = false, gate: Gate? = nil, patchGate: Gate? = nil) async -> (GoogleStore, DemoGoogleServer, FakeHTTPClient) {
-        let server = DemoGoogleServer()
+        let server = DemoGoogleServer(), first = LockedFlag()
         let http = FakeHTTPClient { r in
             if r.method == "GET" && r.path.hasSuffix("/events/wg") {
-                gate?.wait()
+                if first.take() { gate?.wait() }        // the reads after it are answered
                 let start = GDateTime(dateTime: "2026-10-04T19:00:00+02:00", timeZone: "Europe/Berlin")
                 let main = GEvent(id: "wg", summary: "Flat dinner", start: start, end: start, recurrence: [rule.value])
                 return ((try? JSONEncoder().encode(main)) ?? Data(), 200)
@@ -305,10 +340,13 @@ struct RepeatFollowUpTests {
         let gate = Gate()
         let (s, _, http) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"), patchIgnored: true, gate: gate)
         var e = try #require(wg(s))
-        s.loadRecurrence(e)                  // the read waits at the gate
+        s.loadRecurrence(e)
+        defer { gate.open() }
+        // the change reads the main event too: only once this read waits at the gate is it the one that is held back
+        try await waitOnMainLoop("the read waits at the gate") { gate.isReached }
         e.recurrence = Recurrence(frequency: .daily)
         _ = try s.update(e, span: .all, notify: false)
-        while !http.sent.contains(where: { $0.method == "PATCH" }) { try? await Task.sleep(nanoseconds: 2_000_000) }
+        try await waitOnMainLoop("the change is on its way") { http.sent.contains { $0.method == "PATCH" } }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)
@@ -330,10 +368,24 @@ struct RepeatFollowUpTests {
         let body = try JSONEncoder().encode(GEvent(location: "The new flat"))
         _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
         s.sync()
-        while reads() == before || s.isSyncing || s.inFlight > 1 { try? await Task.sleep(nanoseconds: 2_000_000) }
+        defer { gate.open() }
+        try await waitOnMainLoop("the rule was read again") { reads() >= before + 2 && !s.isSyncing && s.inFlight <= 1 }
         gate.open()
         await s.idle()
         #expect(wg(s)?.recurrence?.frequency == .daily)
+    }
+
+    /// A changed occurrence makes Horion read the series' rule again. The same rule is no second change of the events.
+    @Test func readingTheSameRuleAgainIsNoNews() async throws {
+        let (s, server, _) = await google(rule: LockedRule("RRULE:FREQ=WEEKLY;BYDAY=SU"))
+        s.loadRecurrence(try #require(wg(s))); await s.idle()
+        try #require(wg(s)?.recurrence != nil)
+        let body = try JSONEncoder().encode(GEvent(location: "The new flat"))
+        _ = server.handle(FakeHTTPClient.Sent(method: "PATCH", url: GoogleCalendarAPI.base.appendingPathComponent("calendars/\(DemoDataV4.personal)/events/wg"), body: body))
+        var told = 0
+        s.onChange = { told += 1 }
+        s.sync(); await s.idle()
+        #expect(told == 1 && wg(s)?.location == "The new flat" && wg(s)?.recurrence != nil)
     }
 
     /// G19: a new series is shown once on its first day: Google's answer to the insert (the main event) gives way to the

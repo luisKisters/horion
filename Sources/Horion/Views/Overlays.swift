@@ -14,41 +14,35 @@ struct OverlayHost: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let isSheet: Bool = { if case .command? = model.overlay { return false }; return model.overlay != nil }()
+        let isSheet = model.overlay.map(\.isSheet) ?? false
         ZStack(alignment: .top) {
             if let o = model.overlay {
-                Theme.scrim.ignoresSafeArea().onTapGesture { model.closeOverlay() }.transition(.opacity)
-                switch o {
-                case .command: CommandMenu().padding(.top, 102).transition(.palette)
-                case .shortcuts: ShortcutsSheet().frame(maxHeight: .infinity).transition(.sheet)
-                case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
-                case .deleteRecurring(let id): DeleteRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
-                case .editRecurring(let id): EditRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
-                case .deleteWithGuests(let id): DeleteWithGuestsDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                (o == .calendars ? Color.black.opacity(0.001) : Theme.scrim).ignoresSafeArea().onTapGesture { model.overlay = nil }.transition(.opacity)
+                Group {
+                    switch o {
+                    case .calendars:
+                        // Over the Calendars row, which stays in sight under it.
+                        CalendarsPopover().padding(ColumnDim.pad).padding(.bottom, Dim.row + Space.xs)
+                            .padding(model.chromeState.narrow ? ChromeDim.gap : 0)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                            .transition(.opacity.combined(with: .offset(y: 4)))
+                    case .command: CommandMenu().padding(.top, 102).transition(.palette)
+                    case .shortcuts: ShortcutsSheet().frame(maxHeight: .infinity).transition(.sheet)
+                    case .settings: SettingsSheet().frame(maxHeight: .infinity).transition(.sheet)
+                    case .deleteRecurring(let id): DeleteRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    case .editRecurring(let id): EditRecurringDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    case .deleteWithGuests(let id), .inviteGuests(let id): GuestMailDialog(eventID: id).frame(maxHeight: .infinity).transition(.sheet)
+                    }
                 }
+                // VoiceOver stays in what is on top
+                .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
             }
         }
-        .animation(isSheet ? Motion.slow : Motion.base, value: model.overlay)
+        .animation(Motion.base, value: model.overlay)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // while a sheet is open its toast sits above the scrim (the column's own toast would be dimmed under it)
         .overlay(alignment: .bottom) { if isSheet { ToastHost() } }
     }
-}
-
-/// Floating surface (menus, dialogs): pop, radius 12, hair2 edge, the big shadow.
-private struct SurfaceStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-            .clipShape(RoundedRectangle(cornerRadius: Radius.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
-            .popShadow()
-            .shade(.window)
-    }
-}
-
-extension View {
-    func surface() -> some View { modifier(SurfaceStyle()) }
 }
 
 // MARK: Undo toast
@@ -59,47 +53,31 @@ struct ToastHost: View {
     /// The grid column's host steps aside while a sheet shows the toast above its scrim.
     var yieldsToSheet = false
     var body: some View {
-        let sheetOpen: Bool = { if case .command? = model.overlay { return false }; return model.overlay != nil }()
+        let sheetOpen = model.overlay.map(\.isSheet) ?? false
         ZStack {
             // One pill: a newer message replaces the text in place at once (no cross-fade with the old one); it slides in and out only
             // when it appears or goes.
             if let t = model.toast, !(yieldsToSheet && sheetOpen) { ToastView(toast: t).transition(.toast) }
         }
-        .padding(.bottom, 20)
+        .frame(maxWidth: 480)
+        .padding(.horizontal, Space.l).padding(.bottom, Space.l)
         .animation(Motion.spring, value: model.toast != nil)
     }
 }
 
-/// 38 pt pill on bg2: message, "Undo ⌘Z" when it can be undone, ×.
+/// 40 pt high: message, "Undo ⌘Z" when it can be undone, ×. A long title loses its middle, so that the buttons stay in sight.
 struct ToastView: View {
     @Environment(AppModel.self) private var model
     let toast: AppModel.ToastState
-    @State private var hoverUndo = false
     var body: some View {
-        HStack(spacing: 10) {
-            Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
-            if toast.undo {
-                Button { model.dismissToast(); model.undo() } label: {
-                    HStack(spacing: 7) {
-                        Text("Undo").font(.textSemibold).foregroundStyle(Theme.fg)
-                        Keycaps(keys: ["\u{2318}", "Z"])
-                    }
-                    .padding(.leading, 9).padding(.trailing, 5).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: Radius.inner).fill(hoverUndo ? Theme.hoverPop : .clear))
-                    .contentShape(RoundedRectangle(cornerRadius: Radius.inner))
-                }
-                .buttonStyle(PressStyle(scale: 0.97))
-                .onHover { hoverUndo = $0 }
-                .animation(Motion.fast, value: hoverUndo)
-            }
-            IconButton(name: "xmark", small: true, color: Theme.fg3) { model.dismissToast() }
+        HStack(spacing: Space.xs) {
+            Text(toast.text).font(.text).foregroundStyle(Theme.fg).lineLimit(1).truncationMode(.middle).padding(.trailing, Space.s)
+            if let c = toast.series { HButton(title: "Change all") { model.toast = nil; model.changeSeries(c) }.fixedSize() }
+            if toast.undo { HButton(title: "Undo", keys: ["\u{2318}", "Z"]) { model.toast = nil; model.undo() }.fixedSize() }
+            IconButton(icon: .x, name: "Close") { model.toast = nil }
         }
-        .padding(.leading, 14).padding(.trailing, 5).frame(height: 38)
-        .background(RoundedRectangle(cornerRadius: Radius.surface).fill(Theme.pop))
-        .overlay(RoundedRectangle(cornerRadius: Radius.surface).strokeBorder(Theme.hair2, lineWidth: 1))
-        .popShadow()
-        .environment(\.hoverWash, Theme.hoverPop)
-        .fixedSize()
+        .padding(.leading, Space.l).padding(.trailing, 6).frame(height: 40)
+        .surface()
     }
 }
 
@@ -116,16 +94,17 @@ struct CommandMenu: View {
         let idx = min(model.chromeState.paletteIndex, max(0, rows.count - 1))
         VStack(spacing: 0) {
             HStack(spacing: Space.m) {
-                ChromeIcon(name: .search)
+                PanelIcon(name: .search, size: Dim.iconGlyph)
                 if let crumb = Self.crumb(mode) {
                     Text(crumb).font(.textMedium).foregroundStyle(Theme.fg)
                         .padding(.horizontal, 8).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: Radius.row).fill(Theme.bg3))
+                        .background(RoundedRectangle(cornerRadius: Radius.small).fill(Theme.chip))
                 }
                 TextField("", text: Binding(get: { model.chromeState.paletteQuery }, set: { model.setPaletteQuery($0) }),
                           prompt: Text(Self.placeholder(mode)).foregroundStyle(Theme.fg3))
                     .textFieldStyle(.plain).font(.text).foregroundStyle(Theme.fg).tint(Theme.fg)
                     .focused($focused)
+                    .background(FieldTakesKeyboard(tick: model.chromeState.keyWaitTick))
                     .onSubmit { model.runPaletteSelection() }
             }
             .padding(.horizontal, 16).frame(height: 50)
@@ -139,16 +118,17 @@ struct CommandMenu: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                                 if i == 0 || rows[i - 1].section != r.section {
-                                    MicroLabel(text: r.section, color: Theme.fg3)
-                                        .padding(.horizontal, 10).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
+                                    MicroLabel(text: r.section)
+                                        .padding(.horizontal, Space.m).padding(.top, i == 0 ? 5 : 10).padding(.bottom, 5)
                                 }
                                 PaletteRowView(row: r, current: i == idx) { model.run(r) }
-                                    .onHover { if $0 { model.chromeState.paletteIndex = i } }
+                                    .onContinuousHover { if case .active = $0, i != idx, KeyRouter.shared.mouseMoved { model.chromeState.paletteIndex = i } }
                                     .id(r.id)
                             }
                         }
-                        .padding(6)
+                        .padding(Space.xs)
                     }
+                    .softEnds()
                     .frame(height: Self.listHeight(rows))
                     .onChange(of: idx) { _, i in if rows.indices.contains(i) { proxy.scrollTo(rows[i].id) } }
                 }
@@ -180,7 +160,7 @@ struct CommandMenu: View {
     }
 
     static func crumb(_ m: ChromeState.PaletteMode) -> String? {
-        switch m { case .all: nil; case .goTo: "Go to date"; case .search: "Events"; case .meet: "Meet with" }
+        switch m { case .all: nil; case .goTo: "Go to date"; case .search: "Events"; case .meet: "Meet with"; case .zone: "Second time zone" }
     }
 
     static func placeholder(_ m: ChromeState.PaletteMode) -> String {
@@ -189,12 +169,13 @@ struct CommandMenu: View {
         case .goTo: "oct 12, next friday, w42, 2026-12-24"
         case .search: "Search events"
         case .meet: "Overlay someone\u{2019}s calendar"
+        case .zone: "City, zone or GMT+9"
         }
     }
 
     /// Rows are 32 pt, section labels 13 pt of text with their padding; the list stops growing at 392.
     static func listHeight(_ rows: [PaletteRow]) -> CGFloat {
-        var h: CGFloat = 12
+        var h: CGFloat = 2 * Space.xs
         for (i, r) in rows.enumerated() {
             if i == 0 || rows[i - 1].section != r.section { h += (i == 0 ? 5 : 10) + 13 + 5 }
             h += PaletteRowView.height
@@ -208,7 +189,7 @@ struct Hint: View {
     let text: String
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 3) { ForEach(keys, id: \.self) { Keycap(text: $0) } }
+            HStack(spacing: Space.xs) { ForEach(keys, id: \.self) { Keycap(text: $0) } }
             Text(text).font(.small).foregroundStyle(Theme.fg3)
         }
     }
@@ -223,7 +204,7 @@ struct PaletteRowView: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.m) {
-                ChromeIcon(name: row.icon, color: row.colorHex.map { Theme.calendarBar($0) } ?? Theme.fg3).frame(width: 16)
+                PanelIcon(name: row.icon, size: Dim.iconGlyph, color: row.colorHex.map { Theme.calendarMark($0) } ?? Theme.fg3)
                 Text(row.title + (row.more ? "\u{2026}" : "")).font(.text).foregroundStyle(row.past ? Theme.fg2 : Theme.fg)
                     .lineLimit(1).truncationMode(.tail)
                 if let sub = row.sub { Text(sub).font(.smallTab).foregroundStyle(Theme.fg3).lineLimit(1).fixedSize() }
@@ -247,51 +228,43 @@ struct PaletteEmpty: View {
         let (title, line): (String, String) = switch mode {
         case .goTo: ("No date in that", "Try \u{201C}12 oct\u{201D}, \u{201C}next friday\u{201D}, \u{201C}w42\u{201D} or \u{201C}2026-12-24\u{201D}.")
         case .search: q ? ("No events match", "Search looks at titles and places in the calendars that are shown.") : ("Search events", "Type part of a title or a place.")
+        case .zone: ("No time zone in that", "Try a large city near it, or \u{201C}GMT+9\u{201D}.")
         case .meet: ("Nobody by that name", "Only people from your accounts can be overlaid.")
         case .all: ("Nothing matches", "Try a command, an event title, or a date like \u{201C}12 oct\u{201D}.")
         }
-        VStack(spacing: 5) {
+        VStack(spacing: Space.xs) {
             Text(title).font(.textSemibold).foregroundStyle(Theme.fg)
             Text(line).font(.text).foregroundStyle(Theme.fg3).multilineTextAlignment(.center).frame(maxWidth: 340)
         }
-        .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 34)
+        .padding(.horizontal, Space.xl).padding(.vertical, 32)
         .frame(maxWidth: .infinity)
     }
 }
 
 // MARK: Sheets
 
-/// Centred sheet: 17 pt title, a small close button, content below.
+/// Centred sheet: 15 / 600 title, a small close button, content below.
 struct SheetFrame<Content: View>: View {
     @Environment(AppModel.self) private var model
     let title: String
     let width: CGFloat
     var closable = true
-    var bottom: CGFloat = 18
-    /// Next to the close button (Settings: its page switch).
-    var accessory: AnyView?
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(title).font(.title15).tracking(TypeTrack.title).foregroundStyle(Theme.fg).lineLimit(1)
                 Spacer()
-                if let accessory { accessory.padding(.trailing, 8) }
-                if closable { IconButton(name: "xmark") { model.closeOverlay() } }
+                // the glyph, not its hover square, ends where the content ends
+                if closable { IconButton(icon: .x, name: "Close  esc") { model.overlay = nil }.padding(.trailing, -Space.s) }
             }
             .frame(height: Dim.iconButton)
             content
         }
-        .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, bottom)
+        .padding(.horizontal, Space.xl).padding(.top, Space.l).padding(.bottom, Space.xl)
         .frame(width: width)
         .surface()
     }
-}
-
-/// Section label of a sheet: 10.5 / 600 caps in fg3.
-struct SheetLabel: View {
-    let text: String
-    var body: some View { MicroLabel(text: text, color: Theme.fg3) }
 }
 
 struct ShortcutsSheet: View {
@@ -302,40 +275,39 @@ struct ShortcutsSheet: View {
     }
     /// One string per row: alternatives separated by two spaces, each a whole shortcut (one cap).
     static let all: [(String, [(String, String)])] = [
-        ("Move around", [("T", "Today"), ("J  \u{2192}", "Next period"), ("K  \u{2190}", "Previous period"), ("D  W  M", "Day, week, month"),
-                         (".", "Go to date"), ("\u{2318}B  `", "Sidebar")]),
-        ("Events", [("C", "New event at the next free slot"), ("\u{21E5}  \u{21E7}\u{21E5}", "Select next, previous event"),
-                    ("\u{2191}  \u{2193}  \u{2190}  \u{2192}", "Move the selection"), ("\u{21A9}", "Edit the title"), ("\u{2325}\u{2191}  \u{2325}\u{2193}", "Move by 15 minutes"),
-                    ("\u{2325}\u{2190}  \u{2325}\u{2192}", "Move by a day"), ("\u{232B}", "Delete"), ("\u{2318}Z", "Undo")]),
-        ("Find", [("\u{2318}K", "Command menu"), ("/", "Search events"), ("F", "Meet with"), ("\u{2318},", "Settings"), ("?", "This sheet"),
-                  ("esc", "Close, then deselect")]),
+        ("Move around", [("T", "Today"), ("J", "Next day, week or month"), ("K", "Previous day, week or month"), ("D  W  M", "Day, week, month"), ("2  9", "2 to 9 days"),
+                         (".", "Go to date"), ("\u{2318}B  `", "Show or hide the column")]),
+        ("Events", [("C", "New event"), ("\u{21E5}  \u{21E7}\u{21E5}", "Select next, previous event"),
+                    ("\u{2191}  \u{2193}  \u{2190}  \u{2192}", "Move the cursor"), ("\u{21E7}\u{2191}  \u{21E7}\u{2193}", "Longer, shorter cursor"),
+                    ("\u{21A9}", "New event, edit title"), ("\u{2318}\u{21A9}", "Save, send to guests"), ("\u{2325}\u{2191}  \u{2325}\u{2193}", "Move by 15 minutes"),
+                    ("\u{2325}\u{2190}  \u{2325}\u{2192}", "Move by a day"), ("\u{2318}D", "Duplicate"), ("\u{2318}C  \u{2318}X  \u{2318}V", "Copy, cut, paste"), ("\u{21E7}\u{2318}C", "Copy free times"), ("\u{232B}", "Delete"), ("\u{2318}Z", "Undo")]),
+        ("Find", [("\u{2318}K", "Command menu"), ("/  \u{2318}F", "Search events"), ("\u{2318}J", "Join the call"), ("F", "Meet with"), ("\u{2318},", "Settings"), ("\u{2318}R", "Refresh"), ("?", "This sheet"),
+                  ("esc", "Close what is open")]),
     ]
     var body: some View {
         SheetFrame(title: "Keyboard shortcuts", width: 820) {
             HStack(alignment: .top, spacing: 32) {
                 ForEach(Self.groups(meetWith: model.store.canOverlayTeammates), id: \.0) { g in
                     VStack(alignment: .leading, spacing: 0) {
-                        SheetLabel(text: g.0).padding(.bottom, 6)
+                        MicroLabel(text: g.0).padding(.bottom, 6)
                         ForEach(g.1, id: \.1) { k, t in
-                            // `.sh__r`: the label takes the room, the caps (8 pt gap plus kbd's 3) keep their size
+                            // `.sh__r`: the label takes the room, the caps keep their size
                             HStack(spacing: 12) {
                                 Text(t).font(.text).foregroundStyle(Theme.fg).lineLimit(1)
                                     .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-                                HStack(spacing: 11) {
+                                HStack(spacing: Space.xs) {
                                     ForEach(Array(k.components(separatedBy: "  ").enumerated()), id: \.offset) { Keycap(text: $0.element) }
                                 }
                                 .fixedSize()
                             }
-                            .frame(height: 30)
-                            .overlay(alignment: .top) { Hairline() }
-                        }
+                            .frame(height: Dim.row)
+                            }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.top, 14)
-            // `.win p` resets `.sh__n`'s margin: the note sits right under the rows
-            Text("Single keys work whenever the caret is not in a field.").font(.small).foregroundStyle(Theme.fg3)
+            .padding(.top, Space.m)
+            Text("Single keys work while you are not typing in a field.").font(.small).foregroundStyle(Theme.fg3).padding(.top, 12)
         }
     }
 }
@@ -347,12 +319,12 @@ struct DeleteRecurringDialog: View {
         let event = model.event(id: eventID)
         let guests = event.map { model.deleteNeedsGuestDialog($0) } ?? false
         let following = model.spanChoices(eventID).contains(.future)
-        SheetFrame(title: "Delete recurring event \u{201C}\(Self.name(event))\u{201D}", width: following ? 480 : 400, closable: false, bottom: 20) {
+        SheetFrame(title: "Delete recurring event \u{201C}\(Self.name(event))\u{201D}", width: following ? 480 : 400, closable: false) {
             Text("This event repeats. Which events should be deleted?").font(.text).foregroundStyle(Theme.fg2).padding(.top, 12)
             if guests {
-                PanelSwitch(label: "Send the guests a cancellation email", isOn: model.deleteNotify) { model.deleteNotify.toggle() }.padding(.top, 10)
+                PanelSwitch(label: "Send the guests a cancellation email", isOn: model.deleteNotify) { model.deleteNotify.toggle() }.padding(.top, Space.m)
             }
-            SpanButtons(eventID: eventID, choose: model.chooseDelete).padding(.top, 16)
+            SpanButtons(eventID: eventID, kind: .danger, choose: model.chooseDelete).padding(.top, 16)
         }
     }
 
@@ -365,9 +337,9 @@ struct EditRecurringDialog: View {
     @Environment(AppModel.self) private var model
     let eventID: String
     var body: some View {
-        let edit = model.recurringEdit
+        let edit = model.edits.recurringEdit
         let following = model.spanChoices(eventID).contains(.future)
-        SheetFrame(title: "Edit recurring event \u{201C}\(DeleteRecurringDialog.name(edit?.edited ?? model.event(id: eventID)))\u{201D}", width: following ? 480 : 400, closable: false, bottom: 20) {
+        SheetFrame(title: "Edit recurring event \u{201C}\(DeleteRecurringDialog.name(edit?.edited ?? model.event(id: eventID)))\u{201D}", width: following ? 480 : 400, closable: false) {
             Text(edit?.rule == true ? "This event repeats. Use the new rule for which events?" : "This event repeats. Which events should change?")
                 .font(.text).foregroundStyle(Theme.fg2).padding(.top, 12)
             if let edit, edit.rule {
@@ -404,16 +376,14 @@ struct EditRecurringDialog: View {
 private struct SpanButtons: View {
     @Environment(AppModel.self) private var model
     let eventID: String
+    var kind = ButtonKind.primary
     let choose: (String, SpanChoice) -> Void
     var body: some View {
         HStack(spacing: 8) {
             Spacer()
             ForEach(model.spanChoices(eventID), id: \.title) { c in
-                if c == model.spanChoice {
-                    PrimaryButton(title: c.title) { choose(eventID, c) }
-                } else {
-                    SecondaryButton(title: c.title) { choose(eventID, c) }
-                }
+                let on = c == model.spanChoice
+                HButton(title: c.title, kind: !on ? .secondary : c == .cancel ? .primary : kind) { choose(eventID, c) }
             }
         }
     }

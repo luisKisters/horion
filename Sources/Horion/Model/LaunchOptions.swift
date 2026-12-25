@@ -2,32 +2,25 @@ import Foundation
 import HorionKit
 
 struct LaunchOptions {
-    /// The demo data: the mockup-v4 week (default) or the mockup-v11 `?demo=1` week (`--fixture v11`, every `v11-*` snapshot).
+    /// The demo data: the mockup-v4 week (default) or the mockup-v11 `?demo=1` week (`--fixture v11`).
     enum Fixture: String { case v4, v11 }
     var fixture: Fixture = .v4
     /// `--demo` (or its old alias `--fixture v4`): the design/mockup-v4 week (`DemoDataV4`) with its clock (Sun 4 Oct 2026 15:10) and 46 pt hours.
     var demo = false
     var now: Date?
-    var snapshot: String?
-    var out: String?
-    var walkthrough = false
-    /// `--walkthrough <tour>`: nil (or "e2e") is the end-to-end tour scripts/verify.sh runs; "v4-a" ... are the v4 feature tours.
-    var tour: String?
-    var record: String?
-    /// `--draw-cursor`: the recorded frames show the pointer and a ring on each click (PR videos; Glide draws its own instead).
-    var drawCursor = false
-    var perf = false
-    var size = CGSize(width: 1440, height: 900)
     var freezeClock = false
-    var scale: CGFloat = 2
     /// Real app: print process-start-to-first-window-content time and quit (used by scripts/verify.sh).
     var printLaunch = false
-    /// `--no-open-links` (scripts/cua-check.sh): Join shows the toast instead of opening the call in the browser.
+    /// `--new-invitation` (demo only): the next open invitation of the demo data counts as just arrived.
+    var newInvitation = false
+    /// `--no-open-links` (scripts/ui-check.sh): Join shows the toast instead of opening the call in the browser.
     var noOpenLinks = false
 
-    var isHeadless: Bool { snapshot != nil || walkthrough || perf }
-    /// The PR E tours and Google snapshots: a `CompositeStore` over the demo store, ready for the demo Google account.
-    var googleDemo: Bool { tour?.hasPrefix("v4-e") == true || (snapshot.map(SnapshotServices.googleStates.contains) ?? false) }
+    /// `--onboarding`: demo data as a new user sees it. The sign-in is answered by the demo Google server.
+    var onboarding = false
+
+    /// The harness: nothing may leave the process (no browser, no pasteboard, no Contacts), and no live clock.
+    var isHeadless = false
 
     static func parse(_ args: [String]) -> LaunchOptions {
         var o = LaunchOptions()
@@ -37,23 +30,12 @@ struct LaunchOptions {
             switch args[i] {
             case "--demo": o.demo = true
             case "--now": o.now = value().flatMap(parseNow)
-            case "--snapshot":
-                o.snapshot = value(); o.demo = true; o.freezeClock = true
-                if o.snapshot?.hasPrefix("v11-") == true { o.fixture = .v11 }
-            case "--out": o.out = value()
-            case "--walkthrough":
-                o.walkthrough = true; o.demo = true; o.freezeClock = true
-                if i + 1 < args.count, !args[i + 1].hasPrefix("-") { o.tour = value() }
             case "--fixture": o.demo = true; if let f = value().flatMap(Fixture.init) { o.fixture = f }       // `--fixture v4` / `v11`
-            case "--record": o.record = value()
-            case "--draw-cursor": o.drawCursor = true
-            case "--perf": o.perf = true; o.demo = true; o.freezeClock = true
+            case "--onboarding": o.demo = true; o.onboarding = true
             case "--freeze-clock": o.freezeClock = true
             case "--print-launch": o.printLaunch = true
             case "--no-open-links": o.noOpenLinks = true
-            case "--scale": o.scale = value().flatMap { Double($0) }.map { CGFloat($0) } ?? 2
-            case "--size":
-                if let v = value()?.split(separator: "x").compactMap({ Double($0) }), v.count == 2 { o.size = CGSize(width: v[0], height: v[1]) }
+            case "--new-invitation": o.newInvitation = true
             default: break
             }
             i += 1
@@ -69,5 +51,15 @@ struct LaunchOptions {
         let parts = s.split(whereSeparator: { "-T: ".contains($0) }).compactMap { Int($0) }
         guard parts.count >= 3 else { return nil }
         return DemoDataV4.math.date(year: parts[0], month: parts[1], day: parts[2], hour: parts.count > 3 ? parts[3] : 0, minute: parts.count > 4 ? parts[4] : 0)
+    }
+
+    /// When this process started (`--print-launch`, the speed check).
+    static var processStart: Date {
+        var kp = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&mib, 4, &kp, &size, nil, 0)
+        let tv = kp.kp_proc.p_un.__p_starttime
+        return Date(timeIntervalSince1970: Double(tv.tv_sec) + Double(tv.tv_usec) / 1_000_000)
     }
 }

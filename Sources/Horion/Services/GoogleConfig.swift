@@ -17,8 +17,5 @@ struct GoogleConfig: Equatable {
         return GoogleConfig(clientID: id)
     }
 
-    /// The URL scheme Google redirects to after sign-in.
-    var callbackScheme: String? { clientID.flatMap(GoogleOAuth.reversedClientID) }
-
     static let missingClientIDText = "Connecting Google needs an OAuth client ID, and this build has none. Build with HORION_GOOGLE_CLIENT_ID set to an iOS-type client ID from Google Cloud (it ends in .apps.googleusercontent.com). Until then Google calendars come through macOS Calendar."
 }

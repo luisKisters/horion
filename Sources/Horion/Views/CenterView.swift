@@ -1,81 +1,124 @@
 import SwiftUI
 import HorionKit
 
-/// Chrome metrics (mockup-v11 `.hdr`: 48 pt, padding 0 12 0 20, gap 10).
+/// Metrics of the header, which sits inside the calendar sheet.
 enum ChromeDim {
     static let headerHeight: CGFloat = Dim.toolbarHeight
-    static let sidebarWidth: CGFloat = 236
-    static let headerLeading: CGFloat = 20
-    static let headerTrailing: CGFloat = 12
-    /// Header leading inset with the sidebar hidden: the traffic lights (20 + 52) and their 4 pt margin plus the gap.
-    static let headerInsetNoSidebar: CGFloat = 86
+    /// Window edge to sheet, and sheet to column.
+    static let gap: CGFloat = Dim.sheetGap
+    /// The close button's left edge and the three buttons' centre, from the window's top left (`WindowChrome`).
+    static let lightsX: CGFloat = 20
+    static let lightsY: CGFloat = gap + headerHeight / 2
+    /// Header inset for the traffic lights: 60 pt of buttons and 16 after them.
+    static let headerLeading: CGFloat = lightsX - gap + 76
+    static let headerLeadingFullScreen: CGFloat = 16
+    static let headerTrailing: CGFloat = 10
+    /// Below this window width the column lies over the sheet instead of beside it.
+    static let columnBeside: CGFloat = 980
+    static let minWindow = CGSize(width: 900, height: 600)
 }
 
+/// The calendar sheet: header, day header, all-day lane and grid (or the month) on one rounded surface.
 struct CenterView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
         VStack(spacing: 0) {
             ToolbarView().frame(height: ChromeDim.headerHeight)
             if model.authState != .authorized {
                 AccessEmptyState()
             } else if model.viewMode == .month {
-                MonthView()
+                MonthView().offset(x: -model.gridState.monthShift).animation(Motion.column, value: model.gridState.monthShift).clipped()
             } else {
-                DayHeaderView().frame(height: Dim.dayHeaderHeight)
-                AllDayView()
-                TimeGridView()
+                WeekView()
             }
         }
-        .background(Theme.bg)
-        .overlay(alignment: .bottom) { ToastHost(yieldsToSheet: true) }
+        .background(Theme.sheet)
+        .shade(.sheet)
+        .onGeometryChange(for: Double.self) { [gutter = model.gutterWidth] in Double($0.size.width - gutter) } action: { model.setGridWidth($0) }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
+        // in a narrow window the column lies over the sheet: the message stays beside it
+        .overlay(alignment: .bottom) {
+            ToastHost(yieldsToSheet: true).padding(.trailing, model.chromeState.narrow && model.rightColumnVisible ? PanelMetrics.width : 0)
+        }
     }
 }
 
-/// Mockup-v11 `.hdr`: the title left (Geist 15 / 600, the year 400 fg3), then on the right the view switch, ‹ Today › and the
-/// right-column toggle: "November 2026  [with Maya ×]  ...  [Day Week Month]  ‹ Today ›  ▯". No week label (its number is the
-/// title's tooltip). v4: no search button; search is the right column's field (`/`, Command-F).
+/// The header: the title after the traffic lights; on the right the view switch, ‹ Today ›, search while the column is closed, and
+/// the button that opens and closes the column.
 struct ToolbarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let unit = model.viewMode.baseMode.title.lowercased()
-        let right = model.rightColumnVisible
-        HStack(spacing: 10) {
-            if !model.sidebarVisible {
-                ChromeIconButton(icon: .side, probe: "showSidebar", help: "Show sidebar  \u{2318}B") { model.toggleSidebar() }
-            }
+        let open = model.rightColumnVisible
+        HStack(spacing: Space.s) {
             HeaderTitle()
             ForEach(model.shownTeammates) { MateChip(mate: $0).fixedSize() }
             Spacer(minLength: 0)
-            ViewTabs()
-            // `.nav`: gap 4.
-            HStack(spacing: 4) {
-                ChromeIconButton(icon: .left, probe: "prev", help: "Previous \(unit)  K") { model.previous() }
-                TodayButton()
-                ChromeIconButton(icon: .right, probe: "next", help: "Next \(unit)  J") { model.next() }
+            // In a narrow window the open column lies here: nothing sticks out beside it.
+            if !(open && model.chromeState.narrow) {
+                ViewTabs()
+                PeriodButtons()
+                HStack(spacing: 2) {
+                    if !open && model.syncNote == .behind {
+                        IconButton(icon: .warn, name: "A calendar account is not up to date") { model.rightColumnVisible = true; model.openCalendars() }
+                    }
+                    if !open { IconButton(icon: .search, name: "Search events  /") { model.focusColumnSearch() } }
+                    IconButton(icon: .sideRight, name: "\(open ? "Hide" : "Show") the column  \u{2318}B") { model.toggleRightColumn() }
+                }
             }
-            ChromeIconButton(icon: .sideRight, on: !right, probe: "togRight",
-                             help: "\(right ? "Hide" : "Show") right column  \u{2325}\u{2318}I") { model.toggleRightColumn() }
         }
-        .padding(.leading, model.sidebarVisible ? ChromeDim.headerLeading : ChromeDim.headerInsetNoSidebar).padding(.trailing, ChromeDim.headerTrailing)
+        .padding(.leading, model.chromeState.fullScreen ? ChromeDim.headerLeadingFullScreen : ChromeDim.headerLeading)
+        .padding(.trailing, ChromeDim.headerTrailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
-/// "Today": a Secondary `HButton` on the header (Window).
-struct TodayButton: View {
+/// ‹ Today › as one control.
+struct PeriodButtons: View {
     @Environment(AppModel.self) private var model
-    var body: some View { HButton(title: "Today", kind: .secondary, probe: "today", help: "Go to today  T") { model.goToToday() } }
+    var body: some View {
+        let unit = model.viewMode.baseMode == model.viewMode ? model.viewMode.title.lowercased() : "\(model.dayCount) days"
+        HStack(spacing: 2) {
+            IconButton(icon: .left, name: "Previous \(unit)  K", small: true) { model.previous() }
+            TodayButton()
+            IconButton(icon: .right, name: "Next \(unit)  J", small: true) { model.next() }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: Radius.control).fill(ShadeColors.of(.sheet).button))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.raisedEdge, lineWidth: 0.5))
+        .shade(.raised)
+        .fixedSize()
+    }
 }
 
-/// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg3, line 24. In week and day view its tooltip is the ISO week.
+struct TodayButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var hover = false
+    @Environment(\.hoverWash) private var wash
+    var body: some View {
+        Button { model.goToToday() } label: {
+            Text("Today").font(.textMedium).tracking(TypeTrack.text).foregroundStyle(hover ? Theme.fg : Theme.fg2)
+                .padding(.horizontal, Space.s).frame(height: Dim.segment)
+                .background(RoundedRectangle(cornerRadius: Radius.small).fill(hover ? wash : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle(scale: 0.97))
+        .onHover { hover = $0 }
+        .animation(Motion.fast, value: hover)
+        .help("Go to today  T")
+    }
+}
+
+/// `.hdr h2`: 15 / 600 fg1 with the year in 400 fg2, line 24. In week and day view its tooltip is the ISO week.
 struct HeaderTitle: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         let t = model.chromeTitle
         (Text(t.main).font(.title15).tracking(TypeTrack.title).foregroundColor(Theme.fg)
-         + Text(" " + t.year).font(.title15Light).tracking(TypeTrack.title).foregroundColor(Theme.fg3))
+         + Text(" " + t.year).font(.title15Light).tracking(TypeTrack.title).foregroundColor(Theme.fg2))
             .lineLimit(1).fixedSize()
             .frame(height: 24)
             // The mockup's 21 pt line box sits at y 13.5 and Chrome snaps it to 14: half a point below SwiftUI's centring.
@@ -97,7 +140,7 @@ struct MateChip: View {
     let mate: Teammate
     @State private var hover = false
     var body: some View {
-        let c = Theme.calendarMark(model.mateColorHex(mate))
+        let c = Theme.calendarMark(model.teammateColor(mate.email))
         Button { model.toggleMate(mate) } label: {
             HStack(spacing: 6) {
                 ZStack {
@@ -110,19 +153,15 @@ struct MateChip: View {
                     RoundedRectangle(cornerRadius: Radius.swatch).strokeBorder(c, lineWidth: 1)
                 }
                 .frame(width: 10, height: 10).clipShape(RoundedRectangle(cornerRadius: Radius.swatch))
-                Text("with \(mate.name)").font(.text).foregroundStyle(Theme.fg).lineLimit(1)
-                SFIcon(name: "xmark", size: 9, color: Theme.fg3, weight: .medium)
+                Text("with \(mate.name)").font(.textMedium).lineLimit(1)
+                PanelIcon(name: .x)
             }
-            .padding(.leading, 8).padding(.trailing, 6).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(hover ? Theme.hover : .clear))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Theme.hair2, lineWidth: 1))
-            .contentShape(Rectangle())
+            .buttonFace(.secondary, hot: hover)
         }
         .buttonStyle(PressStyle(scale: 0.97))
         .onHover { hover = $0 }
         .animation(Motion.fast, value: hover)
         .help("Hide \(mate.name)\u{2019}s calendar")
-        .tourAnchor("chip:mate")
     }
 }
 
@@ -139,4 +178,11 @@ struct ViewTabs: View {
 extension ViewMode {
     /// Custom N-day ranges map onto Week in the view switch.
     var baseMode: ViewMode { if case .custom = self { return .week }; return self }
+}
+
+// MARK: The calendar sheet (HORION-70)
+
+extension Motion {
+    /// The column opening and closing.
+    static var column: Animation? { reduced ? nil : .spring(response: 0.32, dampingFraction: 1) }
 }

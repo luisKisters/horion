@@ -1,0 +1,4 @@
+- 2026-12-23 | manual | low | second time zone | in a 12-hour clock the hours of a zone half an hour away would all miss AM and PM ("5:30") | fixed: yes, they are written in full
+- 2026-12-23 | review | medium | second time zone | in a week with a clock change, all hours and the time now moved by an hour while the mouse was on a day after the change | fixed: yes, only the time at the mouse follows its day; now is read from the clock itself, with a test
+- 2026-12-23 | review | low | second time zone | the chosen zone was missing in the list when it is not a large city, and "off" found nothing | fixed: yes, with a test
+- 2026-12-23 | review | low | second time zone | choosing from Settings closes Settings | fixed: no, on purpose: the calendar shows what was chosen

@@ -14,12 +14,15 @@ struct GoogleAccountInfo: Equatable {
     var needsReconnect = false
     /// The Keychain did not give the account's sign-in back (a new build of the app, or a denied prompt).
     var tokenUnreadable = false
+    /// The first sync did not work: no calendar's events are here.
+    var gotNothing = false
+    var isBlocked: Bool { error == GoogleStore.blockedText }
     var statusLine: String {
         if tokenUnreadable { return "Horion could not open the saved sign-in. Connect it again to keep syncing." }
         if needsReconnect { return "Google signed this account out. Connect it again to keep syncing." }
-        if let error { return "Could not sync: \(error.prefix(80))" }
+        if let error { return error }
         let cals = "\(calendarCount) calendar\(calendarCount == 1 ? "" : "s")"
-        return lastSync == nil ? "Google Calendar API · syncing…" : "Google Calendar API · \(cals) · replies, guests and Meet links"
+        return lastSync == nil ? "Getting your calendars…" : cals
     }
 }
 
@@ -35,12 +38,16 @@ final class GoogleAccounts {
     var showsClientIDNote = false
     private(set) var accounts: [GoogleAccountInfo] = []
     private(set) var connecting = false
-    /// Every finished Google request, newest last (the demo shows it as a debug line).
-    private(set) var lastRequest: String?
-    /// Called when Google contacts arrive for an account (Phase 8c).
-    @ObservationIgnored var onConnected: ((GoogleStore) -> Void)?
+    /// The last sign-in of this run failed or was cancelled (true from its start: a card reads it once the sign-in is over).
+    private(set) var gaveUp = false
+    /// The browser is done, Google's answer is on the way.
+    private(set) var finishing = false
+    var connectingLine: String { finishing ? "Signing you in\u{2026}" : "Finish in your browser" }
+    /// Why the last sign-in did not work and what to do, until the next one starts. Cancel is no problem.
+    var connectProblem: String?
     @ObservationIgnored var onError: ((String) -> Void)?
     @ObservationIgnored var onInsertFailed: ((CalendarEvent, String) -> Void)?
+    /// Every finished Google request, newest last (the demo shows it as a debug line).
     @ObservationIgnored var onRequest: ((String) -> Void)?
     /// Remove could not make Google end the account's access (offline, an error, or a token the Keychain did not give back).
     @ObservationIgnored var onRevokeFailed: ((String) -> Void)?
@@ -52,7 +59,7 @@ final class GoogleAccounts {
     @ObservationIgnored private var unreadable: Set<String> = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observer: NSObjectProtocol?
-    @ObservationIgnored private var zone: TimeZone = .current
+    @ObservationIgnored var zone: TimeZone = .current
     @ObservationIgnored private var peopleCounts: [String: Int] = [:]
 
     init(config: GoogleConfig, tokens: TokenStore, http: HTTPClient) {
@@ -96,7 +103,7 @@ final class GoogleAccounts {
 
     private func makeStore(email: String, provider: GoogleTokenProvider, cache: URL?, http override: HTTPClient? = nil) -> GoogleStore {
         providers[email] = provider
-        let api = GoogleCalendarAPI(http: override ?? http, token: { try await provider.token() }, dropToken: { await provider.dropAccess() })
+        let api = GoogleCalendarAPI(http: override ?? http, token: { try await provider.token() }, dropToken: { await provider.dropAccess($0) })
         return GoogleStore(email: email, api: api, zone: zone, cacheURL: cache)
     }
 
@@ -106,31 +113,35 @@ final class GoogleAccounts {
         s.onError = { [weak self] m in self?.onError?(m) }
         s.onRefused = { [weak self] in self?.writeErrors += 1 }
         s.onInsertFailed = { [weak self] e, temp in self?.onInsertFailed?(e, temp) }
-        s.onRequest = { [weak self] line in self?.lastRequest = line; self?.onRequest?(line) }
+        s.onRequest = { [weak self] line in self?.onRequest?(line) }
         composite?.add(s)
         s.sync()
         loadPeople(s)
-        onConnected?(s)
         refreshInfo()
     }
 
     // MARK: People (Phase 8c)
 
     @ObservationIgnored private var peopleByAccount: [String: [Teammate]] = [:]
+    @ObservationIgnored private var readingPeople: Set<String> = []
     /// Google contacts of every account, merged (the first account wins for an address).
     @ObservationIgnored var onPeople: (([Teammate]) -> Void)?
 
     /// Reads the account's contacts and other contacts (People API) in the background.
     func loadPeople(_ s: GoogleStore) {
+        guard readingPeople.insert(s.email).inserted else { return }
         let api = GooglePeopleAPI(http: s.api.http, token: s.api.token)
         let email = s.email
         s.track(+1)
         Task.detached {
             let r: [Teammate]?
-            do { r = try await api.people() } catch { Log.error(.google, "people read failed", .id(email), .error(error)); r = nil }
+            do { r = try await api.people() }
+            catch GoogleCalendarAPI.APIError.status(403, _) { Log.notice(.google, "people not granted", .id(email)); r = [] }      // asking again changes nothing
+            catch { Log.error(.google, "people read failed", .id(email), .error(error)); r = nil }
             s.deliver { [weak self] in
                 s.track(-1)
-                guard let self, let r else { return }
+                self?.readingPeople.remove(email)
+                guard let self, !s.isClosed, let r else { return }
                 self.peopleByAccount[email] = r
                 self.peopleCounts[email] = r.count
                 self.onPeople?(PeopleMapping.merge(self.stores.map(\.email).compactMap { self.peopleByAccount[$0] }))
@@ -147,33 +158,52 @@ final class GoogleAccounts {
         guard config.clientID != nil else { showsClientIDNote = true; onError?("A Google client ID is needed first"); return }
         // the browser cannot tell Horion that the user closed the sign-in tab: open the waiting sign-in's page again
         guard !connecting else { GoogleAuth.reopenWaiting(); return }
-        connecting = true
+        connecting = true; gaveUp = true
+        connectProblem = nil
         let auth = GoogleAuth(config: config, http: http, openURL: openURL)
-        Task { @MainActor in
-            defer { connecting = false }
+        connectTask = Task { @MainActor in
+            defer { connecting = false; finishing = false }
             do {
-                let (email, t) = try await auth.signIn(loginHint: loginHint)
-                guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); onError?("Google sent no refresh token"); return }
+                let (email, t) = try await auth.signIn(loginHint: loginHint) { finishing = true }
+                guard !Task.isCancelled else { return }
+                guard let rt = t.refresh_token, let id = config.clientID else { Log.error(.auth, "sign-in: no refresh token"); fail(GoogleAuth.problem(GoogleAuth.AuthError.noCode)); return }
                 // the consent page lets the user untick a permission: without the calendars the account cannot work
                 let missing = GoogleOAuth.missingAccess(granted: t.scope)
-                if let missing, missing.blocks { Log.error(.auth, "sign-in: calendar access not granted"); onError?(missing.text); return }
-                guard tokens.save(refreshToken: rt, for: email) else { Log.error(.auth, "sign-in: token not saved", .id(email)); onError?("Could not keep the Google sign-in in the Keychain"); return }
-                Log.notice(.auth, "sign-in ok", .id(email))
+                if let missing, missing.blocks { Log.error(.auth, "sign-in: calendar access not granted"); fail(missing.text); return }
+                guard tokens.save(refreshToken: rt, for: email) else {
+                    Log.error(.auth, "sign-in: token not saved", .id(email))
+                    fail("Your Mac did not save the sign-in. Unlock your login keychain in Keychain Access, then try again."); return
+                }
+                Log.notice(.auth, "sign-in ok", .id(email)); gaveUp = false
+                let said = missing?.text ?? note(signedIn: email, asked: loginHint)
                 unreadable.remove(email)
                 add(makeStore(email: email, provider: provider(clientID: id, email: email, refreshToken: rt, initial: t), cache: cacheURL(email)))
-                if let missing { Log.notice(.auth, "sign-in: contacts not granted"); onError?(missing.text) }
-            } catch GoogleAuth.AuthError.cancelled {
-                Log.notice(.auth, "sign-in cancelled")
-            } catch GoogleAuth.AuthError.noBrowser {
-                Log.error(.auth, "sign-in: browser did not open"); onError?("Could not open the browser for the Google sign-in")
-            } catch { Log.error(.auth, "sign-in failed", .error(error)); onError?("Could not connect Google: \(error)") }
+                if missing != nil { Log.notice(.auth, "sign-in: contacts not granted") }
+                if let said { onError?(said) }
+            } catch {
+                if error as? GoogleAuth.AuthError == .cancelled || Task.isCancelled { Log.notice(.auth, "sign-in cancelled"); return }
+                Log.error(.auth, "sign-in failed", .error(error)); fail(GoogleAuth.problem(error))
+            }
         }
     }
+    @ObservationIgnored private var connectTask: Task<Void, Never>?
 
-    /// Headless tours and snapshots: sam.rivera@example.com, answered by `DemoGoogleServer` through a fake HTTP client.
+    /// The sign-in worked, but not as asked: an account that is here already, or another one than the one to connect again.
+    private func note(signedIn email: String, asked: String?) -> String? {
+        func known(_ m: String) -> GoogleAccountInfo? { accounts.first { $0.email.lowercased() == m.lowercased() } }
+        if let asked, asked.lowercased() != email.lowercased(), known(asked)?.needsReconnect == true { return "You signed in as \(email). \(asked) is still signed out." }
+        return known(email)?.needsReconnect == false ? "\(email) was connected already." : nil
+    }
+
+    private func fail(_ why: String) { connectProblem = why; onError?(why) }
+
+    /// Cancel in Horion while a sign-in waits for the browser or for Google's answer.
+    func cancelConnect() { connectTask?.cancel(); GoogleAuth.cancelWaiting() }
+
+    /// Demo runs and snapshots: sam.rivera@example.com, answered by `DemoGoogleServer` through a fake HTTP client.
     @discardableResult
-    func connectDemo(server: DemoGoogleServer = DemoGoogleServer()) -> GoogleStore {
-        let client = server.client
+    func connectDemo(http client: FakeHTTPClient? = nil) -> GoogleStore {
+        let client = client ?? DemoGoogleServer().client
         let s = makeStore(email: DemoGoogleServer.email, provider: GoogleTokenProvider(clientID: "demo", refreshToken: "demo", http: client,
                                                                                          initial: .init(access_token: "demo", expires_in: 3600)),
                           cache: nil, http: client)
@@ -196,6 +226,7 @@ final class GoogleAccounts {
         let unrevoked = unreadable.remove(email) != nil
         if let s = composite?.google.first(where: { $0.email == email }) { s.isClosed = true; s.deleteCache() }
         composite?.remove(email: email)
+        URLCache.shared.removeAllCachedResponses()      // answers that a version before HORION-89 left on disk
         tokens.remove(email)
         peopleCounts[email] = nil
         peopleByAccount[email] = nil
@@ -204,21 +235,20 @@ final class GoogleAccounts {
         if unrevoked { onRevokeFailed?(email) }
     }
 
-    func setPeopleCount(_ n: Int, for email: String) { peopleCounts[email] = n; refreshInfo() }
-
     /// Re-reads the stores (after a sync).
     func refreshInfo() {
         let a = (composite?.google ?? []).filter { !$0.isClosed }.map {
             GoogleAccountInfo(email: $0.email, accountID: $0.accountID, calendarCount: $0.accounts.first?.calendars.count ?? 0,
                               peopleCount: peopleCounts[$0.email] ?? 0, lastSync: $0.lastSync, error: $0.lastError,
-                              needsReconnect: $0.needsReconnect || unreadable.contains($0.email), tokenUnreadable: unreadable.contains($0.email))
+                              needsReconnect: $0.needsReconnect || unreadable.contains($0.email), tokenUnreadable: unreadable.contains($0.email),
+                              gotNothing: $0.syncs.isEmpty && $0.lastError != nil && !$0.needsReconnect)
         }
         if a != accounts { accounts = a }
     }
 
     var stores: [GoogleStore] { composite?.google ?? [] }
 
-    /// Tests and tours: every request has come back.
+    /// Tests: every request has come back.
     var isIdle: Bool { stores.allSatisfy { $0.inFlight == 0 } }
     /// A write to Google is still on the way (quit waits for it).
     var isWriting: Bool { stores.contains { $0.isWriting } }
@@ -237,5 +267,10 @@ final class GoogleAccounts {
     }
 
     /// An account whose token the Keychain did not give back waits for "Connect again".
-    func syncAll() { for s in stores where !unreadable.contains(s.email) { s.sync() } }
+    func syncAll() {
+        for s in stores where !unreadable.contains(s.email) {
+            s.sync()
+            if peopleByAccount[s.email] == nil, !s.needsReconnect { loadPeople(s) }      // offline at the start, for example
+        }
+    }
 }
