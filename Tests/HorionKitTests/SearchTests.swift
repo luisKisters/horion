@@ -36,7 +36,7 @@ struct SearchTests {
         let texts = SearchTexts(), clock = ContinuousClock()
         var found = 0
         let first = clock.measure { found = EventSearch.search(list, query: "m", math: math, near: now, texts: texts).flatMap(\.events).count }
-        let next = clock.measure { _ = EventSearch.search(list, query: "mo", math: math, near: now, texts: texts); _ = EventSearch.search(list, query: "zebra", math: math, near: now, texts: texts) }
+        let next = clock.measure { _ = EventSearch.search(list, query: "mo", math: math, near: now, texts: texts); _ = EventSearch.search(list, query: "zebra", math: math, near: now, texts: texts); _ = EventSearch.similar(list, query: "zebra", math: math) }
         #expect(found == 200 && first < .seconds(2) && next < .milliseconds(500), "\(first), then \(next)")
     }
 
@@ -50,6 +50,9 @@ struct SearchTests {
         #expect(finds("cups", e) && !finds("plates", e))
         e.attendees = [Attendee(email: "lea@example.com", name: "L\u{E9}a")]
         #expect(finds("lea cups", e))
+        // an event that moved can be in the list twice for a moment, with one id
+        let old = event("Dinner") { $0.id = "x"; $0.notes = "<b>red</b><br>" }, new = event("Lunch", 60) { $0.id = "x"; $0.notes = "<b>blue</b><br>" }
+        #expect(titles(EventSearch.search([old, new], query: "red", math: math)) == ["Dinner"] && titles(EventSearch.search([old, new], query: "blue", math: math)) == ["Lunch"])
     }
 
     @Test func theCommandMenuTakesWordsInAnyOrder() {

@@ -14,7 +14,6 @@ public enum EventSearch {
     public static func search(_ events: [CalendarEvent], query: String, math: CalendarMath, near: Date? = nil, limit: Int = 200, texts: SearchTexts = SearchTexts()) -> [SearchGroup] {
         let words = query.split(whereSeparator: \.isWhitespace).map { SearchTexts.bytes(String($0)) }
         guard !words.isEmpty else { return [] }
-        texts.makeRoom(for: events.count)
         var hits = events.indices.filter { texts.raw(events[$0], has: words) }
         if hits.count > limit {
             let ref = near ?? hits.map { events[$0].start }.min()!
@@ -104,21 +103,23 @@ public final class SearchTexts {
 
     public init() {}
 
-    func raw(_ e: CalendarEvent, has words: [[UInt8]]) -> Bool {
-        if let t = texts[e.id], t.title == e.title, t.location == e.location, t.notes == e.notes, t.attendees == e.attendees { return Self.has(t.raw, words) }
+    /// Nothing is kept once the search is over.
+    public func clear() { texts = [:] }
+
+    private func text(_ e: CalendarEvent) -> Text {
+        if let t = texts[e.id], t.title == e.title, t.location == e.location, t.notes == e.notes, t.attendees == e.attendees { return t }
         let raw = Self.bytes(Self.line(e, notes: e.notes)), plain = !e.notes.contains("<") && !e.notes.contains("-::~")
-        texts[e.id] = Text(title: e.title, location: e.location, notes: e.notes, attendees: e.attendees, raw: raw, shown: plain ? raw : nil)
-        return Self.has(raw, words)
+        let t = Text(title: e.title, location: e.location, notes: e.notes, attendees: e.attendees, raw: raw, shown: plain ? raw : nil)
+        texts[e.id] = t
+        return t
     }
-    /// After `raw`.
+    func raw(_ e: CalendarEvent, has words: [[UInt8]]) -> Bool { Self.has(text(e).raw, words) }
     func visible(_ e: CalendarEvent, has words: [[UInt8]]) -> Bool {
-        if let shown = texts[e.id]?.shown { return Self.has(shown, words) }
+        if let shown = text(e).shown { return Self.has(shown, words) }
         let shown = Self.bytes(Self.line(e, notes: MeetNotes.visible(e.notes).text))
         texts[e.id]?.shown = shown
         return Self.has(shown, words)
     }
-    /// Events that are gone do not stay for good.
-    func makeRoom(for n: Int) { if texts.count > 2 * n + 1000 { texts = [:] } }
 
     private static func line(_ e: CalendarEvent, notes: String) -> String {
         e.title + " " + e.location + " " + notes + " " + e.attendees.filter { !$0.isMe }.map { $0.label + " " + $0.email }.joined(separator: " ")

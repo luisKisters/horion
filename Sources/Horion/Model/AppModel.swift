@@ -416,7 +416,7 @@ final class AppModel {
     private func runSearch() {
         let q = searchText
         searched = q
-        guard !q.isEmpty else { searchGroups = []; index.endSearch(); return }
+        guard !q.isEmpty else { searchGroups = []; index.endSearch(); searchTexts.clear(); return }
         // the days around the view answer at once; the rest of the two years arrives in the background and runs this again
         let events = index.searchable(around: now).filter { !hiddenCalendars.contains($0.calendarID) }
         let found = EventSearch.search(events, query: q, math: math, near: now, texts: searchTexts)
