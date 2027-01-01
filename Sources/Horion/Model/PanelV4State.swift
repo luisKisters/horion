@@ -145,15 +145,14 @@ extension AppModel {
     /// "me" is its owner: that reply is not mine to give.
     func canRespond(_ e: CalendarEvent) -> Bool {
         guard store.canRespond(calendarID: e.calendarID) else { return false }
-        guard let me = e.attendees.first(where: \.isMe), let mine = accountAddress(e.calendarID, shared: true) else { return true }
-        return me.email.lowercased() == mine
+        guard let me = e.attendees.first(where: \.isMe)?.email.lowercased(), e.calendarID.hasPrefix("google:"), calendarInfo(e.calendarID)?.isDefault != true else { return true }
+        // one of my accounts, or a calendar that was invited itself
+        return me.hasSuffix("@group.calendar.google.com") || store.accounts.contains { $0.name.lowercased() == me }
     }
 
-    /// The address of the Google account that has this calendar. `shared`: nil for its main calendar.
-    func accountAddress(_ calendarID: String, shared: Bool = false) -> String? {
-        guard let a = store.accounts.first(where: { $0.calendars.contains { $0.id == calendarID } }), a.name.contains("@"),
-              !shared || a.calendars.first(where: { $0.id == calendarID })?.isDefault != true else { return nil }
-        return a.name.lowercased()
+    /// The address of the Google account that has this calendar.
+    func accountAddress(_ calendarID: String) -> String? {
+        store.accounts.first { $0.calendars.contains { $0.id == calendarID } }.flatMap { $0.name.contains("@") ? $0.name.lowercased() : nil }
     }
 
     // MARK: Menus

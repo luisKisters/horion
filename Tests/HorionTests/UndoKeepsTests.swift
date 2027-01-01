@@ -78,6 +78,29 @@ struct UndoKeepsTests {
         #expect(store.events.map(\.title) == ["Paint the wall"])
     }
 
+    /// Words that wait for "Send update" come back as they were: not sent.
+    @Test func undoOfANewEventOffersWhatWasNotSentToo() throws {
+        let e = try made()
+        m.edits.unsent[e.id] = UnsentEdit(base: e, edited: { var x = e; x.title = "Paint the wall"; return x }())
+        m.select(eventID: nil)
+        m.undo()
+        #expect(store.events.isEmpty && m.edits.unsent.isEmpty && m.toast?.undo == true)
+        m.undo()
+        let back = try #require(store.events.first)
+        #expect(back.title == "Paint" && m.edits.unsent[back.id]?.edited.title == "Paint the wall" && m.edits.unsent[back.id]?.base.title == "Paint")
+    }
+
+    /// Google puts the call link into the place or the notes: nobody typed that.
+    @Test func theCallLinkIsNoNewWord() {
+        var was = CalendarEvent(calendarID: "c", title: "Talk", start: ten, end: ten + 3600, conferencing: "https://zoom.us/j/1"), e = was
+        e.location = was.conferencing
+        #expect(!EditSession.hasNewWords(e, since: was))
+        was.location = "Hall"; e.location = "Hall"; e.notes = was.conferencing
+        #expect(!EditSession.hasNewWords(e, since: was))
+        e.notes += " bring cake"
+        #expect(EditSession.hasNewWords(e, since: was))
+    }
+
     @Test func everyStepIsUndoneAfterADelete() throws {
         let e = try made()
         var moved = e; moved.start += 3600; moved.end += 3600

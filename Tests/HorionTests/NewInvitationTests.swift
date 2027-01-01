@@ -81,6 +81,12 @@ struct NewInvitationTests {
         m.storeChanged()
         let e = try #require(s.searchCorpus(around: Self.now).first { $0.title == "Planning" }), mine = try #require(s.searchCorpus(around: Self.now).first { $0.title == "Mine" })
         #expect(!m.canRespond(e) && !m.setReply(.declined, eventID: e.id, far: e) && m.canRespond(mine))
+        // my second account's address, or a calendar of mine that was invited itself
+        for (address, answers) in [("ME@x.example", true), ("abc@group.calendar.google.com", true), ("ben@x.example", false)] {
+            var x = e
+            for i in x.attendees.indices where x.attendees[i].isMe { x.attendees[i].email = address }
+            #expect(m.canRespond(x) == answers)
+        }
         guard role == "reader" else { return }
         let guests = try #require(m.copyParts(of: e, at: e.start)?.guests)
         #expect(guests.map(\.email) == ["me@x.example", "lea@x.example", "ben@x.example"] && guests.map(\.isMe) == [true, false, false])

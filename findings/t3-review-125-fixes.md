@@ -24,3 +24,5 @@
 - 2027-01-01 | review | low | migration | The network cache of Calendr builds with Google stays on disk | fixed: no, those builds were never released
 - 2027-01-01 | review | low | settings | Going back to an older Horion turns the call notifications on again | fixed: no, going back is not supported
 - 2027-01-01 | missed by check | high | tests | The weekday fault above | why: every test of two quick changes used a series on one weekday
+- 2027-01-01 | review | medium | invitations | First version: invitations to a second account of mine, to a calendar of mine or in the demo could not be answered any more | fixed: yes, before the merge, with a test
+- 2027-01-01 | review | medium | undo | First version: Undo after Cmd-Z lost words that were not sent yet, and a call link placed by Google counted as new words | fixed: yes, before the merge, with two tests
