@@ -23,7 +23,7 @@ struct LegacyMigrationTests {
                             oldToken: { $0 == "a@x.com" ? "rt" : nil }, removeOldToken: { removed.append($0) })
 
         #expect(defaults.data(forKey: AppSettings.key) == Data("s".utf8))
-        #expect(defaults.integer(forKey: "other") == 3)
+        #expect(defaults.integer(forKey: "other") == 3 && defaults.bool(forKey: LegacyMigration.usedKey), "known also when no setting was ever saved")
         #expect(tokens.refreshToken(for: "a@x.com") == "rt")
         #expect(removed == ["a@x.com"])
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Horion/google/a@x.com.json").path))

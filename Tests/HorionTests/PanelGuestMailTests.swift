@@ -32,6 +32,17 @@ struct PanelGuestMailTests {
         }
     }
 
+    /// Google names the organizer only with its answer: a delete before that asks too.
+    @Test func aDeleteRightAfterTheInviteAsks() throws {
+        let m = makeModelV4(), d = draft(m)
+        m.saveDraft(notify: true)
+        var e = try #require(stored(m, d.id))
+        for i in e.attendees.indices { e.attendees[i].isOrganizer = false }
+        #expect(e.organizer == nil && m.deleteNeedsGuestDialog(e))
+        e.attendees.append(Attendee(email: "lea@example.com", isOrganizer: true))
+        #expect(!m.deleteNeedsGuestDialog(e), "somebody else's meeting")
+    }
+
     @Test func keepEditingGoesBackToTheEvent() {
         let m = makeModelV4()
         let d = draft(m)

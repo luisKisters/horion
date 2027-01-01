@@ -141,8 +141,20 @@ extension AppModel {
         mailsGuests(e) && (e.organizer == nil || e.iAmOrganizer) && draft?.id != e.id
     }
 
-    /// Going? and my own row write my reply for this event's calendar (Google yes, EventKit no).
-    func canRespond(_ e: CalendarEvent) -> Bool { store.canRespond(calendarID: e.calendarID) }
+    /// Going? and my own row write my reply for this event's calendar (Google yes, EventKit no). On a calendar that someone shared with me
+    /// "me" is its owner: that reply is not mine to give.
+    func canRespond(_ e: CalendarEvent) -> Bool {
+        guard store.canRespond(calendarID: e.calendarID) else { return false }
+        guard let me = e.attendees.first(where: \.isMe), let mine = accountAddress(e.calendarID, shared: true) else { return true }
+        return me.email.lowercased() == mine
+    }
+
+    /// The address of the Google account that has this calendar. `shared`: nil for its main calendar.
+    func accountAddress(_ calendarID: String, shared: Bool = false) -> String? {
+        guard let a = store.accounts.first(where: { $0.calendars.contains { $0.id == calendarID } }), a.name.contains("@"),
+              !shared || a.calendars.first(where: { $0.id == calendarID })?.isDefault != true else { return nil }
+        return a.name.lowercased()
+    }
 
     // MARK: Menus
 

@@ -89,8 +89,10 @@ extension AppModel {
         // a Meet link belongs to its event; another service's link can be used again
         if CallLink.parse(conferencing: e.conferencing)?.kind == .meet { c.conferencing = store.canCreateMeetLinks(calendarID: target) ? newMeetLink(c) : "" }
         guard store.canEditParticipants(calendarID: target), store.canSendUpdates(calendarID: target), let me = e.attendees.first(where: \.isMe) else { return (c, []) }
-        let others = e.attendees.filter { !$0.isMe }.map { Attendee(email: $0.email, name: $0.name, isOptional: $0.isOptional) }
-        return (c, others.isEmpty ? [] : [Attendee(email: me.email, name: me.name, isOrganizer: true, isMe: true, status: .confirmed)] + others)
+        // on somebody else's calendar "me" is its owner: a guest of my copy like the others, who has not said yes
+        let own = target == e.calendarID ? nil : accountAddress(target), isMine = own == nil || me.email.lowercased() == own
+        let others = e.attendees.filter { isMine ? !$0.isMe : $0.email.lowercased() != own }.map { Attendee(email: $0.email, name: $0.name, isOptional: $0.isOptional) }
+        return (c, others.isEmpty ? [] : [Attendee(email: isMine ? me.email : own!, name: isMine ? me.name : nil, isOrganizer: true, isMe: true, status: .confirmed)] + others)
     }
 
     func makeCopy(of e: CalendarEvent, at start: Date, verb: String) {

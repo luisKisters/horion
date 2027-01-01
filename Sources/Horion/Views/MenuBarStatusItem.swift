@@ -9,7 +9,7 @@ extension AppModel {
         let today = math.startOfDay(now)
         let evs = index.events(in: DateInterval(start: math.addDays(today, -1), end: math.addDays(today, 3)))
             .filter { !hiddenCalendars.contains($0.calendarID) }
-        return MenuBarMenu.build(events: evs, now: now, fmt: fmt, canRespondTo: { [store] in store.canRespond(calendarID: $0.calendarID) },
+        return MenuBarMenu.build(events: evs, now: now, fmt: fmt, canRespondTo: { canRespond($0) },
                                  guestAddresses: { menuBarGuestAddresses($0) }) { hexColor(of: $0) }
     }
 
@@ -25,7 +25,7 @@ extension AppModel {
 
     func menuBarSubmenu(for e: CalendarEvent) -> [MenuBarSubItem] {
         // per calendar: with Google connected, EventKit events still cannot take a reply
-        MenuBarMenu.submenu(for: e, canRespond: store.canRespond(calendarID: e.calendarID), guestAddresses: menuBarGuestAddresses(e))
+        MenuBarMenu.submenu(for: e, canRespond: canRespond(e), guestAddresses: menuBarGuestAddresses(e))
     }
 
     /// The editor's reply path (`setReply`): the same guards, and a held change stays held.

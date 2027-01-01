@@ -42,8 +42,9 @@ extension AppModel {
         select(eventID: d.id)
     }
 
-    /// Deleting an event I organise with guests asks first: guests get a cancellation email, or not.
-    func deleteNeedsGuestDialog(_ e: CalendarEvent) -> Bool { mailsGuests(e) && e.iAmOrganizer }
+    /// Deleting an event I organise with guests asks first: guests get a cancellation email, or not. A new one that was just sent has no
+    /// organizer until Google answers.
+    func deleteNeedsGuestDialog(_ e: CalendarEvent) -> Bool { mailsGuests(e) && (e.iAmOrganizer || e.organizer == nil && edits.unsent[e.id] == nil) }
 
     /// ← and → stop at the ends, Tab wraps.
     func moveGuestChoice(by d: Int, wrap: Bool) {

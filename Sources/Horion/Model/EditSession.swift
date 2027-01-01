@@ -178,7 +178,9 @@ final class EditSession {
             defer { unsent[e.id] = nil }
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
             let cur = current(e.id) ?? e
-            try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this, notify: false) }
+            let span: EditSpan = cur.isRecurring ? .all : .this
+            // words written since have no undo of their own: the event can come back with them
+            if Self.hasNewWords(cur, since: e) { try delete(cur, span: span, notify: false) } else { try logged("undo create failed", cur) { try store.delete(cur, span: span, notify: false) } }
             return nil
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .series(let e, let change):
@@ -205,6 +207,10 @@ final class EditSession {
             return saved
         case .discarded: return nil
         }
+    }
+
+    static func hasNewWords(_ e: CalendarEvent, since was: CalendarEvent) -> Bool {
+        e.title != was.title || e.notes != was.notes || e.location != was.location || e.recurrence != was.recurrence && was.recurrence == nil
     }
 
     private func logged<T>(_ what: StaticString, _ e: CalendarEvent, _ span: EditSpan = .this, _ write: () throws -> T) throws -> T {

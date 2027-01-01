@@ -67,6 +67,17 @@ struct UndoKeepsTests {
         #expect(store.events.isEmpty && m.toast?.text != "Could not undo")
     }
 
+    /// Words have no undo of their own: a new event that goes with them can come back.
+    @Test func undoOfANewEventOffersItsNewWordsBack() throws {
+        _ = try made()
+        m.updateSelected { $0.title = "Paint the wall" }
+        m.select(eventID: nil)
+        m.undo()
+        #expect(store.events.isEmpty && m.toast?.undo == true && m.toast?.text.contains("Paint the wall") == true)
+        m.undo()
+        #expect(store.events.map(\.title) == ["Paint the wall"])
+    }
+
     @Test func everyStepIsUndoneAfterADelete() throws {
         let e = try made()
         var moved = e; moved.start += 3600; moved.end += 3600

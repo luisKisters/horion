@@ -1,0 +1,26 @@
+# Review of #125 before it goes to `main` (four reviewers, 1 Jan 2027): findings
+
+- 2027-01-01 | review | high | Google sync | A series on several weekdays: one day moved to another weekday and time for all events, then another day deleted or renamed before the next sync: the change hit the wrong day | fixed: yes, only the moved weekday is expected on another day, with a test
+- 2027-01-01 | review | medium | migration | Who used Calendr and never changed a setting lost the calendars of this Mac in Horion | fixed: yes, the move from Calendr notes that it was used, with a test
+- 2027-01-01 | review | medium | guests | A new event deleted right after "Send invite", before Google answered, went without a question and without a cancellation | fixed: yes, with a test
+- 2027-01-01 | review | medium | guests | A copy of an event on a colleague's read-only calendar said that the colleague comes and organises it | fixed: yes, with a test
+- 2027-01-01 | review | medium | invitations | "Going?" on a colleague's calendar answered for the colleague (panel, right-click menu, menu bar) | fixed: yes, with a test. Also listed as open in `t3-ask-before-mail.md`
+- 2027-01-01 | review | medium | undo | Cmd-Z after a new event took it away with all words written since, without a word | fixed: yes, a toast says so and Undo brings it back, with a test
+- 2027-01-01 | review | medium | macOS calendars | A delete that EventKit refused, then Cmd-Z: the event was there twice | fixed: yes, no test: EventKit cannot be made to refuse in a test
+- 2027-01-01 | review | low | install | When signing failed, Horion was closed already and stayed closed | fixed: yes, `install.sh` signs before it quits Horion
+- 2027-01-01 | review | high | recurring events | "This and following" brings back days of the series that were deleted alone later on, and resets days that were changed alone | fixed: no, Google's own way does the same; needs its own ticket and Luis's decision
+- 2027-01-01 | review | medium | undo | Undo of a change to a whole series puts old words back into a day that had changes of its own and was edited again since | fixed: no, needs its own ticket
+- 2027-01-01 | review | medium | recurring events | The connection breaks between the two steps of "This and following": both series stay until the change is made again or undone | fixed: no, needs its own ticket
+- 2027-01-01 | review | medium | guests | A changed guest list is sent without the other guests' comments and extra guests ("+2"), so Google may clear them | fixed: no, needs its own ticket and a real account
+- 2027-01-01 | review | medium | guests | A guest taken off for "this and following" is not told, although "Send update" was chosen | fixed: no, needs its own ticket: a mail for the old series would go to everybody
+- 2027-01-01 | review | medium | recurring events | One day made all-day alone and then moved for all events makes the whole series all-day | fixed: no, rare, can be undone; needs its own ticket
+- 2027-01-01 | review | low | undo | Undo of a delete in a calendar of this Mac loses alarms at a fixed date and the place on the map | fixed: no, needs its own ticket
+- 2027-01-01 | review | low | recurring events | A new time within 0.6 s after typing in a repeating event of this Mac may be refused with a message | fixed: no, not seen yet, needs its own ticket
+- 2027-01-01 | review | low | recurring events | Undo of a new series far outside the loaded days removes only its first day | fixed: no, rare
+- 2027-01-01 | review | low | recurring events | Added dates (RDATE) of an imported series survive "this and following" | fixed: no, rare
+- 2027-01-01 | review | low | guests | After a lost answer a second "Send" can mail nobody | fixed: no, rare
+- 2027-01-01 | review | low | Google sync | Undo of a deleted day that had changes of its own may bring it back without them | fixed: no, not sure, needs a real account
+- 2027-01-01 | review | low | sign-in | Quitting right after "Remove account" can leave the access at Google | fixed: no, rare
+- 2027-01-01 | review | low | migration | The network cache of Calendr builds with Google stays on disk | fixed: no, those builds were never released
+- 2027-01-01 | review | low | settings | Going back to an older Horion turns the call notifications on again | fixed: no, going back is not supported
+- 2027-01-01 | missed by check | high | tests | The weekday fault above | why: every test of two quick changes used a series on one weekday

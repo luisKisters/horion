@@ -103,3 +103,12 @@ extension EventKitStore {
         return true
     }
 }
+
+extension EventKitStore {
+    /// When EventKit refused the delete, the event is still there: a second one would be a copy.
+    func restoreDeleted(_ event: CalendarEvent) throws -> CalendarEvent {
+        if !deletes.contains(where: { $0.event.id == event.id }), let ek = ekEvent(event.id) { return convert(ek) }
+        var single = event; single.recurrence = nil
+        return try create(single, notify: false)
+    }
+}
