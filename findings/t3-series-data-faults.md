@@ -11,4 +11,8 @@
 - 2026-12-25 | review | low | Google sync | First version sent guests without a mail address back, which Google may refuse, and repeated `mergedGuests` | fixed: yes, before the PR
 - 2026-12-25 | review | medium | recurring events | "This and following" still begins with the opened day as it is: made longer or moved alone, the new series is that too, also when only words were changed | fixed: no, Google's own calendar seems to do the same; for Luis to decide
 - 2026-12-25 | review | low | recurring events | A new rule and a new time in one edit keep the old end of the rule | fixed: no, rare and older than this change
-- 2026-12-25 | review | low | recurring events | An overnight series whose first night is the one when the clocks change gets that night's 9 hours for all when it is moved | fixed: no, rare
+- 2026-12-25 | review | low | recurring events | An overnight series whose first night is the one when the clocks change gets that night's 9 hours for all when it is moved | fixed: yes, after CodeRabbit named it too, with a test
+- 2027-01-01 | review | high | recurring events | A series cut by "This and following" got its removed event back when a day was moved for all events: with several weekdays, by months and by years | fixed: yes, the end goes to the last event the series had; a test tries every move of two weekdays against every end in a week
+- 2027-01-01 | review | medium | recurring events | Moved onto the night when the clocks change, all events got that night's length | fixed: yes, with a test
+- 2027-01-01 | review | medium | recurring events | An all-day series that gets a time kept an end without a time and could lose its last event | fixed: yes, with a test
+- 2027-01-01 | review | medium | recurring events | One day made all-day alone and then moved for all events makes the whole series all-day | fixed: no, rare, can be undone; needs its own ticket
