@@ -67,6 +67,26 @@ struct DataFaultTests {
         #expect(SeriesServer.date(server.main?.start) == first + 2 * 86400)
     }
 
+    /// Lea cannot come once, Kim comes once only. A guest added for all, or from then on, changes neither.
+    @Test(arguments: [EditSpan.all, .future]) func guestsOfOneDayStayThatDaysGuests(span: EditSpan) async throws {
+        let server = SeriesServer(first: first), http = FakeHTTPClient { server.handle($0) }
+        let me = GAttendee(email: "me@example.com", organizer: true, isSelf: true, responseStatus: "accepted"), lea = GAttendee(email: "lea@example.com", responseStatus: "accepted")
+        server.edit { $0.attendees = [me, lea]; $0.organizer = GPerson(email: "me@example.com", isSelf: true) }
+        let api = GoogleCalendarAPI(http: http, token: { "t" }), s = GoogleStore(email: "me@example.com", api: api, zone: SeriesServer.zone)
+        s.deliver = GoogleStore.taskDeliver
+        await base.round(s)
+        var out = lea; out.responseStatus = "declined"
+        let gid = try #require(s.list.refs[base.all(s)[1].id]).gid
+        _ = try await api.patch(calendarID: "me", eventID: gid, GEvent(attendees: [me, out, GAttendee(email: "kim@example.com", responseStatus: "accepted")]), notify: false, conference: false)
+        await base.round(s)
+        let was = base.all(s)[1]
+        var e = was; e.attendees.append(Attendee(email: "tom@example.com"))
+        try s.update(e, base: was, span: span, notify: true, done: nil)
+        try await settled(s)
+        let sent = try #require(http.sent.last { span == .all ? $0.method == "PATCH" && $0.path.hasSuffix("/yoga") : $0.method == "POST" }?.json?["attendees"] as? [[String: Any]])
+        #expect(sent.map { "\($0["email"] ?? "") \($0["responseStatus"] ?? "")" } == ["me@example.com accepted", "lea@example.com accepted", "tom@example.com needsAction"])
+    }
+
     /// Everything that waited for a round has gone out, and a round has brought it.
     private func settled(_ s: GoogleStore) async throws {
         await base.round(s)

@@ -19,9 +19,11 @@ public struct SeriesShift: Sendable {
     }
 
     /// The first event's new times and the series' new lines. `first`: the first event; nil: this and following, the series goes on
-    /// from the moved one. `allDay`, `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and
-    /// RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
-    public func moved(first: Date?, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
+    /// from the moved one. `last`: when the first event ends; its length stays unless the edit changed the length. `allDay`,
+    /// `zone`: the series is all-day, else its time zone, which its weekdays go by. `rules`: its RRULE, EXDATE and RDATE lines; none: only the times are asked for. `skip`: events that the new rule adds at the beginning and the series never had.
+    public func moved(first: Date?, last: Date? = nil, allDay: Bool, zone: TimeZone, rules: [String]) throws -> (start: Date, end: Date, rules: [String], skip: [Date]) {
+        // only words were edited: the times of the opened event can be its own
+        if let first, let last, (old.start, old.end, old.isAllDay) == (new.start, new.end, new.isAllDay) { return (first, last, rules, []) }
         let own = CalendarMath(timeZone: zone)
         // Days are compared as days, without a time zone: midnight in UTC.
         func day(_ d: Date, _ isAllDay: Bool) -> Date { Civil.math.keepingDay(d, from: isAllDay ? math : own) }
@@ -36,7 +38,7 @@ public struct SeriesShift: Sendable {
             let at = rules.indices.filter { rules[$0].hasPrefix("RRULE:") }
             if at.count > 1 { throw CannotMove() }
             if let i = at.first {
-                guard let r = RulePattern(rules[i], first: from)?.moved(from: place, to: to, zone: zone) else { throw CannotMove() }
+                guard let r = RulePattern(rules[i], first: from)?.moved(from: place, to: to, zone: zone, minutes: allDay ? nil : own.minutesSinceMidnight(first ?? self.place)) else { throw CannotMove() }
                 lines[i] = r.line; start = r.first; skip = r.skip; moved = r.moved
             }
         }
@@ -54,10 +56,36 @@ public struct SeriesShift: Sendable {
                 lines[i] = exdate(dates.map { time(moved(day($0, allDay)), like: $0) })
             }
         }
+        // an all-day rule ends with a day, one with times at a time
+        if allDay, !new.isAllDay {
+            for i in lines.indices where lines[i].hasPrefix("RRULE:") {
+                guard let u = RRule.parts(lines[i]).first(where: { $0.key == "UNTIL" })?.value, u.count == 8, let end = RRule.until(u) else { continue }
+                lines[i] = lines[i].replacingOccurrences(of: "UNTIL=" + u, with: "UNTIL=" + RRule.stamp(time(end, like: nil)))
+            }
+        }
+        // the end of the rule goes along when a new time would put one event more, or one less, before it
+        if !allDay, later != 0 || new.isAllDay {
+            for i in lines.indices where lines[i].hasPrefix("RRULE:") {
+                guard let u = RRule.parts(lines[i]).first(where: { $0.key == "UNTIL" })?.value, u.count > 8, let end = RRule.until(u) else { continue }
+                let was = own.date(on: end, minutes: own.minutesSinceMidnight(first ?? place)), now = time(self.day(end, own), like: was)
+                guard !own.isSameDay(was, now) || (was <= end) != (now <= end) else { continue }
+                let by = own.daysBetween(was, now) * 1440 + own.minutesSinceMidnight(now) - own.minutesSinceMidnight(was)
+                lines[i] = lines[i].replacingOccurrences(of: "UNTIL=" + u, with: "UNTIL=" + RRule.stamp(own.shift(end, days: 0, minutes: by)))
+            }
+        }
         if first == nil && sameDay { return (new.start, new.end, lines, []) }
         let s = time(start, like: first), extra = skip.map { time($0, like: nil) }
-        let end = new.isAllDay ? math.addDays(s, math.daysBetween(new.start, new.end)) : s.addingTimeInterval(new.end.timeIntervalSince(new.start))
+        // the length of the opened event can be its own, too
+        var span = (new.start, new.end)
+        if let first, let last, allDay == new.isAllDay, old.isAllDay == new.isAllDay, sameLength { span = (first, last) }
+        let end = new.isAllDay ? math.addDays(s, math.daysBetween(span.0, span.1))
+            : own.shift(s, days: own.daysBetween(span.0, span.1), minutes: own.minutesSinceMidnight(span.1) - own.minutesSinceMidnight(span.0))     // 22:00 to 6:00 is that in every night
         return (s, end, lines, extra)
+    }
+    /// The edit kept the length, in hours or by the wall clock: the two differ in a night when the clocks change.
+    private var sameLength: Bool {
+        func clock(_ e: CalendarEvent) -> Int { math.daysBetween(e.start, e.end) * 1440 + math.minutesSinceMidnight(e.end) - math.minutesSinceMidnight(e.start) }
+        return clock(old) == clock(new) || !new.isAllDay && old.end.timeIntervalSince(old.start) == new.end.timeIntervalSince(new.start)
     }
     private func day(_ d: Date, _ m: CalendarMath) -> Date { Civil.math.keepingDay(d, from: m) }
 
@@ -175,8 +203,9 @@ private struct RulePattern {
         }
     }
 
-    /// The line after the occurrence at `from` went to `to`, and the series' first day then. Nil: no rule says that.
-    func moved(from: Date, to: Date, zone: TimeZone) -> (line: String, first: Date, skip: [Date], moved: (Date) -> Date)? {
+    /// The line after the occurrence at `from` went to `to`, and the series' first day then. Nil: no rule says that. `minutes`: when
+    /// its events start, nil for all-day ones.
+    func moved(from: Date, to: Date, zone: TimeZone, minutes: Int?) -> (line: String, first: Date, skip: [Date], moved: (Date) -> Date)? {
         var from = from, out = self
         let weekday = { (d: Date) in math.calendar.component(.weekday, from: d) }
         // the calendar's first event may be off its rule: then the nearest day of the rule moved, when the rule has only one
@@ -206,16 +235,13 @@ private struct RulePattern {
         guard let begins = weekly ? place(was) : (k..<k + 60).lazy.compactMap({ day(target, in: math.addMonths(month($0), months)) }).first else { return nil }
         out.slots[i] = target
         out.write(month: math.month(to))
-        if weekly {
-            // with other weekdays only when none of them comes in between
-            let end = until(zone)?.day ?? first
-            if kept.isEmpty || days > 0 && !(1...days).contains(where: { d in kept.contains { $0.weekday == weekday(math.addDays(end, d)) } }) { out.moveEnd(days: days, zone: zone) }
-        } else if kept.isEmpty { out.moveEnd(months: months, old: slots[i], new: target, zone: zone) }
+        var extra: [Date] = []
+        if weekly && kept.isEmpty { out.moveEnd(days: days, zone: zone) } else { extra = out.moveEnd(of: self, place: place, zone: zone, minutes: minutes) }
         let begin = min(begins, kept.compactMap { s in start(s).flatMap { date(s, $0) } }.min() ?? begins)
         guard !kept.isEmpty, let new = RulePattern(out.line, first: begin) else { return (out.line, begin, [], place) }
         // what the new rule makes in the first periods and the series never had
         let events = (0..<4).flatMap { k in slots.compactMap { date($0, k) } }.filter { $0 >= first }.map(place)
-        let skip = (0..<4).flatMap { k in new.slots.compactMap { new.date($0, k) } }.filter { $0 >= begin && $0 < period(2) && !events.contains($0) }
+        let skip = (0..<4).flatMap { k in new.slots.compactMap { new.date($0, k) } }.filter { $0 >= begin && $0 < period(2) && !events.contains($0) && !extra.contains($0) } + extra
         if let n = self["COUNT"].flatMap(Int.init) { out.set("COUNT", "\(n + skip.count)") }      // a skipped event counts too
         return (out.line, begin, skip, place)
     }
@@ -250,11 +276,18 @@ private struct RulePattern {
         let to = CalendarMath(timeZone: u.count > 8 ? zone : TimeZone(identifier: "UTC")!).addDays(end.date, days)
         set("UNTIL", u.count > 8 ? RRule.stamp(to) : String(RRule.stamp(to).prefix(8)))
     }
-    private mutating func moveEnd(months: Int, old: Slot, new: Slot, zone: TimeZone) {
-        guard let end = until(zone) else { return }
-        // the last event by the old rule, and where the new one puts it
-        guard let k = (0..<2000).prefix(while: { month($0) <= end.day }).last(where: { k in day(old, in: month(k)).map { $0 <= end.day } ?? false }),
-              let last = day(new, in: math.addMonths(month(k), months)) else { return }
-        moveEnd(days: max(0, math.daysBetween(end.day, last)), zone: zone)
+    /// The end goes to the last event of the rule `old`, where `place` puts it now. Stays when that changes no event. Returns the
+    /// events before the new end that the series did not have.
+    private mutating func moveEnd(of old: RulePattern, place: (Date) -> Date, zone: TimeZone, minutes: Int?) -> [Date] {
+        guard let end = until(zone), let u = self["UNTIL"] else { return [] }
+        // a series that was cut ends on the day of the next event, a second before it
+        let cut = u.count > 8 && minutes.map { CalendarMath(timeZone: zone).date(on: end.date, minutes: $0) > end.date } ?? false
+        let last = cut ? math.addDays(end.day, -1) : end.day
+        guard let k = (0..<10_000).prefix(while: { old.period($0) <= last }).last else { return [] }
+        let days = (max(0, k - 8)...k + 8).flatMap { k in old.slots.compactMap { old.date($0, k) } }.filter { $0 >= old.first }
+        let next = days.filter { $0 > last }.map(place)
+        guard let to = days.filter({ $0 <= last }).map(place).max(), to > last || next.contains(where: { $0 <= last }) else { return [] }
+        moveEnd(days: math.daysBetween(last, to), zone: zone)
+        return next.filter { $0 < to }
     }
 }

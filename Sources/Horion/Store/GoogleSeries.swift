@@ -64,6 +64,7 @@ extension GoogleCalendarAPI {
         }
         let ownRule = change.recurrence
         var change = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: change), first = shift.new
+        if change.attendees != nil { change.attendees = GoogleMapping.guests(of: m, after: shift) }
         if let r = try GoogleMapping.moved(m, by: shift, following: true, newRule: change.recurrence != nil) {
             first = r.event
             if let lines = r.lines { change.recurrence = RRule.counted(lines, minus: past) }

@@ -419,9 +419,10 @@ final class GoogleStore: CalendarStore {
             let settles = timesChanged ? settle(cal, master, into: master, days: occurrences(master, cal), old: old, new: event, all: true) : nil
             changeSeries(cal, master, was: old, shows: shows, settles: settles, report: report, done: ruleTaken, failed: failed) { _ in
                 var p = patch
-                if timesChanged || p.reminders != nil {
+                if timesChanged || p.reminders != nil || p.attendees != nil {
                     let m = try await api.get(calendarID: cal, eventID: master)
                     p = GoogleMapping.keeping(GoogleMapping.keptReminders(m.reminders, defaults: defaults), in: p)
+                    if p.attendees != nil { p.attendees = GoogleMapping.guests(of: m, after: shift) }
                     if timesChanged, let moved = try GoogleMapping.moved(m, by: shift, following: false, newRule: p.recurrence != nil) {
                         var first = moved.event
                         if let lines = moved.lines { p.recurrence = lines }

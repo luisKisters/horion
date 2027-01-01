@@ -105,6 +105,51 @@ struct SeriesShiftTests {
         } } } } }
     }
 
+    /// Two weekdays and an end, cut a second before an event or with it: the moved series has no event more and none less.
+    @Test func everyWeeklyMoveKeepsTheLastEvent() throws {
+        let base = berlin.date(year: 2026, month: 10, day: 5, hour: 10)      // a Monday
+        func ev(_ d: Date) -> CalendarEvent { CalendarEvent(id: "a", calendarID: "c", title: "", start: d, end: d.addingTimeInterval(3600)) }
+        for a in 0..<6 { for b in (a + 1)..<7 { for by in -6...6 where by != 0 { for pick in [a, b] { for end in 15...21 { for cut in [0.0, 1] {
+            let until = berlin.addDays(base, end).addingTimeInterval(-cut), wd = { (i: Int) in (i + 1) % 7 + 1 }
+            let rule = Recurrence(frequency: .weekly, weekdays: [wd(a), wd(b)].sorted()), first = berlin.addDays(base, a), from = berlin.addDays(base, pick + 7), to = berlin.addDays(from, by)
+            let line = RRule.lines(rule, zone: berlin.timeZone)[0] + ";UNTIL=" + RRule.stamp(until)
+            guard let r = try? SeriesShift(old: ev(from), new: ev(to), math: berlin).moved(first: first, allDay: false, zone: berlin.timeZone, rules: [line]) else { continue }
+            let was = RepeatRules.starts(rule, first: first, through: berlin.addDays(base, 60), math: berlin).filter { $0 <= until }
+            let day = berlin.calendar.component(.weekday, from: from)
+            let want = Set(was.map { berlin.calendar.component(.weekday, from: $0) == day ? berlin.addDays($0, by) : $0 })
+            var new = try #require(RRule.recurrence(r.rules)); new.until = nil
+            let stop = try #require(RRule.parts(r.rules[0]).first { $0.key == "UNTIL" }.flatMap { RRule.until($0.value) })
+            let got = RepeatRules.starts(new, first: r.start, through: berlin.addDays(base, 60), math: berlin).filter { $0 <= stop && !r.skip.contains($0) }
+            #expect(Set(got) == want, "\(a) \(b) \(pick) \(by) \(end) \(cut)")
+        } } } } } }
+    }
+
+    @Test func theEndOfACutSeries() throws {
+        // without the event on the day of the end, also by months
+        #expect(move("WEEKLY;BYDAY=MO,WE;UNTIL=20261019T075959Z", first: "10-5", "10-14", "10-15") == "WEEKLY;BYDAY=MO,TH;UNTIL=20261019T075959Z 10-5")
+        #expect(move("MONTHLY;BYMONTHDAY=20;UNTIL=20261020T075959Z", first: "8-20", "9-20", "9-19") == "MONTHLY;BYMONTHDAY=19;UNTIL=20260920T075959Z 8-19")
+        #expect(move("MONTHLY;BYMONTHDAY=20;UNTIL=20261020T080000Z", first: "8-20", "9-20", "9-22") == "MONTHLY;BYMONTHDAY=22;UNTIL=20261022T080000Z 8-22")
+        // an all-day series gets a time: its last day stays
+        let day = berlin.date(year: 2026, month: 10, day: 13), old = CalendarEvent(id: "a", calendarID: "c", title: "", start: day, end: berlin.addDays(day, 1), isAllDay: true)
+        let new = CalendarEvent(id: "a", calendarID: "c", title: "", start: day.addingTimeInterval(36000), end: day.addingTimeInterval(39600))
+        for first in [berlin.addDays(day, -7), nil] {
+            #expect(try SeriesShift(old: old, new: new, math: berlin).moved(first: first, allDay: true, zone: berlin.timeZone, rules: ["RRULE:FREQ=DAILY;UNTIL=20261020"]).rules == ["RRULE:FREQ=DAILY;UNTIL=20261020T080000Z"])
+        }
+    }
+
+    /// A Friday night of 8 hours goes to the night when the clocks change: by the clock it is as long as before, the others stay 8 hours.
+    @Test func theNightWhenTheClocksChangeIsNoNewLength() throws {
+        func at(_ d: Int, _ h: Int) -> Date { berlin.date(year: 2026, month: 10, day: d, hour: h) }
+        func ev(_ a: Date, _ b: Date) -> CalendarEvent { CalendarEvent(id: "a", calendarID: "c", title: "", start: a, end: b) }
+        for end in [at(25, 6), at(24, 22).addingTimeInterval(8 * 3600)] {
+            let r = try SeriesShift(old: ev(at(23, 22), at(24, 6)), new: ev(at(24, 22), end), math: berlin).moved(first: at(2, 22), last: at(3, 6), allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=FR"])
+            #expect(r.start == at(3, 22) && r.end == at(4, 6))
+        }
+        // the first event of the series is in that night
+        let r = try SeriesShift(old: ev(at(31, 22), at(32, 6)), new: ev(at(30, 22), at(31, 6)), math: berlin).moved(first: at(24, 22), last: at(25, 6), allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=SA"])
+        #expect(r.start == at(23, 22) && r.end == at(24, 6))
+    }
+
     /// The rule goes by the series' time zone: Tuesday 23:00 in New York is Wednesday in Berlin.
     @Test func theWeekdayIsTheOneOfTheSeriesTimeZone() throws {
         let ny = TimeZone(identifier: "America/New_York")!, m = CalendarMath(timeZone: ny)
@@ -131,6 +176,36 @@ struct SeriesShiftTests {
             let r = try SeriesShift(old: from, new: ev(13, 12), place: ev(13, 10).start, math: berlin).moved(first: nil, allDay: false, zone: berlin.timeZone, rules: lines)
             #expect(r.rules == ["RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE:20261020T100000Z"] && r.start == ev(13, 12).start && r.end == ev(13, 13).start)
         }
+    }
+
+    /// The opened event is two hours long alone: a new name, day or time for all does not make the others that long. A new length does.
+    @Test func aLengthOfItsOwnStaysItsOwn() throws {
+        func ev(_ d: Int, _ h: Int, _ hours: Int, _ title: String = "") -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: title, start: s, end: s.addingTimeInterval(Double(hours) * 3600)) }
+        func hours(_ old: CalendarEvent, _ new: CalendarEvent) throws -> Double {
+            let r = try SeriesShift(old: old, new: new, math: berlin).moved(first: ev(6, 10, 1).start, last: ev(6, 10, 1).end, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU"])
+            return r.end.timeIntervalSince(r.start) / 3600
+        }
+        #expect(try hours(ev(13, 10, 2), ev(13, 10, 2, "Yoga")) == 1 && hours(ev(13, 10, 2), ev(13, 12, 2)) == 1 && hours(ev(13, 10, 2), ev(12, 10, 2)) == 1)
+        #expect(try hours(ev(13, 10, 2), ev(13, 10, 3)) == 3)
+        // made all day alone
+        var day = ev(13, 0, 24); day.isAllDay = true
+        let r = try SeriesShift(old: day, new: day, math: berlin).moved(first: ev(6, 10, 1).start, last: ev(6, 10, 1).end, allDay: false, zone: berlin.timeZone, rules: [])
+        #expect(r.start == ev(6, 10, 1).start && r.end == ev(6, 10, 1).end)
+    }
+
+    /// A series that was cut on Tuesday 20 October ends the second before that event. An hour earlier it would get that event back.
+    @Test func theEndGoesAlongWithTheTimeOfDay() throws {
+        func ev(_ d: Int, _ h: Int) -> CalendarEvent { let s = berlin.date(year: 2026, month: 10, day: d, hour: h); return CalendarEvent(id: "a", calendarID: "c", title: "", start: s, end: s.addingTimeInterval(3600)) }
+        func end(_ until: String, _ h: Int) throws -> String {
+            let r = try SeriesShift(old: ev(13, 10), new: ev(13, h), math: berlin).moved(first: ev(6, 10).start, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=" + until])
+            return String(r.rules[0].split(separator: "=").last!)
+        }
+        #expect(try end("20261020T075959Z", 9) == "20261020T065959Z" && end("20261020T075959Z", 12) == "20261020T075959Z", "not one more")
+        #expect(try end("20261020T080000Z", 12) == "20261020T100000Z" && end("20261020T080000Z", 9) == "20261020T080000Z", "not one less")
+        #expect(try end("20261020T215959Z", 12) == "20261020T215959Z", "the end of a day stays that day")
+        var day = ev(13, 0); day.isAllDay = true; day.end = berlin.addDays(day.start, 1)
+        let r = try SeriesShift(old: ev(13, 10), new: day, math: berlin).moved(first: ev(6, 10).start, allDay: false, zone: berlin.timeZone, rules: ["RRULE:FREQ=WEEKLY;UNTIL=20261020T075959Z"])
+        #expect(r.rules == ["RRULE:FREQ=WEEKLY;UNTIL=20261019T215959Z"], "all day begins at midnight, also on the day after the end")
     }
 
     @Test func placesBeforeTheMovedOne() {
