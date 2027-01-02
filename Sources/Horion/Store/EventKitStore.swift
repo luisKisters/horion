@@ -24,7 +24,7 @@ final class EventKitStore: CalendarStore {
     var onNoUndo: ((UUID) -> Void)?
     private let writer = Writer(), reader = Reader()
     /// Deletes, newest last: while the delete or its undo is on `writer` (`pending`), its events stay hidden here.
-    private var deletes: [DeleteRecord] = []
+    private(set) var deletes: [DeleteRecord] = []
     /// Changes to "All events" that can be undone.
     var seriesChanges: [(id: UUID, master: String, before: EventKitSeries)] = [], seriesChange: UUID?
     /// Background saves still running (tests wait for none).
@@ -198,7 +198,7 @@ final class EventKitStore: CalendarStore {
     }
 
     /// The EventKit event behind one of our ids ("<identifier>@<start>"), read again each time: nothing is kept between calls.
-    private func ekEvent(_ id: String) -> EKEvent? {
+    func ekEvent(_ id: String) -> EKEvent? {
         guard let (base, start) = EventKitMapping.parts(id, math: math) else { return nil }
         let p = store.predicateForEvents(withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(2), calendars: nil)
         // its time changed since: an event that does not repeat is still that one
@@ -207,7 +207,7 @@ final class EventKitStore: CalendarStore {
     nonisolated private static func id(_ ev: EKEvent, math: CalendarMath) -> String { EventKitMapping.id(baseID(ev), start: ev.startDate, isAllDay: ev.isAllDay, math: math) }
     nonisolated private static func baseID(_ ev: EKEvent) -> String { ev.eventIdentifier ?? ev.calendarItemIdentifier }
 
-    private func convert(_ ev: EKEvent) -> CalendarEvent { Self.makeEvent(ev, math: math) }
+    func convert(_ ev: EKEvent) -> CalendarEvent { Self.makeEvent(ev, math: math) }
 
     nonisolated static func makeEvent(_ ev: EKEvent, math: CalendarMath) -> CalendarEvent {
         let baseID = baseID(ev)
@@ -405,7 +405,7 @@ private struct EventGone: LocalizedError { var errorDescription: String? { "This
 private struct NoSuchCalendar: LocalizedError { var errorDescription: String? { "The event cannot move to that calendar" } }
 
 /// One delete the grid already shows.
-private struct DeleteRecord {
+struct DeleteRecord {
     let token: UUID
     let event: CalendarEvent
     let span: EditSpan

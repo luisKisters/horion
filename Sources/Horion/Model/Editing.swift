@@ -201,8 +201,12 @@ extension AppModel {
             return
         }
         do {
+            var gone: CalendarEvent?
+            if case .created(let e) = change, let now = event(id: e.id), EditSession.hasNewWords(now, since: e) { gone = now }
             back = try edits.takeBack(change) { event(id: $0) }
             if let back { selectedEventID = back.id }
+            // a new event went, with what was written in it since: say so, and offer it back
+            if let gone { if gone.isRecurring { seriesToast(deletedText(gone)) } else { showToast(deletedText(gone), undo: true) } }
         } catch { showToast("Could not undo") }
         if case .created(let e) = change, selectedEventID == e.id { selectedEventID = nil }
     }

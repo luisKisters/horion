@@ -14,11 +14,11 @@ struct NewInvitationTests {
         init(_ mail: String = "me@x.example") { self.mail = mail }
         let all = Held<[GEvent]>([]), changed = Held<[GEvent]>([]), expired = Held(false)
         /// What the next round brings into Ben's calendar, which he shares with me: "self" is Ben there.
-        let ben = Held<[GEvent]>([])
-        lazy var client = FakeHTTPClient { [mail, all, changed, expired, ben] r in
+        let ben = Held<[GEvent]>([]), role = Held("writer")
+        lazy var client = FakeHTTPClient { [mail, all, changed, expired, ben, role] r in
             func json<T: Encodable>(_ v: T) -> (Data, Int) { ((try? JSONEncoder().encode(v)) ?? Data(), 200) }
             if r.path.hasSuffix("/calendarList") { return json(GCalendarList(items: [GCalendarListEntry(id: mail, summary: mail, accessRole: "owner", primary: true),
-                                                                                                      GCalendarListEntry(id: "ben", summary: "Ben", accessRole: "writer", selected: true)])) }
+                                                                                                      GCalendarListEntry(id: "ben", summary: "Ben", accessRole: role.value, selected: true)])) }
             if r.path.contains("/calendars/ben/") { defer { ben.value = [] }; return json(GEventsPage(items: ben.value, nextSyncToken: "t")) }
             guard r.method == "GET", r.query["syncToken"] != nil else { return json(GEventsPage(items: all.value, nextSyncToken: "t")) }
             if expired.value { expired.value = false; return (Data(), 410) }
@@ -67,6 +67,30 @@ struct NewInvitationTests {
         m.setNow(Self.now.addingTimeInterval(150 * 86400))
         await round(m, s)
         #expect(shown(m).isEmpty, "already shown, or here from the start")
+    }
+
+    /// On Ben's calendar "me" is Ben: I do not answer for him, and a copy in my calendar does not say he comes.
+    @Test(arguments: ["writer", "reader"]) func aSharedCalendarIsNotMe(role: String) async throws {
+        let server = Server(); server.role.value = role
+        var g = invitation("Planning")
+        g.attendees = [GAttendee(email: "lea@x.example", organizer: true, responseStatus: "accepted"), GAttendee(email: "ben@x.example", isSelf: true, responseStatus: "accepted"), GAttendee(email: "me@x.example")]
+        server.ben.value = [g]
+        server.all.value = [invitation("Mine")]
+        let (m, s) = await make(server)
+        m.settings.defaultCalendarID = s.defaultCalendarID
+        m.storeChanged()
+        let e = try #require(s.searchCorpus(around: Self.now).first { $0.title == "Planning" }), mine = try #require(s.searchCorpus(around: Self.now).first { $0.title == "Mine" })
+        #expect(!m.canRespond(e) && !m.setReply(.declined, eventID: e.id, far: e) && m.canRespond(mine))
+        // my second account's address, or a calendar of mine that was invited itself
+        for (address, answers) in [("ME@x.example", true), ("abc@group.calendar.google.com", true), ("ben@x.example", false)] {
+            var x = e
+            for i in x.attendees.indices where x.attendees[i].isMe { x.attendees[i].email = address }
+            #expect(m.canRespond(x) == answers)
+        }
+        guard role == "reader" else { return }
+        let guests = try #require(m.copyParts(of: e, at: e.start)?.guests)
+        #expect(guests.map(\.email) == ["me@x.example", "lea@x.example", "ben@x.example"] && guests.map(\.isMe) == [true, false, false])
+        #expect(guests[2].status == .needsAction)
     }
 
     @Test func aFullReadHasNoNews() async {

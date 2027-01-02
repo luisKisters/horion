@@ -80,6 +80,7 @@ final class EditSession {
         pendingEdit = pendingEdit.map { (same($0.event), same($0.base), $0.span) }
         unsent = unsent.mapValues(same)
         sending = sending.mapValues(same)
+        heldBack = heldBack.mapValues(same)
         if let r = recurringEdit { recurringEdit?.base = same(r.base); recurringEdit?.edited = same(r.edited); recurringEdit?.old = r.old.map(same) }
         undoStack.map(same)
     }
@@ -178,15 +179,19 @@ final class EditSession {
             defer { unsent[e.id] = nil }
             // as it is now (it may have got a rule since): a repeating event goes with all its occurrences, not only the first
             let cur = current(e.id) ?? e
-            try logged("undo create failed", cur) { try store.delete(cur, span: cur.isRecurring ? .all : .this, notify: false) }
+            let span: EditSpan = cur.isRecurring ? .all : .this
+            // words written since have no undo of their own: the event can come back with them
+            if Self.hasNewWords(cur, since: e) { let u = unsent[e.id]; try delete(cur, span: span, notify: false); heldBack[e.id] = u } else { try logged("undo create failed", cur) { try store.delete(cur, span: span, notify: false) } }
             return nil
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .series(let e, let change):
             guard store.undoSeries(change) else { throw CancellationError() }
+            if let u = heldBack.removeValue(forKey: e.id) { unsent[e.id] = u }
             return e
         case .deleted(let e):
             let back = try logged("undo delete failed", e) { try store.restoreDeleted(e) }
             renamed(e.id, to: back.id)
+            if var u = heldBack.removeValue(forKey: e.id) { u.base.id = back.id; u.edited.id = back.id; unsent[back.id] = u }
             return back
         case .updated(let old, let new):
             // Undo the move/resize only: text typed into the inspector since then stays.
@@ -205,6 +210,13 @@ final class EditSession {
             return saved
         case .discarded: return nil
         }
+    }
+
+    /// What was not sent yet of a new event that Undo took away: a second Undo brings it back too.
+    private var heldBack: [String: UnsentEdit] = [:]
+    static func hasNewWords(_ e: CalendarEvent, since was: CalendarEvent) -> Bool {
+        let placed = GoogleMapping.placedLink(was)      // Google gives a call link back in the place or the notes
+        return e.title != was.title || ![was.notes, placed.notes].contains(e.notes) || ![was.location, placed.location].contains(e.location) || e.recurrence != nil && was.recurrence == nil
     }
 
     private func logged<T>(_ what: StaticString, _ e: CalendarEvent, _ span: EditSpan = .this, _ write: () throws -> T) throws -> T {

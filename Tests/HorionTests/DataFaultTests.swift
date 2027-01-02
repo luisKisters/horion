@@ -51,6 +51,44 @@ struct DataFaultTests {
         #expect(base.all(s).first?.start == first + 7200 && Set(base.all(s).map(\.start)).count == base.all(s).count)
     }
 
+    /// Monday goes to Tuesday an hour later for all weeks; Wednesday and Thursday get only the hour. What is done to Wednesday before the
+    /// next round is not done to Thursday.
+    @Test(arguments: [false, true]) func ofSeveralWeekdaysTheRightOneIsDeleted(answered: Bool) async throws {
+        let server = SeriesServer(first: first), http = FakeHTTPClient { server.handle($0) }
+        server.edit { $0.recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,TH"] }
+        let s = GoogleStore(email: "me@example.com", api: GoogleCalendarAPI(http: http, token: { "t" }), zone: SeriesServer.zone)
+        s.deliver = GoogleStore.taskDeliver
+        await base.round(s)
+        s.loadRecurrence(base.all(s)[1]); await s.idle()
+        let days = base.all(s), monday = days[1], wednesday = days[2], thursday = days[3]
+        try #require(monday.recurrence?.weekdays == [2, 4, 5])
+        var e = monday; e.start += 25 * 3600; e.end += 25 * 3600
+        try s.update(e, base: monday, span: .all, notify: false, done: nil)
+        if answered { await s.idle() }
+        try s.delete(try #require(base.all(s).first { $0.id == wednesday.id }), span: .this, notify: false)
+        try await settled(s)
+        let starts = Set(base.all(s).map(\.start))
+        #expect(!starts.contains(wednesday.start + 3600) && starts.contains(thursday.start + 3600) && starts.contains(monday.start + 25 * 3600))
+    }
+
+    /// The app is in Honolulu, the series in Berlin: five hours later is another day here, not there.
+    @Test(arguments: [false, true]) func theWeekdaysGoByTheSeriesTimeZone(answered: Bool) async throws {
+        let server = SeriesServer(first: first), http = FakeHTTPClient { server.handle($0) }
+        server.edit { $0.recurrence = ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,TH"] }
+        let s = GoogleStore(email: "me@example.com", api: GoogleCalendarAPI(http: http, token: { "t" }), zone: try #require(TimeZone(identifier: "Pacific/Honolulu")))
+        s.deliver = GoogleStore.taskDeliver
+        await base.round(s)
+        s.loadRecurrence(base.all(s)[1]); await s.idle()
+        let days = base.all(s), monday = days[1], wednesday = days[2], thursday = days[3]
+        var e = monday; e.start += 5 * 3600; e.end += 5 * 3600
+        try s.update(e, base: monday, span: .all, notify: false, done: nil)
+        if answered { await s.idle() }
+        try s.delete(try #require(base.all(s).first { $0.id == thursday.id }), span: .this, notify: false)
+        try await settled(s)
+        let starts = Set(base.all(s).map(\.start))
+        #expect(!starts.contains(thursday.start + 5 * 3600) && starts.contains(wednesday.start + 5 * 3600) && starts.contains(e.start))
+    }
+
     /// Every day: a weekly rule would find its weekday again by itself.
     @Test func twoQuickMovesToAnotherDayEndOnTheSecond() async throws {
         let (s, server, _) = try await base.google()

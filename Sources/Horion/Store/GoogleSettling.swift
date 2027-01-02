@@ -20,7 +20,15 @@ extension GoogleStore {
         var s = settling[key] ?? Settling()
         s.open += 1; s.series = series; s.moved = all ? new.id : nil
         let by = new.start.timeIntervalSince(old.start)
-        for e in days { s.goes[e.id] = e.id == new.id ? new.start : (s.goes[e.id] ?? e.start) + by }
+        // weekdays go by the series' own time zone
+        let m = CalendarMath(timeZone: old.isAllDay || new.isAllDay ? zone : TimeZone(identifier: old.timeZoneID) ?? zone)
+        // of several weekdays only the moved one goes to another day (`SeriesShift`): the others get the new time alone
+        let several = [seriesRules[key] ?? nil, old.recurrence].contains { $0.map { $0.frequency == .weekly && $0.weekdays.count > 1 } ?? false }
+        let weekday = { (d: Date) in m.calendar.component(.weekday, from: d) }, later = m.minutesSinceMidnight(new.start) - m.minutesSinceMidnight(old.start)
+        for e in days {
+            let at = s.goes[e.id] ?? e.start
+            s.goes[e.id] = e.id == new.id ? new.start : several && weekday(at) != weekday(old.start) ? m.shift(at, days: 0, minutes: later) : at + by
+        }
         s.waits.formUnion(days.map(\.id)); if all { s.waits.remove(new.id) }
         queue.homeless.formUnion(s.waits)
         settling[key] = s

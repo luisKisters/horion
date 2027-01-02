@@ -9,6 +9,10 @@ enum LegacyMigration {
     static let oldKeychainService = "com.luiskisters.calendr.google"
     static let oldSupportFolder = "Calendr"
     static let doneKey = "horion.migratedFromCalendr"
+    /// Calendr ran here. It saved its settings only when one was changed, so a user may have none to move.
+    static let usedKey = "horion.usedCalendr"
+    /// Horion has settings here, or Calendr was used: also when no setting was ever saved.
+    static func usedBefore(_ d: UserDefaults) -> Bool { d.object(forKey: AppSettings.key) != nil || d.bool(forKey: usedKey) }
     /// Defaults keys whose name carried the old prefix.
     static let renamedKeys = ["calendr.settings.v2": AppSettings.key]
 
@@ -27,6 +31,7 @@ enum LegacyMigration {
             Log.notice(.migration, failed == 0 ? "calendr migration done" : "calendr migration not complete", .n("keys", keys), .n("tokens", moved), .n("tokens-failed", failed), .flag("folder", folder))
         }
 
+        if oldDomain?.isEmpty == false { defaults.set(true, forKey: usedKey) }
         // 1. defaults: copy what the new domain does not have yet
         for (k, v) in oldDomain ?? [:] {
             let key = renamedKeys[k] ?? k
