@@ -99,9 +99,10 @@ struct UndoKeepsTests {
         m.edits.unsent[id] = UnsentEdit(base: e, edited: { var x = e; x.title = "Paint the wall"; return x }())
         m.select(eventID: nil)
         m.undo()
-        #expect(m.event(id: id) == nil && m.edits.unsent.isEmpty)
+        let stored = { m.store.searchCorpus(around: m.now).contains { $0.id == id } }
+        #expect(!stored() && m.edits.unsent.isEmpty)
         m.undo()
-        #expect(m.edits.unsent[id]?.edited.title == "Paint the wall" && m.edits.unsent[id]?.base.title == "Paint")
+        #expect(stored() && m.edits.unsent[id]?.edited.title == "Paint the wall" && m.edits.unsent[id]?.base.title == "Paint")
     }
 
     /// Another time zone between the two undos: an all-day event stays on its day.
