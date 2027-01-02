@@ -26,3 +26,9 @@
 - 2027-01-01 | missed by check | high | tests | The weekday fault above | why: every test of two quick changes used a series on one weekday
 - 2027-01-01 | review | medium | invitations | First version: invitations to a second account of mine, to a calendar of mine or in the demo could not be answered any more | fixed: yes, before the merge, with a test
 - 2027-01-01 | review | medium | undo | First version: Undo after Cmd-Z lost words that were not sent yet, and a call link placed by Google counted as new words | fixed: yes, before the merge, with two tests
+- 2027-01-02 | CodeRabbit | high | Google sync | The fix for the weekday fault counted weekdays in the app's time zone, not the series' own: a quick second change could still hit the wrong day | fixed: yes, with a test
+- 2027-01-02 | CodeRabbit | medium | undo | Undo, then Undo again of a new repeating event lost words that were not sent yet | fixed: yes, with a test
+- 2027-01-02 | CodeRabbit | low | undo | Another time zone between these two undos put an all-day event on the wrong day | fixed: yes, with a test
+- 2027-01-02 | CodeRabbit | medium | guests | "Send invite", then a new title, then delete before Google answered: no question and no cancellation | fixed: yes, with a test
+- 2027-01-02 | CodeRabbit | low | tests | The test for people who used Calendr without settings had settings | fixed: yes, its own test
+- 2027-01-02 | missed by check | high | tests | The time zone fault above | why: the app and the series had the same time zone in every test of quick changes

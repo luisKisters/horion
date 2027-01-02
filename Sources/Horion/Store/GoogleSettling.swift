@@ -19,7 +19,9 @@ extension GoogleStore {
         let key = "\(cal)/\(master)"
         var s = settling[key] ?? Settling()
         s.open += 1; s.series = series; s.moved = all ? new.id : nil
-        let by = new.start.timeIntervalSince(old.start), m = CalendarMath(timeZone: zone)
+        let by = new.start.timeIntervalSince(old.start)
+        // weekdays go by the series' own time zone
+        let m = CalendarMath(timeZone: old.isAllDay || new.isAllDay ? zone : TimeZone(identifier: old.timeZoneID) ?? zone)
         // of several weekdays only the moved one goes to another day (`SeriesShift`): the others get the new time alone
         let several = [seriesRules[key] ?? nil, old.recurrence].contains { $0.map { $0.frequency == .weekly && $0.weekdays.count > 1 } ?? false }
         let weekday = { (d: Date) in m.calendar.component(.weekday, from: d) }, later = m.minutesSinceMidnight(new.start) - m.minutesSinceMidnight(old.start)

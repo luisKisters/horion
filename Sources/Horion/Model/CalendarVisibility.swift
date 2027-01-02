@@ -37,7 +37,7 @@ extension AppModel {
         guard let composite else { return }
         if settings.macCalendars == nil {
             // the permission alone is not enough: macOS can forget it when a new build of the app is installed
-            let usedBefore = !options.demo && (UserDefaults.standard.object(forKey: AppSettings.key) != nil || UserDefaults.standard.bool(forKey: LegacyMigration.usedKey)) || !services.google.tokens.emails().isEmpty
+            let usedBefore = !options.demo && LegacyMigration.usedBefore(.standard) || !services.google.tokens.emails().isEmpty
             settings.macCalendars = usedBefore || composite.base.authorization == .authorized
         }
         composite.showsBase = usesMacCalendars

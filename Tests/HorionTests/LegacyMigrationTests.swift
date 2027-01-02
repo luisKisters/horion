@@ -23,7 +23,7 @@ struct LegacyMigrationTests {
                             oldToken: { $0 == "a@x.com" ? "rt" : nil }, removeOldToken: { removed.append($0) })
 
         #expect(defaults.data(forKey: AppSettings.key) == Data("s".utf8))
-        #expect(defaults.integer(forKey: "other") == 3 && defaults.bool(forKey: LegacyMigration.usedKey), "known also when no setting was ever saved")
+        #expect(defaults.integer(forKey: "other") == 3)
         #expect(tokens.refreshToken(for: "a@x.com") == "rt")
         #expect(removed == ["a@x.com"])
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Horion/google/a@x.com.json").path))
@@ -32,6 +32,19 @@ struct LegacyMigrationTests {
         // second launch: nothing is copied again
         LegacyMigration.run(defaults: defaults, oldDomain: ["other": 9], supportDir: dir, tokens: tokens, oldToken: { _ in nil }, removeOldToken: { _ in })
         #expect(defaults.integer(forKey: "other") == 3)
+    }
+
+    /// Who used Calendr keeps the calendars of this Mac, also when no setting was ever saved.
+    @Test(arguments: [false, true]) func calendrWithoutSettingsCountsAsUsed(used: Bool) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let suite = dir.appendingPathComponent("settings").path
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        LegacyMigration.run(defaults: defaults, oldDomain: used ? ["NSWindow Frame main": "0 0 900 700"] : nil, supportDir: dir, tokens: MemoryTokenStore(),
+                            oldToken: { _ in nil }, removeOldToken: { _ in })
+        #expect(defaults.object(forKey: AppSettings.key) == nil && LegacyMigration.usedBefore(defaults) == used)
     }
 
     /// HORION-44: a sign-in that could not be saved is tried again. What was changed in Horion since stays.

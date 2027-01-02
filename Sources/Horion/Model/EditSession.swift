@@ -80,6 +80,7 @@ final class EditSession {
         pendingEdit = pendingEdit.map { (same($0.event), same($0.base), $0.span) }
         unsent = unsent.mapValues(same)
         sending = sending.mapValues(same)
+        heldBack = heldBack.mapValues(same)
         if let r = recurringEdit { recurringEdit?.base = same(r.base); recurringEdit?.edited = same(r.edited); recurringEdit?.old = r.old.map(same) }
         undoStack.map(same)
     }
@@ -185,6 +186,7 @@ final class EditSession {
         // put back without telling anyone (`create` without notify: no new invitations); the store may give it a new id
         case .series(let e, let change):
             guard store.undoSeries(change) else { throw CancellationError() }
+            if let u = heldBack.removeValue(forKey: e.id) { unsent[e.id] = u }
             return e
         case .deleted(let e):
             let back = try logged("undo delete failed", e) { try store.restoreDeleted(e) }
